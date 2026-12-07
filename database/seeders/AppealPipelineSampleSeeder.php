@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * One admission appeal parked at each pre-decision stage of the Art. IV Sec.
- * 11-C chain, so the TAO Central role has something to act on and the 5-circle
- * tracker can be seen at every position.
+ * 11-C chain, so the OCA-owned five-stage tracker can be seen at every
+ * pre-decision position.
  *
  *     php artisan db:seed --class=AppealPipelineSampleSeeder
  *
@@ -33,6 +33,8 @@ class AppealPipelineSampleSeeder extends Seeder
 
     public function run(): void
     {
+        \App\Support\FixtureDatabaseGuard::ensure();
+
         DB::table('admission_appeals')->whereIn('appeal_id', self::IDS)->delete();
         DB::table('admission_appeals')->insert($this->appeals());
 
@@ -77,8 +79,9 @@ class AppealPipelineSampleSeeder extends Seeder
                 'discipline' => 'Theater Arts',
                 'achievements_summary' => 'Best Actress, CALABARZON Regional Theater Festival 2025. Three years with a community theater guild, including two full-length productions.',
                 'academic_standing_note' => 'General average 89.7; consistent honor student.',
-                'status' => 'Evaluation Stage',
-                'remarks' => 'OCA screening complete and endorsed to TAO Central for evaluation (Art. IV Sec. 11-C).',
+                'status' => 'Evaluation Stage (OCA)',
+                'remarks' => 'OCA screening is complete; the verified record is ready for OCA evaluation.',
+                'oca_screening_reference' => 'OCA-SCREEN-2026-902',
                 'submitted_at' => '2026-07-08 10:05:00',
             ],
             [
@@ -90,8 +93,10 @@ class AppealPipelineSampleSeeder extends Seeder
                 'discipline' => 'Visual Arts',
                 'achievements_summary' => 'National finalist, Shell National Students Art Competition 2025. Two solo exhibits mounted at the municipal cultural center.',
                 'academic_standing_note' => 'General average 87.2.',
-                'status' => 'For Approval (President via TAO)',
-                'remarks' => 'TAO Central evaluation favorable; forwarded for the University President\'s approval.',
+                'status' => 'For OCA Decision',
+                'remarks' => 'OCA evaluation is complete and ready for final approval or rejection.',
+                'oca_screening_reference' => 'OCA-SCREEN-2026-903',
+                'oca_evaluation_reference' => 'OCA-EVAL-2026-903',
                 'submitted_at' => '2026-06-29 11:48:00',
             ],
         ];

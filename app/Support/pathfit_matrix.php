@@ -38,6 +38,13 @@ function generate_pathfit_justification(string $studentName, ?string $discipline
         }
     }
     $lines[] = '';
-    $lines[] = 'Recommendation: rigorous RPAG training/rehearsal fulfills the physical education requirements outlined in the PATHFit syllabi (Sec. 35-c). Grade of 1.00 upon submission of all required documentation (Sec. 38-a).';
+    $verdict = $eligibility['verdict'] ?? (($eligibility['eligible'] ?? false) ? 'Eligible' : 'Needs Verification');
+    if ($verdict === 'Eligible') {
+        $lines[] = 'Review position: The required evidence set is complete. The assigned PATHFit Faculty must still verify that the documented activities align with the applicable PATHFit health and fitness objectives before granting the exemption and recording the prescribed grade.';
+    } elseif ($verdict === 'Not Eligible') {
+        $lines[] = 'Review position: Do not grant the exemption yet. Required evidence is missing or a recorded requirement is not met.';
+    } else {
+        $lines[] = 'Review position: No automated recommendation. Evidence is incomplete or still requires human verification by the assigned PATHFit Faculty, with OCA consultation when needed.';
+    }
     return implode("\n", $lines);
 }

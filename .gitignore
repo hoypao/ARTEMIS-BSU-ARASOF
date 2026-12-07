@@ -40,3 +40,6 @@ Thumbs.db
 # Local uploads (profile photos) — user data, same as documents above.
 /public/uploads/profile_photos/*
 !/public/uploads/profile_photos/.gitkeep
+
+# Private one-off cleanup and QA artifacts (live metadata and recovery paths).
+/tmp/data-cleanup-20261020/

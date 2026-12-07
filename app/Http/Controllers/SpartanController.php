@@ -2,42 +2,44 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\SpartanKnowledge;
 use Illuminate\Http\Request;
 
-/**
- * Ports of ask_spartan.php (standalone assistant page) and
- * actions/misc/chat_action.php (assistant JSON endpoint — read-only,
- * personalizes replies for logged-in students).
- */
 class SpartanController extends Controller
 {
-    /** ask_spartan.php */
     public function page()
     {
-        $pageTitle = 'Ask Spartan';
-
-        return view('pages.ask_spartan', compact('pageTitle'));
+        return view('pages.ask_spartan', ['pageTitle' => 'Ask Spartan']);
     }
 
-    /** actions/misc/chat_action.php (JSON) */
     public function chat(Request $request)
     {
-        $input = $request->json()->all() ?: [];
-        $message = trim((string) ($input['message'] ?? ''));
-
-        if ($message === '') {
-            return response()->json(['error' => 'Message is required.'], 400);
+        $message = $request->input('message');
+        if (!is_string($message) || trim($message) === '') {
+            return response()->json(['error' => 'Please enter a question.'], 422);
         }
-
-        // Personalizes replies (e.g. "track my application") with the logged-in
-        // student's own records when a session exists; falls back to generic
-        // guidance for anonymous visitors.
+        if (mb_strlen($message) > 2000) {
+            return response()->json(['error' => 'Keep your question within 2,000 characters.'], 422);
+        }
+        $previous = $request->boolean('reset_context') ? null : $request->session()->get('spartan.topic');
+        $answer = SpartanKnowledge::answer(trim($message), is_string($previous) ? $previous : null);
+        if ($answer['topic']) $request->session()->put('spartan.topic', $answer['topic']);
+        if ($request->boolean('reset_context') && !$answer['topic']) $request->session()->forget('spartan.topic');
         $user = current_user();
-        $pdo = $user !== null ? getDB() : null;
-
-        return response()->json([
-            'reply' => get_spartan_response($message, $user, $pdo),
-            'time'  => date('H:i'),
-        ]);
+        if ($answer['topic'] === 'track_application' && ($user['role'] ?? '') === 'student') {
+            $answer['reply'] = spartan_personalized_track_reply($user, getDB()) ?? $answer['reply'];
+            $answer['sources'] = ['Your signed-in ARTEMIS application records'];
+        }
+        if (($user['role'] ?? '') !== 'student') {
+            foreach ($answer['actions'] as &$action) {
+                if (str_starts_with($action['path'], '/student/')) {
+                    $action['path'] = '/login';
+                    $action['label'] = 'Sign in to student services';
+                }
+            }
+            unset($action);
+        }
+        return response()->json($answer + ['time' => now()->format('H:i'), 'mode' => 'oca-guidance'])
+            ->header('Cache-Control', 'no-store, private');
     }
 }

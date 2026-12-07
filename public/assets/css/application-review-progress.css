@@ -1,0 +1,98 @@
+.review-progress {
+  flex: none;
+  width: calc(100% - 2rem);
+  max-width: 68rem;
+  min-width: 0;
+  margin: .65rem auto;
+  padding: .52rem .65rem;
+  border: 1px solid #e6e1e7;
+  border-radius: 12px;
+  background: #fff;
+  color: #302936;
+}
+.review-progress-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4rem;
+  padding: 0 .28rem .38rem;
+}
+.review-progress-title { margin: 0; font-size: .81rem; font-weight: 700; }
+.review-progress-count { color: #655b6c; font-size: .73rem; white-space: nowrap; }
+.review-progress-steps {
+  display: grid;
+  grid-template-columns: repeat(var(--stage-count), minmax(0, 1fr));
+  gap: .25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-progress-step {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: .45rem;
+  padding: .42rem .45rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  line-height: 1.25;
+}
+.review-progress-marker {
+  display: grid;
+  flex: 0 0 1.48rem;
+  width: 1.48rem;
+  height: 1.48rem;
+  place-items: center;
+  border: 1px solid #d0d6df;
+  border-radius: 50%;
+  background: #f6f7fa;
+  color: #465263;
+  font-size: .72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.review-progress-copy { min-width: 0; }
+.review-progress-label { display: block; color: #302936; font-size: .78rem; font-weight: 660; overflow-wrap: break-word; }
+.review-progress-state { display: block; margin-top: .1rem; color: #655b6c; font-size: .68rem; }
+.review-progress-step:is([data-stage-state=complete],[data-stage-state=approved]) .review-progress-marker {
+  border-color: #b4dac5;
+  background: #e8f5ee;
+  color: #136244;
+}
+.review-progress-step[data-stage-state=current] {
+  border-color: #e8ce96;
+  background: #fff7e6;
+}
+.review-progress-step[data-stage-state=current] .review-progress-marker {
+  border-color: #d4a34a;
+  background: #ffebbc;
+  color: #75450d;
+}
+.review-progress-step[data-stage-state=current] .review-progress-state { color: #75450d; }
+.review-progress-step[data-stage-state=approved] { border-color: #b4dac5; background: #f2faf6; }
+.review-progress-step[data-stage-state=approved] .review-progress-state { color: #136244; }
+.review-progress-step[data-stage-state=rejected] { border-color: #edbdc6; background: #fff3f5; }
+.review-progress-step[data-stage-state=rejected] .review-progress-marker {
+  border-color: #edbdc6;
+  background: #ffe8ed;
+  color: #9e192d;
+}
+.review-progress-step[data-stage-state=rejected] .review-progress-state { color: #9e192d; }
+
+@media (max-width: 639px) {
+  .review-progress { width: calc(100% - .85rem); margin-block: .45rem; padding: .4rem .24rem; }
+  .review-progress-heading { padding-inline: .36rem; }
+  .review-progress-steps { gap: .08rem; }
+  .review-progress-step { flex-direction: column; gap: .23rem; padding: .3rem .06rem; text-align: center; }
+  .review-progress-marker { width: 1.27rem; height: 1.27rem; flex-basis: 1.27rem; font-size: .65rem; }
+  .review-progress-label { font-size: .62rem; }
+  .review-progress-state { font-size: .62rem; }
+  .review-progress-step:not([aria-current]) .review-progress-state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

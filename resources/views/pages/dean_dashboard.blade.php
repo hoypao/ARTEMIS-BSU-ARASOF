@@ -1,206 +1,116 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e($pageTitle) ?> &middot; <?= e(APP_NAME) ?></title>
-<link rel="manifest" href="<?= APP_URL ?>/manifest.json">
-<link rel="apple-touch-icon" href="<?= APP_URL ?>/assets/images/bsulogo.jpg">
-<meta name="theme-color" content="#B11226">
-<link rel="stylesheet" href="<?= APP_URL ?>/assets/css/tailwind.css">
-<script src="<?= APP_URL ?>/assets/js/lucide.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="<?= APP_URL ?>/assets/css/modern.css">
-<script src="<?= APP_URL ?>/assets/js/shell-scroll.js" defer></script>
+<link rel="manifest" href="<?= APP_URL ?>/manifest.json"><link rel="apple-touch-icon" href="<?= APP_URL ?>/assets/images/bsulogo.jpg"><meta name="theme-color" content="#B11226">
+<link rel="stylesheet" href="<?= APP_URL ?>/assets/css/tailwind.css"><script src="<?= APP_URL ?>/assets/js/lucide.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="<?= APP_URL ?>/assets/css/modern.css"><script src="<?= APP_URL ?>/assets/js/shell-scroll.js" defer></script><script src="<?= APP_URL ?>/assets/js/modern.js" defer></script>
 <style>
-  /* `clip` rather than `hidden`: both stop sideways scrolling, but `hidden`
-     makes html/body a scroll container, which silently kills position:sticky
-     for every descendant — the top bar just scrolls away with the content.
-     `clip` has no scrollport, so the floating bar actually sticks. */
-  html, body { overflow-x: clip; scrollbar-width: none; -ms-overflow-style: none; }
-  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
-  body { font-family: 'Inter', system-ui, sans-serif; background:#F7F5F2; }
-  .dash-input:focus { border-color:#B11226; }
+html,body{overflow-x:clip;scrollbar-width:none}body{font-family:'Inter',system-ui,sans-serif;background:#F7F5F2}.dash-input:focus{border-color:#B11226;box-shadow:0 0 0 3px rgba(177,18,38,.08)}.workflow-line{position:relative;padding-left:1.25rem}.workflow-line:before{content:"";position:absolute;left:.28rem;top:.45rem;bottom:-.85rem;width:1px;background:#E5E7EB}.workflow-line:last-child:before{display:none}.workflow-dot{position:absolute;left:0;top:.35rem;width:.6rem;height:.6rem;border-radius:999px;background:#B11226}
+.dean-queue-tools{display:flex;align-items:center;justify-content:center}.dean-filter-tabs{display:flex;align-items:center;gap:.25rem;padding:.25rem;border-radius:.875rem;background:#F3F4F6}.dean-filter-tab{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:2.5rem;padding:.55rem .9rem;border-radius:.7rem;color:#667085;font-size:.8125rem;font-weight:600;white-space:nowrap;transition:background .18s ease,color .18s ease,box-shadow .18s ease}.dean-filter-tab:hover{color:#9F1023}.dean-filter-tab.is-active{color:#9F1023;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.1)}
+@media (min-width:768px){.dean-queue-tools{flex-direction:row;align-items:center;justify-content:center}.dean-filter-tabs{width:auto}}
 </style>
 </head>
-<body>
+<body data-notification-scope="dean:<?= (int) ($dean['user_id'] ?? 0) ?>">
 @include('partials.loading_screen')
 <div id="scrollProgressBar"></div>
-
 <div class="min-h-screen flex bg-background">
-  <!-- Sidebar - desktop only -->
-  <aside class="shell-sidebar float-shadow-brand hidden lg:flex flex-col w-64 pt-0 fixed z-30" style="background: linear-gradient(180deg, #B11226 0%, #7a0d1a 100%);">
-    <div class="px-6 py-4 border-b border-white/10">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white font-bold text-sm flex-shrink-0"><?= e($initials) ?></div>
-        <div class="flex-1 min-w-0">
-          <div class="text-white text-sm font-semibold truncate"><?= e($fullName) ?></div>
-          <div class="text-red-200 text-xs truncate" title="<?= e($dean['college'] ?? '') ?>"><?= e($dean['college'] ?? 'College Dean') ?></div>
-        </div>
-      </div>
-      <div class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium" style="background: rgba(212,175,55,0.2); color: #D4AF37;">
-        <span class="w-1.5 h-1.5 rounded-full" style="background: #D4AF37;"></span>
-        College Dean
-      </div>
-    </div>
-
-    <nav class="flex-1 px-4 py-4 flex flex-col gap-1">
-      <button class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all text-left" style="background: rgba(255,255,255,0.2); color:#fff; font-weight:600;">
-        <i data-lucide="home" class="w-4 h-4"></i> Dashboard
-      </button>
-    </nav>
-
-    <div class="px-4 pb-4 flex flex-col gap-2 border-t border-white/10 pt-4">
-      <a href="<?= e(APP_URL) ?>/logout" class="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm transition-all w-full hover:bg-white/10" style="color: rgba(255,255,255,0.6);">
-        <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
-      </a>
-    </div>
+  <aside class="shell-sidebar role-sidebar role-sidebar--dean float-shadow-brand hidden lg:flex flex-col w-64 fixed z-30">
+    <div class="role-sidebar-head"><div class="role-sidebar-brand"><span class="role-sidebar-brand-logo"><img src="<?= e(APP_URL) ?>/assets/images/bsulogo.jpg" alt="BatStateU OCA Logo"></span><div class="role-sidebar-brand-copy"><strong>ARTEMIS</strong><small>Dean Review Portal</small></div><span class="role-sidebar-secure" title="Secure dean session"><i data-lucide="shield-check"></i></span></div><div class="role-sidebar-user"><span class="role-sidebar-user-avatar"><?= e($initials) ?></span><div><strong><?= e($fullName) ?></strong><small title="<?= e($dean['college'] ?? '') ?>">College Dean &middot; <?= e($dean['college'] ?? 'Assigned college') ?></small></div></div></div>
+    <nav class="role-sidebar-nav" aria-label="College Dean workspace"><div class="role-nav-caption">Workspace</div><button type="button" data-active="true" aria-current="page" class="role-nav-btn"><i data-lucide="shield-check"></i><span>Case Review</span></button></nav>
   </aside>
-
-  <!-- Main Content -->
   <div class="shell-main flex-1 flex flex-col min-h-screen">
     <header id="shellTopbar" class="shell-topbar float-glass float-shadow z-20">
       <div class="flex items-center justify-between px-4 sm:px-6 py-3">
-        <div class="flex items-center gap-3">
-          <div class="lg:hidden flex items-center gap-2">
-            <div class="w-7 h-7 rounded-full bg-white flex items-center justify-center overflow-hidden flex-shrink-0" style="border:1px solid #eee;">
-              <img src="<?= APP_URL ?>/assets/images/bsulogo.jpg" alt="BatStateU OCA Logo" class="w-full h-full object-cover">
+        <div class="flex items-center gap-3"><img src="<?= APP_URL ?>/assets/images/bsulogo.jpg" alt="BatStateU" class="lg:hidden w-8 h-8 rounded-full"><div><h1 class="font-bold text-base" style="color:#1a1a2e">College Dean Dashboard</h1><p class="hidden sm:block text-xs text-gray-500"><?= e(date('l, F j, Y')) ?></p></div></div>
+        <div class="flex items-center gap-2">
+          <div class="relative hidden md:block"><label for="caseSearchDesktop" class="sr-only">Search complaints</label><i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"></i><input id="caseSearchDesktop" type="search" placeholder="Search complaints..." class="dash-input pl-9 pr-4 py-2 rounded-xl bg-gray-50 border border-gray-200 text-sm focus:outline-none w-56"></div>
+          <div class="relative">
+            <button id="notifBtn" type="button" class="relative w-10 h-10 flex items-center justify-center rounded-xl bg-gray-50 border border-gray-200" aria-label="Notifications, <?= count($deanNotifications) ?> available" aria-expanded="false" aria-controls="notifDropdown"><i data-lucide="bell" class="w-4 h-4 text-gray-600"></i><?php if ($deanNotifications): ?><span id="notifBadge" class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full text-white text-[9px] flex items-center justify-center" style="background:#B11226"><?= count($deanNotifications) ?></span><?php endif; ?></button>
+            <div id="notifDropdown" class="hidden absolute top-12 right-0 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl border border-gray-100 z-50 overflow-hidden" role="menu" style="box-shadow:0 16px 40px rgba(0,0,0,.14)">
+              <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between"><div><div class="font-semibold text-sm" style="color:#1a1a2e">Notifications</div><div class="text-xs text-gray-500 mt-0.5">Dean actions requiring attention</div></div><div class="flex items-center gap-2"><button type="button" id="markAllReadBtn" class="text-xs" style="color:#B11226">Mark all read</button><button type="button" id="notifCloseBtn" class="w-8 h-8 flex items-center justify-center rounded-lg" aria-label="Close notifications"><i data-lucide="x" class="w-4 h-4 text-gray-600"></i></button></div></div>
+              <?php if (!$deanNotifications): ?><div class="px-4 py-7 text-center text-xs text-gray-500">You're all caught up.</div><?php endif; ?>
+              <div class="max-h-96 overflow-y-auto"><?php foreach ($deanNotifications as $notice): ?><button type="button" class="notif-item w-full px-4 py-3 border-b border-gray-50 flex gap-3 text-left hover:bg-gray-50" role="menuitem" data-id="complaint-<?= (int) $notice['complaint_id'] ?>" data-target-id="<?= (int) $notice['complaint_id'] ?>"><span class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style="background:#FEF3C7;color:#B45309"><i data-lucide="<?= in_array($notice['status'], ['Referred to Chancellor','Grievance Board'], true) ? 'landmark' : 'clipboard-check' ?>" class="w-4 h-4"></i></span><span class="flex-1 min-w-0"><span class="notif-msg block text-xs font-semibold leading-snug" style="color:#1a1a2e"><?= e($notice['notification_message']) ?></span><span class="block text-xs text-gray-400 mt-1"><?= e($notice['status']) ?> · <?= e(format_date($notice['created_at'])) ?></span></span><span class="notif-dot w-2 h-2 rounded-full mt-1 flex-shrink-0" style="background:#B11226"></span></button><?php endforeach; ?></div>
             </div>
-            <span class="font-bold text-sm" style="color:#B11226;">ARTEMIS</span>
           </div>
-          <div class="hidden lg:block">
-            <h1 class="font-bold text-base" style="color:#1a1a2e;">College Dean Dashboard</h1>
-            <p class="text-xs text-gray-500"><?= e(date('l, F j, Y')) ?></p>
-          </div>
+          @include('partials.role_profile_menu', [
+            'profileId' => 'dean',
+            'profileName' => $fullName,
+            'profileEmail' => $dean['email'] ?? '',
+            'profileRole' => 'College Dean',
+            'profileInitials' => $initials,
+          ])
         </div>
-        <?php if ($fullName): ?>
-        <div class="flex items-center gap-2 lg:hidden">
-          <div class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs" style="background:#B11226;"><?= e($initials) ?></div>
-        </div>
-        <?php endif; ?>
       </div>
     </header>
-
-    <main class="flex-1 p-4 sm:p-6 flex flex-col gap-4 sm:gap-6">
-      <div id="jsFlash"></div>
-
-      <div class="modern-card rounded-2xl p-5 sm:p-6 text-white" style="background: linear-gradient(135deg, #B11226 0%, #7a0d1a 100%);">
-        <h2 class="text-lg sm:text-xl font-bold mb-1">Welcome back, <?= e($dean['first_name']) ?></h2>
-        <p class="text-red-100 text-sm">Faculty non-compliance complaints filed against <?= e($dean['college'] ?? 'your college') ?> (WI-OCA-09, Art. V Sec. 15-16).</p>
-      </div>
-
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div class="modern-card bg-white rounded-2xl p-4 sm:p-5 border border-gray-100" style="box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
-          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-3" style="background:#DBEAFE;"><i data-lucide="flag" class="w-4 h-4 sm:w-5 sm:h-5" style="color:#3B82F6;"></i></div>
-          <div class="text-xl sm:text-2xl font-bold mb-0.5" style="color:#1a1a2e;"><?= count($complaints) ?></div>
-          <div class="text-xs text-gray-500 leading-tight">Total Complaints</div>
-        </div>
-        <div class="modern-card bg-white rounded-2xl p-4 sm:p-5 border border-gray-100" style="box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
-          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-3" style="background:#FEF9C3;"><i data-lucide="alert-triangle" class="w-4 h-4 sm:w-5 sm:h-5" style="color:#F59E0B;"></i></div>
-          <div class="text-xl sm:text-2xl font-bold mb-0.5" style="color:#1a1a2e;"><?= $firstViolationCount ?></div>
-          <div class="text-xs text-gray-500 leading-tight">First Violations (Mine to Act On)</div>
-        </div>
-        <div class="modern-card bg-white rounded-2xl p-4 sm:p-5 border border-gray-100" style="box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
-          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-3" style="background:#FEE2E2;"><i data-lucide="gavel" class="w-4 h-4 sm:w-5 sm:h-5" style="color:#B11226;"></i></div>
-          <div class="text-xl sm:text-2xl font-bold mb-0.5" style="color:#1a1a2e;"><?= $repeatedCount ?></div>
-          <div class="text-xs text-gray-500 leading-tight">Escalated to Grievance Board</div>
-        </div>
-        <div class="modern-card bg-white rounded-2xl p-4 sm:p-5 border border-gray-100" style="box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
-          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-3" style="background:#DCFCE7;"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5" style="color:#22C55E;"></i></div>
-          <div class="text-xl sm:text-2xl font-bold mb-0.5" style="color:#1a1a2e;"><?= $resolvedCount ?></div>
-          <div class="text-xs text-gray-500 leading-tight">Resolved</div>
-        </div>
-      </div>
-
-      <div class="flex flex-col gap-4">
-        <?php if (!$complaints): ?>
-          <div class="modern-card bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-400">No complaints have been filed against faculty in your college.</div>
-        <?php endif; ?>
-
-        <?php foreach ($complaints as $c): ?>
-          <div class="modern-card bg-white rounded-2xl border border-gray-100 overflow-hidden" style="box-shadow: 0 1px 4px rgba(0,0,0,0.06);" data-complaint-id="<?= (int) $c['complaint_id'] ?>">
-            <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-gray-100">
-              <div>
-                <div class="font-semibold text-sm" style="color:#1a1a2e;"><?= e($c['faculty_name']) ?></div>
-                <div class="text-xs text-gray-500"><?= e($c['rpag_group'] ?: 'No RPAG group specified') ?> &middot; Filed <?= e(format_date($c['created_at'])) ?></div>
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium" style="background:<?= $c['escalation_level'] === 'Repeated Violation' ? '#FEE2E2' : '#FEF9C3' ?>; color:<?= $c['escalation_level'] === 'Repeated Violation' ? '#DC2626' : '#B45309' ?>;"><?= e($c['escalation_level']) ?></span>
-                <span class="complaint-status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium" style="background:<?= $c['status'] === 'Resolved' ? '#DCFCE7' : '#DBEAFE' ?>; color:<?= $c['status'] === 'Resolved' ? '#16A34A' : '#1D4ED8' ?>;"><?= e($c['status']) ?></span>
-              </div>
-            </div>
-
-            <div class="p-5 flex flex-col gap-3">
-              <div>
-                <div class="text-xs font-semibold mb-1" style="color:#1a1a2e;">Description of the Incident</div>
-                <p class="text-sm text-gray-600"><?= e($c['description']) ?></p>
-              </div>
-              <div class="text-xs p-3 rounded-xl" style="background:#F9FAFB; color:#4B5563;">
-                <span class="font-semibold" style="color:#1a1a2e;">Recommended action:</span> <?= e($c['recommended_action']) ?>
-              </div>
-
-              <?php if ($c['dean_actionable']): ?>
-                <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-gray-100">
-                  <label class="text-xs font-medium text-gray-500">Update status:</label>
-                  <select class="dean-status-select dash-input px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none bg-white">
-                    <?php foreach (['Submitted', 'Dean Review', 'Written Warning Issued', 'Resolved'] as $s): ?>
-                      <option value="<?= e($s) ?>" <?= $s === $c['status'] ? 'selected' : '' ?> <?= $s === 'Submitted' ? 'disabled' : '' ?>><?= e($s) ?></option>
-                    <?php endforeach; ?>
-                  </select>
-                  <button type="button" class="dean-status-save-btn px-4 py-2 rounded-xl text-sm font-semibold text-white transition-all" style="background:#B11226;">Save</button>
-                </div>
-              <?php elseif ($c['escalation_level'] === 'Repeated Violation'): ?>
-                <div class="text-xs text-gray-400 pt-3 border-t border-gray-100">This is a repeated violation — outside the College Dean's authority. It has been escalated to a Grievance Board chaired by the Head of HRMO.</div>
-              <?php else: ?>
-                <div class="text-xs text-gray-400 pt-3 border-t border-gray-100">Resolved.</div>
-              <?php endif; ?>
-            </div>
-          </div>
+    <main class="flex-1 p-4 sm:p-6 flex flex-col gap-5">
+      <div id="jsFlash" role="status" aria-live="polite"></div>
+      <section class="modern-card rounded-2xl p-5 sm:p-6 text-white" style="background:linear-gradient(135deg,#B11226 0%,#7a0d1a 100%)"><h2 class="text-lg sm:text-xl font-bold mb-1">Welcome back, <?= e($dean['first_name']) ?></h2><p class="text-red-100 text-sm">Validate endorsed complaints, document investigations, and carry out the authorized WI-OCA-09 outcome for <?= e($dean['college'] ?? 'your college') ?>.</p></section>
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-label="Case summary">
+        <?php foreach ([['Total Cases',count($complaints),'files','#DBEAFE','#2563EB'],['Needs Dean Action',$deanActionCount,'clipboard-check','#FEF3C7','#B45309'],['Chancellor / Board',$externalReviewCount,'landmark','#FEE2E2','#B11226'],['Completed',$completedCount,'circle-check-big','#DCFCE7','#15803D']] as [$label,$value,$icon,$bg,$color]): ?>
+          <div class="modern-card bg-white rounded-2xl p-4 sm:p-5 border border-gray-100"><div class="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style="background:<?= $bg ?>;color:<?= $color ?>"><i data-lucide="<?= $icon ?>" class="w-5 h-5"></i></div><div class="text-2xl font-bold" style="color:#1a1a2e"><?= (int) $value ?></div><div class="text-xs text-gray-500"><?= e($label) ?></div></div>
         <?php endforeach; ?>
-      </div>
-
-      <div class="lg:hidden flex flex-col gap-2">
-        <a href="<?= e(APP_URL) ?>/logout" class="flex items-center justify-center gap-2 py-3 rounded-2xl border border-gray-200 text-sm font-medium text-gray-500">
-          <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
-        </a>
-      </div>
+      </section>
+      <section id="caseQueue" class="flex flex-col gap-4">
+        <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3"><div><h2 class="font-bold text-lg" style="color:#1a1a2e">Endorsed Complaint Queue</h2><p class="text-xs text-gray-500 mt-1">The OCA Head monitors these records. Chancellor and HRMO board actions are recorded as external outcomes.</p></div><div id="caseResultCount" class="text-xs font-medium text-gray-500" aria-live="polite"><?= count($complaints) ?> case(s)</div></div>
+        <div class="dean-queue-tools">
+          <div id="caseFilterTabs" class="dean-filter-tabs" role="group" aria-label="Filter complaint queue">
+            <button type="button" class="dean-filter-tab is-active" data-filter="all" aria-pressed="true"><i data-lucide="layout-list" class="w-3.5 h-3.5"></i>All</button>
+            <button type="button" class="dean-filter-tab" data-filter="actionable" aria-pressed="false"><i data-lucide="circle-alert" class="w-3.5 h-3.5"></i>Needs action</button>
+            <button type="button" class="dean-filter-tab" data-filter="complete" aria-pressed="false"><i data-lucide="circle-check" class="w-3.5 h-3.5"></i>Completed</button>
+          </div>
+        </div>
+        <div id="noCaseResults" class="hidden modern-card bg-white rounded-2xl border border-gray-100 p-10 text-center"><i data-lucide="search-x" class="w-8 h-8 mx-auto text-gray-300 mb-3"></i><p class="text-sm font-medium text-gray-600">No matching complaints</p><p class="text-xs text-gray-400 mt-1">Try another keyword or clear the filters.</p></div>
+        <?php if (!$complaints): ?><div class="modern-card bg-white rounded-2xl border border-gray-100 p-10 text-center text-sm text-gray-500">No endorsed complaints are assigned to your college.</div><?php endif; ?>
+        <?php foreach ($complaints as $c): ?>
+          <?php $statusColor=$c['complete']?['#DCFCE7','#15803D']:(in_array($c['status'],['Referred to Chancellor','Grievance Board'],true)?['#FEE2E2','#B11226']:['#DBEAFE','#1D4ED8']); ?>
+          <article id="complaint-<?= (int) $c['complaint_id'] ?>" class="complaint-card modern-card bg-white rounded-2xl border border-gray-100 overflow-hidden" data-complaint-id="<?= (int) $c['complaint_id'] ?>" data-status="<?= e($c['status']) ?>" data-level="<?= e($c['escalation_level']) ?>" data-actionable="<?= $c['dean_actionable'] ? 'true' : 'false' ?>" data-external="<?= in_array($c['status'], ['Referred to Chancellor','Grievance Board'], true) ? 'true' : 'false' ?>" data-complete="<?= $c['complete'] ? 'true' : 'false' ?>">
+            <header class="flex flex-wrap items-start justify-between gap-3 px-5 py-4 border-b border-gray-100"><div><h3 class="font-semibold text-sm" style="color:#1a1a2e"><?= e($c['faculty_name']) ?></h3><p class="text-xs text-gray-500 mt-1"><?= e($c['rpag_group'] ?: 'RPAG group not specified') ?> · Filed <?= e(format_date($c['created_at'])) ?></p></div><div class="flex flex-wrap gap-2"><span class="px-2.5 py-1 rounded-full text-xs font-medium" style="background:#FEF9C3;color:#92400E"><?= e($c['escalation_level']) ?></span><span class="px-2.5 py-1 rounded-full text-xs font-medium" style="background:<?= $statusColor[0] ?>;color:<?= $statusColor[1] ?>"><?= e($c['status']) ?></span></div></header>
+            <div class="p-5 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(320px,.7fr)] gap-5"><div class="space-y-4">
+              <div class="grid sm:grid-cols-2 gap-3 text-xs"><div class="p-3 rounded-xl bg-gray-50"><span class="block font-semibold text-gray-800 mb-1">Complainant / RPAG Member</span><?= e($c['complainant_name'] ?: 'Legacy record — not captured') ?></div><div class="p-3 rounded-xl bg-gray-50"><span class="block font-semibold text-gray-800 mb-1">Endorsement</span><?= e($c['endorsement_reference'] ?: 'Legacy record — no EN-04 reference') ?></div></div>
+              <div><h4 class="text-xs font-semibold text-gray-800 mb-1">Incident</h4><p class="text-sm text-gray-600 whitespace-pre-line"><?= e($c['description']) ?></p></div>
+              <?php if ($c['evidence_reference'] || $c['witness_statements']): ?><div class="grid sm:grid-cols-2 gap-3 text-xs"><div><span class="font-semibold text-gray-800">Evidence / references</span><p class="text-gray-600 mt-1 whitespace-pre-line"><?= e($c['evidence_reference'] ?: 'None provided') ?></p></div><div><span class="font-semibold text-gray-800">Witness statements</span><p class="text-gray-600 mt-1 whitespace-pre-line"><?= e($c['witness_statements'] ?: 'None provided') ?></p></div></div><?php endif; ?>
+              <?php if ($c['validity_notes']): ?><div class="p-3 rounded-xl border border-gray-100 text-xs"><strong>Validity finding: <?= e($c['validity_decision']) ?></strong><p class="mt-1 text-gray-600 whitespace-pre-line"><?= e($c['validity_notes']) ?></p></div><?php endif; ?>
+              <?php if ($c['investigation_findings']): ?><div class="p-3 rounded-xl border border-gray-100 text-xs"><strong>Investigation findings</strong><p class="mt-1 text-gray-600 whitespace-pre-line"><?= e($c['investigation_findings']) ?></p></div><?php endif; ?>
+              <?php if ($c['warning_reference']): ?><p class="text-xs"><strong>Written warning:</strong> <?= e($c['warning_reference']) ?></p><?php endif; ?><?php if ($c['chancellor_referral_reference']): ?><p class="text-xs"><strong>Chancellor referral:</strong> <?= e($c['chancellor_referral_reference']) ?></p><?php endif; ?><?php if ($c['grievance_board_details']): ?><p class="text-xs"><strong>Grievance Board:</strong> <?= e($c['grievance_board_details']) ?></p><?php endif; ?>
+              <?php if ($c['final_decision']): ?><div class="p-3 rounded-xl bg-green-50 text-xs"><strong>Communicated decision</strong><p class="mt-1"><?= e($c['final_decision']) ?></p><p class="mt-1"><strong>Disciplinary action:</strong> <?= e($c['disciplinary_action']) ?></p></div><?php endif; ?>
+              <?php if ($c['status']==='Submitted'||in_array($c['status'],['Endorsed to Dean','Dean Review'],true)): ?>
+                <form class="complaint-action-panel p-4 rounded-xl border border-amber-200 bg-amber-50" data-action="assess_validity"><h4 class="font-semibold text-sm text-amber-900">Confirm complaint validity</h4><p class="text-xs text-amber-800 mt-1 mb-3">Talk to the RPAG member and faculty as needed before recording this finding.</p><select name="validity_decision" class="dash-input w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white" required><option value="">Select finding</option><option>Valid</option><option>Invalid</option></select><textarea name="validity_notes" rows="3" class="dash-input w-full mt-2 px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="Basis and verification notes" required></textarea><button class="workflow-submit mt-2 px-4 py-2 rounded-xl text-sm font-semibold text-white" style="background:#B11226">Record validity finding</button></form>
+              <?php elseif ($c['status']==='Under Investigation'&&!$c['investigation_findings']): ?>
+                <form class="complaint-action-panel p-4 rounded-xl border border-blue-200 bg-blue-50" data-action="record_investigation"><h4 class="font-semibold text-sm text-blue-900">Document the investigation</h4><textarea name="investigation_findings" rows="4" class="dash-input w-full mt-2 px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="Interviews, evidence reviewed, and findings" required></textarea><select name="escalation_level" class="dash-input w-full mt-2 px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white" required><option value="">Determine offense</option><option>First Violation</option><option>Repeated Violation</option></select><button class="workflow-submit mt-2 px-4 py-2 rounded-xl text-sm font-semibold text-white" style="background:#B11226">Complete investigation</button></form>
+              <?php elseif ($c['status']==='Under Investigation'&&$c['investigation_findings']&&$c['escalation_level']==='First Violation'): ?>
+                <form class="complaint-action-panel p-4 rounded-xl border border-amber-200 bg-amber-50" data-action="issue_warning"><h4 class="font-semibold text-sm text-amber-900">Issue first-offense written warning</h4><input name="warning_reference" class="dash-input w-full mt-2 px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="Written warning letter reference" required><button class="workflow-submit mt-2 px-4 py-2 rounded-xl text-sm font-semibold text-white" style="background:#B11226">Record warning and notify OCA</button></form>
+              <?php elseif ($c['status']==='Under Investigation'&&$c['investigation_findings']): ?>
+                <form class="complaint-action-panel p-4 rounded-xl border border-red-200 bg-red-50" data-action="refer_chancellor"><h4 class="font-semibold text-sm text-red-900">Refer repeated offense to Chancellor</h4><input name="chancellor_referral_reference" class="dash-input w-full mt-2 px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="Referral / initial findings reference" required><button class="workflow-submit mt-2 px-4 py-2 rounded-xl text-sm font-semibold text-white" style="background:#B11226">Record Chancellor referral</button></form>
+              <?php elseif ($c['status']==='Referred to Chancellor'): ?>
+                <form class="complaint-action-panel p-4 rounded-xl border border-red-200 bg-red-50" data-action="record_board"><h4 class="font-semibold text-sm text-red-900">Record external Grievance Board formation</h4><p class="text-xs text-red-800 mt-1">The Chancellor forms the board, chaired by the HRMO Head. ARTEMIS records—not creates—that external action.</p><textarea name="grievance_board_details" rows="3" class="dash-input w-full mt-2 px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="Board order/reference, date, and details" required></textarea><button class="workflow-submit mt-2 px-4 py-2 rounded-xl text-sm font-semibold text-white" style="background:#B11226">Record board formation</button></form>
+              <?php elseif ($c['status']==='Grievance Board'): ?>
+                <form class="complaint-action-panel p-4 rounded-xl border border-red-200 bg-red-50" data-action="communicate_decision"><h4 class="font-semibold text-sm text-red-900">Communicate the final outcome</h4><textarea name="final_decision" rows="3" class="dash-input w-full mt-2 px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="Grievance Board findings / decision" required></textarea><textarea name="disciplinary_action" rows="3" class="dash-input w-full mt-2 px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="Applicable disciplinary action under the governing administrative rules" required></textarea><button class="workflow-submit mt-2 px-4 py-2 rounded-xl text-sm font-semibold text-white" style="background:#B11226">Record communication and notify OCA</button></form>
+              <?php elseif ($c['complete']): ?><div class="p-3 rounded-xl bg-green-50 text-green-800 text-xs font-medium">This case reached its authorized terminal outcome. Its audit history remains read-only.</div><?php endif; ?>
+            </div><aside class="border-l-0 xl:border-l border-gray-100 xl:pl-5"><h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-3">Audit history</h4><?php if (!$c['history']): ?><p class="text-xs text-gray-400">Legacy record; no workflow events were captured.</p><?php endif; ?><div class="space-y-4"><?php foreach ($c['history'] as $event): ?><div class="workflow-line text-xs"><span class="workflow-dot"></span><strong class="block text-gray-800"><?= e($event['action']) ?></strong><span class="text-gray-500"><?= e($event['actor_name'] ?: 'System') ?> · <?= e(format_date($event['created_at'], 'M j, Y g:i A')) ?></span><?php if ($event['notes']): ?><p class="text-gray-500 mt-1 whitespace-pre-line"><?= e($event['notes']) ?></p><?php endif; ?></div><?php endforeach; ?></div></aside></div>
+          </article>
+        <?php endforeach; ?>
+      </section>
     </main>
   </div>
 </div>
-
 <script>
-  var CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;
-  var APP_URL = <?= json_encode(APP_URL) ?>;
+var CSRF_TOKEN=<?= json_encode(csrf_token()) ?>,APP_URL=<?= json_encode(APP_URL) ?>;lucide.createIcons();
+var notifBtn=document.getElementById('notifBtn'),notifDropdown=document.getElementById('notifDropdown');
+function closeDeanNotifications(){notifDropdown.classList.add('hidden');notifBtn.setAttribute('aria-expanded','false')}
+notifBtn.addEventListener('click',function(e){e.stopPropagation();var open=notifDropdown.classList.contains('hidden');notifDropdown.classList.toggle('hidden',!open);notifBtn.setAttribute('aria-expanded',open?'true':'false')});
+document.getElementById('notifCloseBtn').addEventListener('click',closeDeanNotifications);notifDropdown.addEventListener('click',function(e){e.stopPropagation()});document.addEventListener('click',closeDeanNotifications);document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDeanNotifications()});
 
-  lucide.createIcons();
-
-  function showFlash(message, type) {
-    var el = document.getElementById('jsFlash');
-    var bg = type === 'error' ? '#FEE2E2' : '#DCFCE7';
-    var border = type === 'error' ? '#EF4444' : '#22C55E';
-    var color = type === 'error' ? '#B91C1C' : '#15803D';
-    el.innerHTML = '<div class="rounded-2xl p-4 border text-sm font-medium" style="background:' + bg + '; border-color:' + border + '; color:' + color + ';">' + message + '</div>';
-  }
-
-  document.querySelectorAll('.dean-status-save-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var card = btn.closest('[data-complaint-id]');
-      var id = parseInt(card.dataset.complaintId, 10);
-      var status = card.querySelector('.dean-status-select').value;
-      btn.disabled = true;
-      fetch(APP_URL + '/faculty-complaints/update', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csrf_token: CSRF_TOKEN, action: 'update_status', complaint_id: id, status: status }),
-      }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
-        .then(function (res) {
-          btn.disabled = false;
-          if (!res.ok) { showFlash(res.data.error || 'Failed to update status.', 'error'); return; }
-          showFlash('Status updated to ' + status + '.', 'success');
-          setTimeout(function () { window.location.reload(); }, 600);
-        });
-    });
-  });
+var caseCards=Array.from(document.querySelectorAll('.complaint-card')),caseSearchDesktop=document.getElementById('caseSearchDesktop'),caseFilterTabs=Array.from(document.querySelectorAll('.dean-filter-tab')),caseResultCount=document.getElementById('caseResultCount'),noCaseResults=document.getElementById('noCaseResults'),activeCaseFilter='all';
+function normalizeCaseText(value){return String(value||'').toLocaleLowerCase().replace(/\s+/g,' ').trim()}
+function applyCaseFilters(){var query=normalizeCaseText(caseSearchDesktop.value),visible=0;caseCards.forEach(function(card){var matchesSearch=!query||normalizeCaseText(card.textContent).indexOf(query)!==-1;var matchesGroup=activeCaseFilter==='all'||(activeCaseFilter==='actionable'&&card.dataset.actionable==='true')||(activeCaseFilter==='complete'&&card.dataset.complete==='true');var show=matchesSearch&&matchesGroup;card.classList.toggle('hidden',!show);if(show)visible++});caseResultCount.textContent=visible+' of '+caseCards.length+' case(s)';noCaseResults.classList.toggle('hidden',visible!==0||caseCards.length===0)}
+function setCaseFilter(filter){activeCaseFilter=filter;caseFilterTabs.forEach(function(tab){var active=tab.dataset.filter===filter;tab.classList.toggle('is-active',active);tab.setAttribute('aria-pressed',active?'true':'false')});applyCaseFilters()}
+caseSearchDesktop.addEventListener('input',applyCaseFilters);caseFilterTabs.forEach(function(tab){tab.addEventListener('click',function(){setCaseFilter(tab.dataset.filter)})});
+document.querySelectorAll('#notifDropdown .notif-item').forEach(function(item){item.addEventListener('click',function(){caseSearchDesktop.value='';setCaseFilter('all');closeDeanNotifications();var target=document.getElementById('complaint-'+item.dataset.targetId);if(!target)return;target.classList.remove('notification-target-highlight');void target.offsetWidth;target.classList.add('notification-target-highlight');target.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'})})});
+applyCaseFilters();
+function showFlash(message,type){var box=document.getElementById('jsFlash'),notice=document.createElement('div');notice.className='rounded-2xl p-4 border text-sm font-medium';notice.style.background=type==='error'?'#FEE2E2':'#DCFCE7';notice.style.borderColor=type==='error'?'#EF4444':'#22C55E';notice.style.color=type==='error'?'#B91C1C':'#15803D';notice.textContent=message;box.replaceChildren(notice);box.scrollIntoView({behavior:'smooth',block:'center'})}
+document.querySelectorAll('.complaint-action-panel').forEach(function(form){form.addEventListener('submit',function(e){e.preventDefault();var card=form.closest('[data-complaint-id]'),button=form.querySelector('.workflow-submit'),payload={csrf_token:CSRF_TOKEN,action:form.dataset.action,complaint_id:Number(card.dataset.complaintId)};new FormData(form).forEach(function(value,key){payload[key]=value});button.disabled=true;fetch(APP_URL+'/faculty-complaints/update',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(payload)}).then(function(r){return r.json().then(function(data){return{ok:r.ok,data:data}})}).then(function(res){if(!res.ok)throw new Error(res.data.error||'Unable to update this case.');showFlash('Case updated to '+res.data.status+'.','success');setTimeout(function(){location.reload()},650)}).catch(function(error){button.disabled=false;showFlash(error.message,'error')})})});
 </script>
-</body>
-</html>
+</body></html>

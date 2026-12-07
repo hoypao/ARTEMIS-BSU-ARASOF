@@ -1,0 +1,45 @@
+.cultural-programs{margin:0 0 64px;padding:0;color:#1d1d1f;scroll-margin-top:105px}
+.cultural-programs-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px}
+.cultural-programs-heading>div>span{font-size:11px;font-weight:750;letter-spacing:.08em;color:#a81025}
+.cultural-programs-heading h2{margin:9px 0 10px;font-size:clamp(26px,3vw,36px);font-weight:750;line-height:1.15;letter-spacing:-.035em}
+.cultural-programs-heading p{margin:0;max-width:680px;font-size:14px;line-height:1.65;color:#62636b}
+.program-schedule-note{display:inline-flex;align-items:center;flex-shrink:0;gap:7px;color:#79612f!important;font-size:12px!important;line-height:1.5!important;white-space:nowrap}
+.program-schedule-note svg{width:16px;height:16px}
+.cultural-program-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cultural-program-card{display:flex;flex-direction:column;min-width:0;padding:22px;background:#fff;border:1px solid #e5e5eb;border-radius:12px}
+.cultural-program-icon{display:grid;place-items:center;width:40px;height:40px;margin-bottom:18px;border-radius:10px;background:#f8edf0;color:#aa132a}
+.cultural-program-icon svg{width:22px;height:22px}
+.cultural-program-card h3{margin:0 0 10px;color:#1d1d1f;font-size:20px;font-weight:700;letter-spacing:-.025em}
+.cultural-program-card>p{margin:0;color:#60616a;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.program-reference{margin:18px 0}
+.program-reference summary{display:flex;align-items:center;gap:5px;list-style:none;color:#76767f;font-size:11px;cursor:pointer}
+.program-reference summary::-webkit-details-marker{display:none}
+.program-reference summary svg{width:13px;height:13px}
+.program-reference[open] summary svg{transform:rotate(180deg)}
+.program-reference p{margin:8px 0 0;color:#666670;font-size:11px;line-height:1.6}
+.cultural-program-action{margin-top:auto;padding-top:18px}
+.program-interest-button{display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;min-height:32px;width:auto;padding:0;border:0;border-radius:0;background:transparent;color:#a81025;font-size:12px;font-weight:700;line-height:1.5;text-decoration:none;cursor:pointer;transition:color 160ms ease,transform 160ms ease}
+.program-interest-button svg{width:15px;height:15px;flex:none}
+.program-interest-button:active{transform:scale(.98)}
+.program-interest-saved{display:flex;align-items:center;gap:6px;color:#247353;font-size:12px;font-weight:650}
+.program-interest-saved svg{width:16px;height:16px}
+.program-withdraw{margin-top:8px;min-height:32px;background:none;border:0;padding:0;color:#73737d;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cultural-program-activities{display:flex;gap:28px;margin-top:22px;padding-top:20px;border-top:1px solid #e2e2e8;font-size:12px;line-height:1.8;color:#666670}
+.cultural-program-activities>span{flex:0 0 170px;font-weight:650;color:#34343c}
+.cultural-program-activities p{margin:0}
+.program-feedback{margin:18px 0;padding:14px 18px;background:#edf7f1;border:1px solid #d4e9dc;border-radius:12px;color:#245d40;font-size:14px;line-height:1.6}
+.program-feedback.is-error{background:#fff1f2;color:#9c1630;border-color:#f0d8de}
+.cultural-programs :is(a,button,summary):focus-visible{outline:2px solid #a81025;outline-offset:4px}
+.program-interest-register{padding:24px}
+.program-interest-empty{padding:18px 0;color:#6b6b75;font-size:13px;line-height:1.6}
+.program-interest-table{overflow-x:auto;margin-top:18px}
+.program-interest-table table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+.program-interest-table th{padding:12px;color:#73737d;font-size:11px;font-weight:650;background:#fafafb;border-bottom:1px solid #e9e9ef}
+.program-interest-table td{padding:14px 12px;border-bottom:1px solid #ededf2;color:#34343c;vertical-align:top}
+.program-interest-table td strong,.program-interest-table td small{display:block}
+.program-interest-table td small{margin-top:4px;color:#767680}
+@media(hover:hover) and (pointer:fine){.program-interest-button:hover{color:#791020;text-decoration:underline;text-underline-offset:4px}}
+@media(max-width:1100px){.cultural-program-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cultural-programs-heading{flex-direction:column;align-items:flex-start;gap:12px}}
+@media(max-width:700px){.cultural-program-grid{grid-template-columns:1fr}.cultural-programs-heading h2{font-size:28px}}
+@media(max-width:460px){.cultural-program-card{padding:20px}.cultural-program-icon{margin-bottom:16px}.cultural-programs{margin-bottom:38px}.program-schedule-note{font-size:11px!important;white-space:normal}}
+@media(prefers-reduced-motion:reduce){.program-interest-button{transition:none}}

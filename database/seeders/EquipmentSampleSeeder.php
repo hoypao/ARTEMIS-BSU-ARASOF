@@ -52,6 +52,8 @@ class EquipmentSampleSeeder extends Seeder
 
     public function run(): void
     {
+        \App\Support\FixtureDatabaseGuard::ensure();
+
         $this->clearPreviouslySeeded();
 
         DB::table('procurement_requests')->insert($this->procurementRequests());

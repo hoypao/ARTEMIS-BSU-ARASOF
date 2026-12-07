@@ -14,13 +14,21 @@ use Illuminate\Http\Request;
  */
 class AdmissionAppealController extends Controller
 {
+    private const DOCUMENT_COLUMNS = [
+        'certificates' => ['column' => 'certificates_path', 'label' => 'Certificates-and-Awards'],
+        'recommendation' => ['column' => 'recommendation_letter_path', 'label' => 'Recommendation-Letter'],
+        'school-statement' => ['column' => 'school_statement_path', 'label' => 'School-Statement'],
+    ];
+
     public function showForm()
     {
         $user = current_user();
-        $portalUrl = route('login');
         if ($user) {
-            $portalUrl = route(dashboard_route_for_role($user['role']));
+            flash_set('error', 'The public Admission Appeal form is only for prospective applicants who are not yet BatStateU students.');
+            return redirect()->route(dashboard_route_for_role($user['role']));
         }
+
+        $portalUrl = route('login');
 
         $pageTitle = 'Admission Appeal';
         $error = flash_get('error');
@@ -32,6 +40,11 @@ class AdmissionAppealController extends Controller
 
     public function submit(Request $request)
     {
+        if ($user = current_user()) {
+            flash_set('error', 'The public Admission Appeal form is only for prospective applicants who are not yet BatStateU students.');
+            return redirect()->route(dashboard_route_for_role($user['role']));
+        }
+
         $back = redirect()->route('appeal.apply');
 
         $fullName = trim($request->input('full_name', ''));
@@ -54,6 +67,28 @@ class AdmissionAppealController extends Controller
         // the free-text achievements summary above.
         if (!in_array($discipline, ARTEMIS_APPEAL_DISCIPLINES, true)) {
             flash_set('error', 'Please select the discipline that best matches your achievements.');
+            return $back;
+        }
+
+        // Stop an applicant from uploading a second document set while the
+        // same campus/discipline appeal is still active. The database unique
+        // key is the final race-condition guard; this check gives a useful
+        // message before any files are moved.
+        $pdo = getDB();
+        $stmt = $pdo->prepare(
+            "SELECT appeal_id
+             FROM admission_appeals
+             WHERE LOWER(TRIM(email)) = LOWER(TRIM(:email))
+               AND campus = 'ARASOF-Nasugbu'
+               AND COALESCE(discipline, '') = :discipline
+               AND status NOT IN ('Approved', 'Rejected')
+             LIMIT 1"
+        );
+        $stmt->execute(['email' => $email, 'discipline' => $discipline]);
+        $existingAppealId = $stmt->fetchColumn();
+        if ($existingAppealId !== false) {
+            $existingReference = 'APPEAL-' . str_pad((string) $existingAppealId, 5, '0', STR_PAD_LEFT);
+            flash_set('error', 'You already have an active appeal for this discipline. Track reference ' . $existingReference . ' instead of submitting a duplicate.');
             return $back;
         }
 
@@ -90,7 +125,6 @@ class AdmissionAppealController extends Controller
             $uploads[$field] = ['tmp_name' => $_FILES[$field]['tmp_name'], 'ext' => $ext];
         }
 
-        $pdo = getDB();
         $pdo->beginTransaction();
         try {
             $stmt = $pdo->prepare(
@@ -130,6 +164,16 @@ class AdmissionAppealController extends Controller
                 'id' => $appealId,
             ]);
 
+            record_admission_appeal_history(
+                $pdo,
+                $appealId,
+                null,
+                'Submitted',
+                'submitted',
+                'Prospective admission appeal and required evidence submitted through the public form.',
+                null
+            );
+
             $pdo->commit();
         } catch (\Exception $e) {
             $pdo->rollBack();
@@ -141,5 +185,36 @@ class AdmissionAppealController extends Controller
         flash_set('success', 'Your admission appeal has been submitted. The Office of Culture and Arts will review it and contact you by email.');
         flash_set('reference_id', 'APPEAL-' . str_pad((string) $appealId, 5, '0', STR_PAD_LEFT));
         return $back;
+    }
+
+    /** Private OCA access; TAO may open only its own historical decided record. */
+    public function viewDocument(int $appealId, string $document)
+    {
+        $definition = self::DOCUMENT_COLUMNS[$document] ?? null;
+        if ($definition === null) abort(404);
+
+        $pdo = getDB();
+        $stmt = $pdo->prepare(
+            'SELECT aa.*,reviewer.role AS reviewer_role
+             FROM admission_appeals aa
+             LEFT JOIN users reviewer ON reviewer.user_id=aa.reviewed_by
+             WHERE aa.appeal_id=:id'
+        );
+        $stmt->execute(['id' => $appealId]);
+        $appeal = $stmt->fetch();
+        if (!$appeal) abort(404);
+
+        $viewer = current_user();
+        $taoCanView = $viewer['role'] === 'tao_central'
+            && in_array($appeal['status'], ['Approved', 'Rejected'], true)
+            && $appeal['reviewer_role'] === 'tao_central';
+        if ($viewer['role'] !== 'admin' && !$taoCanView) abort(403);
+
+        $path = resolve_artemis_document_path((string) ($appeal[$definition['column']] ?? ''));
+        if ($path === null) abort(404);
+
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $reference = 'APPEAL-' . str_pad((string) $appealId, 5, '0', STR_PAD_LEFT);
+        return response()->file($path, artemis_private_document_headers($reference . '-' . $definition['label'] . ($extension ? '.' . $extension : '')));
     }
 }

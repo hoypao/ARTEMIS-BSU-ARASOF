@@ -1,0 +1,59 @@
+# Audition video AI scoring
+
+ARTEMIS can create a provisional dance rubric from chronological video frames. The result is advisory evidence only: trainers confirm or replace every criterion score, and OCA retains final decision authority.
+
+## Local runtime requirements
+
+1. Install FFmpeg on the ARTEMIS host.
+2. Run Ollama locally and install `qwen3-vl:2b-instruct` with `ollama pull qwen3-vl:2b-instruct`.
+3. Configure `.env`:
+
+```dotenv
+AUDITION_VIDEO_AI_ENABLED=true
+AUDITION_VIDEO_AI_MODEL=qwen3-vl:2b-instruct
+AUDITION_VIDEO_FFMPEG_PATH=C:\path\to\ffmpeg.exe
+AUDITION_VIDEO_AI_FRAME_COUNT=4
+AUDITION_VIDEO_AI_TIMEOUT_SECONDS=300
+```
+
+`AUDITION_INTELLIGENCE_OLLAMA_URL` controls the local Ollama endpoint and defaults to `http://127.0.0.1:11434`.
+
+After changing `.env`, run:
+
+```powershell
+C:\xampp\php83\php.exe artisan config:clear
+```
+
+Run `php artisan migrate` to create the queue tables. On Windows, `serve.bat` starts the local video worker. On a deployment host, run `php artisan queue:work audition-video` under the process supervisor and restart it after configuration or code changes. The worker and web app need access to the same database and private storage.
+
+Submitting an audition validates the video and queues the analysis. In the review screen, trainers can score the video while the review is pending or refresh the page later for suggestions. If AI scoring is unavailable, the trainer scores the video manually. A Drive-linked copy stays in private staging until the review finishes or the job exhausts its retry. The link and digest remain available.
+
+## What the trainer receives
+
+In **Trainer → Auditions**, a first evaluation opens with suggested scores for criteria supported by timestamped observations. Review those marks and score the remaining criteria to see the total out of 100. If you adjust a suggestion, explain the change in Evaluator notes. Filling an unscored criterion requires only your mark. You can also flag an evidence quality issue for OCA and describe it in the same notes.
+
+Submitting the recommendation saves the trainer's marks and the AI suggestions available at that review. In the OCA application view, open **Score breakdown** to see which marks matched, which were adjusted and which the trainer supplied. Earlier evaluations show their original recorded scores and remarks.
+
+Dance review uses timestamped visual evidence for technique, coordination and stage presence. The local model leaves the overall score, timing and musicality for the trainer. In the OCA call criteria, put each assigned pose on a separate line using `mm:ss expected pose`. ARTEMIS compares up to six of these cues against frames at the specified times.
+
+Band, brass band, rondalla and choir applicants can attach an MP4 or MOV with audio. Local audio processing marks changes in volume for playback. For a timed entrance, OCA can enter `mm:ss entry part name` in the call criteria. The timing check reports the closest detected attack within half a second and the offset in milliseconds. It cannot identify which instrument or voice produced that sound. For a sustained solo tone, enter `mm:ss note A4` using the expected note. ARTEMIS estimates a periodic pitch over 160 ms and reports its difference from the reference in cents (A4 = 440 Hz). An ensemble or backing track can dominate the measured pitch. The first ten minutes are analyzed.
+
+A configured Gemini reviewer can suggest a full audio/video rubric when it returns timestamped evidence for all five criteria. The trainer confirms the assessment and OCA records the official decision. The Culture and Arts Development Manual, Article IV Section 12 describes the training goals. The numeric advisory rubric is an ARTEMIS implementation choice. Use an OCA-approved call to specify the actual routine or musical entrances.
+
+Files are limited to 100 MB. Students who supply a Google Drive link also submit the same clip for processing. ARTEMIS retains the review, hash and link for those submissions. Access to playback depends on the file owner's Drive permissions.
+
+## Student-owned Drive storage
+
+In the audition form, attach the evidence for review. Open **Store media in my Google Drive**. A student can paste a Drive file link for the performance video and, for dance, a separate link for the presentation photo. Use the link to the individual file and grant the assigned trainer and OCA viewer access in Drive. The student can use this option with any campus deployment.
+
+For each linked attachment, ARTEMIS reads the submitted bytes temporarily and keeps the findings, a SHA-256 digest and the Drive link. The digest identifies what ARTEMIS reviewed. A manually pasted link can point to a different file, and its owner controls later changes and access. Unlinked uploads, including the résumé, use the existing private document store.
+
+### Enable direct upload to the student's Drive
+
+1. In the university's Google Cloud project, enable the Google Drive API and configure the Google Auth Platform audience. If the app is in testing, add the designated Google test accounts.
+2. Create an OAuth client of type **Web application**. Add the exact ARTEMIS origin under **Authorized JavaScript origins**, including the port for local testing (for example, `http://localhost:8000`). Use the deployed HTTPS origin for production.
+3. Set `ARTEMIS_DRIVE_CLIENT_ID` in the deployment's `.env` to the issued public client ID, then run `php artisan config:clear`. Apply the site's usual configuration cache step if used in deployment.
+4. Sign in as a student, open a supported call, attach media and select **Upload attached media to my Drive when I submit**. Choose the intended Google account. The browser uploads the attached files using the limited `drive.file` permission. ARTEMIS receives the resulting file links and the same attachments for review. The access token stays in the browser.
+5. Open the links from student application documents, share the files with the assigned reviewers, and verify playback with the trainer's account. If the application submission fails after Google confirms the upload, the uploaded file remains in the student's Drive.
+
+The direct-upload control appears when the deployment has a configured client ID. [Google browser authorization](https://developers.google.com/identity/oauth2/web/guides/use-token-model) · [Google Drive uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads)

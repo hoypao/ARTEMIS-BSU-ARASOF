@@ -6,8 +6,8 @@ Office of Culture and Arts, BatStateU ARASOF-Nasugbu
 ARTEMIS digitizes the OCA's application, evaluation, and monitoring workflows for
 student-artists under RPAG (Recognized Performing Arts Group) — from admission
 appeal through audition, stipend, PATHFit exemption, BANTOG recognition, event
-attendance, and faculty-compliance escalation — across five account types:
-Student, OCA Admin, Trainer/Coach, PATHFit Faculty, College Dean, and TAO Central.
+attendance, and faculty-compliance escalation. The active account types are
+Student, OCA Admin, and Trainer/Coach.
 
 It began as a **Laravel 13** port of an earlier plain-PHP prototype (routing,
 controllers, middleware, and Blade views now follow the Laravel MVC structure),
@@ -29,19 +29,18 @@ documents.
   student-artists who did not initially qualify for admission (WI-OCA-02)
 
 **Student**
-- Submit any of 6 application types with their required documents: Audition/
-  Recruitment, Stipend, PATHFit Exemption, BANTOG Recognition, External
-  Invitation, and Appeal Admission
+- Submit Audition / Recruitment, Stipend, BANTOG Recognition, and External
+  Invitation applications with their required documents. Contact OCA for new
+  PATHFit exemption requests. Prospective applicants use the public appeal form.
 - Track submitted applications through every review stage
 - RSVP to events (off-campus events require an extra travel-acknowledgment step)
 - Event Check-In QR code — a personal QR shown on the dashboard that OCA staff
   scan at the venue to mark attendance automatically
-- Self-report academic standing (auto-triggers/clears RPAG probation) and
-  benefit-completion reports
+- Submit a Report of Grades for OCA verification and file benefit-completion reports
 - Profile photo upload
 
 **OCA Admin**
-- Multi-stage application review/approval pipeline for all 6 application types
+- Multi-stage application review and access to historical application records
 - Events management (create/edit), attendance tracking, and a camera-based QR
   scanner to check students in at the venue
 - Announcements, faculty non-compliance complaint intake, trainer evaluations
@@ -53,17 +52,28 @@ documents.
 - Review applications submitted by assigned RPAG members and provide the
   required endorsement, score, and Pass/Fail recommendation
 
-**PATHFit Faculty**
-- Review PATHFit exemption applications assigned to them and provide their
-  recommendation based on the applicant's eligibility
+## Current OCA workflow and local checks
 
-**College Dean**
-- Review applications and requests forwarded to their college and provide the
-  dean's recommendation or decision
+OCA owns the active application process and final system decisions. Assigned
+trainers record audition evaluations before OCA decides; PATHFit faculty and
+College Deans retain their existing academic and compliance responsibilities.
+The former PATHFit Faculty, College Dean, and TAO Central accounts and portal
+routes have been retired. Existing application, benefit, appeal, and compliance
+records are retained. The source Manual remains reference material.
 
-**TAO Central**
-- Review admission appeal applications forwarded by OCA and provide the final
-  TAO recommendation or decision
+Use PHP 8.3 for Artisan. Restore frontend dependencies with `npm ci`, then run
+`npm run build`. The committed dependency lock makes this repeatable.
+
+`php artisan artemis:health` provides a read-only database/build check and lists
+legacy application/appeal evidence gaps without inventing decision references
+or history. It replaces `db:show --counts` for this local MariaDB setup.
+Use `--json` for machine-readable results.
+
+Text PDFs and DOCX résumés are extracted locally. Scanned images require a
+configured Tesseract executable or manual review. Talent suggestions remain
+advisory, and dance video checks verify duration before trainer evaluation.
+OCA BANTOG scores preserve previous/new values in history and are locked after
+the final decision.
 
 ## Tech Stack
 
@@ -77,7 +87,7 @@ documents.
 - **Security**: Google reCAPTCHA on public forms, rate-limited login attempts,
   CSRF protection
 - **QR check-in**: `qrcode-generator` (client-side QR generation) +
-  `jsQR` (camera-based decoding) — no external QR service or API
+  `jsQR` (camera-based decoding) — no external QR service or APIq
 
 ## Requirements
 
@@ -100,12 +110,46 @@ data as below), skip this — the schema is already there.
 
 ## Running the app
 
+The easiest option on Windows is to double-click **`serve.bat`** in the project
+folder. The launcher starts XAMPP MySQL when the local database needs it,
+checks that ARTEMIS can reach its configured database, and starts the audition
+and grade review workers. It opens **http://localhost:8000** after the login
+page responds. Keep its terminal window open while using ARTEMIS and press
+`Ctrl+C` to stop the web server.
+
+To start it from PowerShell instead:
+
 ```powershell
 cd C:\xampp\htdocs\artemis-laravel
-C:\xampp\php83\php.exe artisan serve
+.\serve.bat
+```
+
+The equivalent manual command is:
+
+```powershell
+cd C:\xampp\htdocs\artemis-laravel
+powershell -ExecutionPolicy Bypass -File .\scripts\serve-artemis.ps1
 ```
 
 Then open **http://localhost:8000**
+
+Use `.\serve.bat --check` to check project dependencies and database access
+without starting services. Use `.\serve.bat --no-browser` to start or reuse the
+local server without opening a browser tab.
+
+The Windows launchers load `config/php/artemis-uploads.ini` for this project:
+100 MB per uploaded file and 160 MB per multipart request. The application
+still enforces its smaller 10 MB document and 5 MB profile-photo limits.
+This avoids PHP's default 2 MB upload cap rejecting valid files before Laravel
+receives them. Restart an already running ARTEMIS server after changing these
+settings; the global PHP configuration and other projects are unaffected.
+For production hosting, configure equivalent PHP and web-server request limits.
+
+Grade uploads queue an advisory AI review. The Windows launcher starts the grade worker.
+For other launch methods, run `php artisan queue:work academic-grade` alongside
+the web server. The worker uses the existing `DOCUMENT_SCREENING_OLLAMA_*`
+settings with a loopback URL such as `http://127.0.0.1:11434`. OCA records the
+official finding after checking the portal or Registrar record.
 
 > `php artisan serve` is single-threaded on Windows (no `pcntl` extension, so it
 > can't fork worker processes) — fine for solo development, but requests queue
@@ -128,13 +172,9 @@ Demo accounts (same database as the legacy system):
 | Trainer         | trainer@batstate-u.edu.ph          | trainer123  |
 | Trainer         | liza.fernandez@batstate-u.edu.ph    | trainer123  |
 | Trainer         | jerico.mendoza@batstate-u.edu.ph    | trainer123  |
-| PATHFit Faculty | andrea.bautista@batstate-u.edu.ph   | pathfit123  |
-| College Dean    | corazon.ibarra@batstate-u.edu.ph    | dean123     |
-| TAO Central     | tao.central@batstate-u.edu.ph       | tao123      |
 
-*(Note: the login page's "Student Demo" quick-fill button still inserts the
-original seed email `juan.delacruz@g.batstate-u.edu.ph`; that account's email
-was changed in the live database to `23-75900@g.batstate-u.edu.ph`.)*
+The login page shows demo quick-fill buttons only in local/testing environments.
+The Student button uses `23-75900@g.batstate-u.edu.ph`.
 
 ## How the legacy code maps to Laravel
 
@@ -163,9 +203,6 @@ original prototype):
 
 - `/appeal/apply` — public Admission Appeal form (`AdmissionAppealController`)
 - `/trainer/dashboard` — Trainer/Coach dashboard
-- `/pathfit-faculty/dashboard` — PATHFit Faculty dashboard
-- `/dean/dashboard` — College Dean dashboard
-- `/tao/dashboard` — TAO Central admission-appeal review (`TaoDashboardController`)
 - `/admin/events/checkin` — QR check-in scan endpoint
 - `/trainer/audition/rate` — Audition Rating submission
 
@@ -202,8 +239,15 @@ Ask Spartan assistant.
 
 ```powershell
 cd C:\xampp\htdocs\artemis-laravel
+C:\xampp\php83\php.exe artisan test
 node tests\smoke.cjs
 ```
+
+The PHPUnit suite uses the separate local MySQL database `artemis_test`, as
+configured in `phpunit.xml`. This prevents workflow tests from writing to the
+development records in `artemis_db`. Create the test database from a local
+development snapshot before its first run, then apply future schema changes to
+both databases. Never configure PHPUnit to use a production database.
 
 Read-only smoke suite (ported from the legacy `tests/smoke.js`): lints all PHP,
 loads every public page checking for console/page errors, verifies guest
@@ -215,8 +259,6 @@ the widget) — blank the two `RECAPTCHA_*` keys in `.env` and restart the serve
 to run the full suite. Latest full run: **26 passed, 0 failed** (re-verified
 2026-07-25).
 
-This suite only covers the Student, Admin, and public-page flows above — it
-does not yet exercise the Trainer, PATHFit Faculty, or College Dean
-dashboards, nor the Admission Appeal form or QR check-in flow. Those have been
-verified manually (live browser testing against real data), not by this
-automated suite.
+The Laravel feature suite covers access to the three active portals, rejection of
+stale sessions for retired roles, and permission checks on historical evidence.
+PATHFit evidence and recorded grades remain covered by the workflow tests.

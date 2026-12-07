@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\EventRegistration;
 use Illuminate\Http\Request;
 
 /**
@@ -16,11 +17,29 @@ class EventsController extends Controller
         $user = current_user();
         $pdo = getDB();
 
+        $isStudent = $user !== null && $user['role'] === 'student';
+        $navFirstName = $isStudent ? $user['first_name'] : '';
+        $navFullName = $isStudent ? trim($user['first_name'] . ' ' . $user['last_name']) : '';
+        $navInitials = $isStudent
+            ? strtoupper(mb_substr($user['first_name'], 0, 1) . mb_substr($user['last_name'], 0, 1))
+            : '';
+        $navPhotoUrl = null;
+        $culturalPrograms = \App\Services\CulturalPrograms::available($isStudent ? (int) $user['user_id'] : null);
+        if ($isStudent) {
+            $stmt = $pdo->prepare('SELECT photo_path FROM performer_profiles WHERE user_id = :id');
+            $stmt->execute(['id' => $user['user_id']]);
+            $photoPath = $stmt->fetchColumn();
+            $navPhotoUrl = $photoPath ? APP_URL . '/' . $photoPath : null;
+        }
+
         $events = $pdo->query(
             'SELECT e.*, t.name AS requires_type_name FROM events e
              LEFT JOIN application_types t ON t.type_id = e.requires_application_type_id
-             ORDER BY e.event_date ASC'
+             ORDER BY e.event_date ASC, e.event_time ASC, e.event_id ASC'
         )->fetchAll();
+
+        $today = now()->toDateString();
+        $events = \App\Services\EventSchedule::ordered($events, $today);
 
         $countsByEvent = [];
         $counts = $pdo->query(
@@ -32,7 +51,7 @@ class EventsController extends Controller
 
         $myAttendance = [];
         $myApprovedTypeIds = [];
-        if ($user && $user['role'] === 'student') {
+        if ($isStudent) {
             $stmt = $pdo->prepare('SELECT event_id, status FROM event_attendance WHERE user_id = :id');
             $stmt->execute(['id' => $user['user_id']]);
             foreach ($stmt->fetchAll() as $row) {
@@ -41,39 +60,54 @@ class EventsController extends Controller
             $myApprovedTypeIds = get_user_approved_application_type_ids($pdo, $user['user_id']);
         }
 
-        $fallbackImages = [
-            'https://images.unsplash.com/photo-1747155827634-012749f4eca1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHx0aGVhdGVyJTIwYXJ0cyUyMHN0YWdlJTIwZHJhbWElMjBzdHVkZW50c3xlbnwxfHx8fDE3NzQ5NjAwNDd8MA&ixlib=rb-4.1.0&q=80&w=1080',
-        ];
-
         $eventsData = [];
         foreach ($events as $ev) {
+            if (!\App\Services\PublicFeedVisibility::event($ev)) continue;
             $ts = strtotime($ev['event_date']);
+            $visual = \App\Services\EventVisuals::forEvent($ev);
+            $practiceAvailable = $isStudent && EventRegistration::canPractice($ev);
             $eventsData[] = [
                 'id' => (int) $ev['event_id'],
                 'title' => $ev['title'],
+                'postedAt' => $ev['publish_at'] ?? $ev['created_at'],
                 'date' => format_date($ev['event_date'], 'F j, Y'),
+                'endDate' => !empty($ev['event_end_date']) && $ev['event_end_date'] !== $ev['event_date'] ? format_date($ev['event_end_date'], 'F j, Y') : null,
+                'sourceUrl' => $ev['source_url'] ?? null,
+                'sourceNote' => $ev['source_note'] ?? null,
+                'registrationReason' => EventRegistration::closedReason($ev, $today),
+                'externalJoinUrl' => EventRegistration::externalJoinUrl($ev, $today),
                 'month' => date('F', $ts),
                 'day' => (string) date('j', $ts),
                 'time' => $ev['event_time'] ? date('g:i A', strtotime($ev['event_time'])) : '',
                 'location' => $ev['location'] ?: '',
                 'type' => $ev['event_type'] ?: 'Event',
-                'status' => $ev['status'],
-                'description' => $ev['description'] ?: '',
+                'status' => EventRegistration::externalWindowEnded($ev, $today) ? 'Completed' : $ev['status'],
+                'description' => \App\Services\EventStudentSupport::description((string) ($ev['description'] ?? '')),
                 'audience' => $ev['audience'] ?: 'All Students',
-                'expectedAttendees' => (int) $ev['expected_attendees'],
+                'expectedAttendees' => $ev['expected_attendees'] === null ? null : (int) $ev['expected_attendees'],
                 'registered' => $countsByEvent[$ev['event_id']] ?? 0,
-                'image' => $ev['image_path'] ?: $fallbackImages[0],
+                'image' => $visual['image'],
+                'imageAlt' => $visual['alt'],
+                'imageCredit' => $visual['credit'],
+                'imageSource' => $visual['source'],
+                'imageIsPoster' => $visual['poster'],
+                'invitation' => $visual['invitation'],
                 'color' => $ev['color_hex'] ?: '#B11226',
                 'myStatus' => $myAttendance[$ev['event_id']] ?? null,
+                'practiceAvailable' => $practiceAvailable,
+                'practiceSource' => $practiceAvailable ? $ev['source_key'] : null,
+                'practiceRegistered' => $practiceAvailable && session()->has(EventRegistration::practiceSessionKey((int) $user['user_id'], $ev['source_key'])),
                 'requiresTravel' => (bool) $ev['requires_travel'],
                 'requiresTypeName' => $ev['requires_type_name'],
                 'eligible' => $ev['requires_application_type_id'] === null || isset($myApprovedTypeIds[(int) $ev['requires_application_type_id']]),
-                'closingSoon' => $ts >= strtotime('today') && $ts <= strtotime('+3 days') && $ev['status'] === 'Upcoming',
+                'closingSoon' => !\App\Services\EventRegistration::closedReason($ev) && $ts >= strtotime('today') && $ts <= strtotime('+3 days') && $ev['status'] === 'Upcoming',
                 // Art. XII (Culture and Arts Competition Participation) — Representation
                 // Guidelines (Sec. 47) and Code of Conduct (Sec. 49) acknowledgment gate,
                 // plus the Post-Competition documentation (Sec. 48) once the event is done.
                 'isCompetition' => stripos((string) $ev['event_type'], 'Competition') !== false,
                 'competitionResult' => $ev['competition_result'],
+                'studentSupport' => \App\Services\EventStudentSupport::forEvent($ev),
+                'isSampleSchedule' => \App\Services\PublicFeedVisibility::isRescheduledSample($ev),
             ];
         }
 
@@ -83,7 +117,7 @@ class EventsController extends Controller
 
         $portalUrl = route('login');
         if ($user) {
-            $portalUrl = route($user['role'] === 'admin' ? 'admin.dashboard' : 'student.dashboard');
+            $portalUrl = route(dashboard_route_for_role($user['role']));
         }
 
         $pageTitle = 'Events';
@@ -109,18 +143,43 @@ class EventsController extends Controller
         $pdo = getDB();
 
         $stmt = $pdo->prepare(
-            'SELECT e.status, e.requires_travel, e.requires_application_type_id, e.event_type, t.name AS requires_type_name
+            'SELECT e.*, t.name AS requires_type_name
              FROM events e LEFT JOIN application_types t ON t.type_id = e.requires_application_type_id
              WHERE e.event_id = :id'
         );
         $stmt->execute(['id' => $eventId]);
         $event = $stmt->fetch();
 
-        if (!$event) {
+        if (!$event || ($action === 'register' && !\App\Services\PublicFeedVisibility::event($event))) {
             return response()->json(['error' => 'Event not found.'], 404);
         }
-        if ($action === 'register' && in_array($event['status'], ['Completed', 'Cancelled'], true)) {
-            return response()->json(['error' => 'RSVPs are closed for this event.'], 409);
+        if (($input['practice'] ?? false) === true) {
+            if (!EventRegistration::canPractice($event)) {
+                return response()->json(['error' => 'Practice RSVP is unavailable for this event.'], 404);
+            }
+            $practiceKey = EventRegistration::practiceSessionKey((int) $user['user_id'], $event['source_key']);
+            if ($action === 'register') {
+                $request->session()->put($practiceKey, true);
+            } else {
+                $request->session()->forget($practiceKey);
+            }
+
+            return response()->json(['success' => true, 'registered' => $action === 'register']);
+        }
+        if ($action === 'register' && ($closedReason = \App\Services\EventRegistration::closedReason($event))) {
+            return response()->json(['error' => $closedReason], 409);
+        }
+
+        $stmt = $pdo->prepare('SELECT attendance_id, status FROM event_attendance WHERE event_id=:event_id AND user_id=:user_id');
+        $stmt->execute(['event_id' => $eventId, 'user_id' => $user['user_id']]);
+        $currentAttendance = $stmt->fetch();
+        if ($action === 'cancel') {
+            if (!$currentAttendance || $currentAttendance['status'] !== 'Registered') {
+                return response()->json(['error' => 'Only an active RSVP can be cancelled. Finalized attendance cannot be changed by the student.'], 409);
+            }
+            if (!in_array($event['status'], ['Planning', 'Upcoming'], true) || $event['event_date'] < now()->toDateString()) {
+                return response()->json(['error' => 'RSVP cancellation is closed because the event has already started or ended.'], 409);
+            }
         }
 
         // "By Invitation" events are really "approved applicants of a specific type

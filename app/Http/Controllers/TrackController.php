@@ -23,7 +23,7 @@ class TrackController extends Controller
         $user = current_user();
         $portalUrl = route('login');
         if ($user) {
-            $portalUrl = route($user['role'] === 'admin' ? 'admin.dashboard' : 'student.dashboard');
+            $portalUrl = route(dashboard_route_for_role($user['role']));
         }
 
         $pageTitle = 'Track Application';
@@ -63,7 +63,7 @@ class TrackController extends Controller
 
         $pdo = getDB();
         $stmt = $pdo->prepare(
-            'SELECT a.application_code, a.status, a.current_stage, a.remarks, a.submitted_at, t.name AS type_name, t.code AS type_code,
+            'SELECT a.application_id, a.application_code, a.status, a.current_stage, a.submitted_at, t.name AS type_name, t.code AS type_code,
                     u.first_name, u.last_name, u.id_number, u.course
              FROM applications a
              JOIN application_types t ON t.type_id = a.type_id
@@ -78,6 +78,13 @@ class TrackController extends Controller
             return response()->json(['error' => 'No application found matching that code and student number.'], 404);
         }
 
+        // Use the same student-facing instructions as the authenticated portal.
+        // Raw review remarks can contain internal OCA notes and draft findings.
+        $history = $pdo->prepare('SELECT stage, status, remarks, changed_at FROM application_status_history
+            WHERE application_id = :id ORDER BY changed_at, history_id');
+        $history->execute(['id' => $app['application_id']]);
+        $progress = app(\App\Services\StudentApplicationProgress::class)->present($app, $history->fetchAll());
+
         return response()->json([
             'kind' => 'application',
             'application_code' => $app['application_code'],
@@ -85,7 +92,7 @@ class TrackController extends Controller
             'type_code' => $app['type_code'],
             'status' => $app['status'],
             'stage' => (int) $app['current_stage'],
-            'remarks' => $app['remarks'],
+            'remarks' => $progress['remarks'],
             'submitted_at' => format_date($app['submitted_at']),
             'name' => $app['first_name'] . ' ' . $app['last_name'],
             'student_id' => $app['id_number'],

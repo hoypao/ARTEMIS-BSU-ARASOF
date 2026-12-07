@@ -1,0 +1,66 @@
+/* OCA-specific content inside the shared application review dialog. */
+
+#viewAppModal .review-applicant { padding-bottom: .75rem; border-bottom: 1px solid var(--review-border); }
+#viewAppModal .review-applicant-identity { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+#viewAppModal .review-applicant-identity h4 { font-size: .85rem; font-weight: 680; }
+#viewAppStatus > span { font-size: .7rem; white-space: nowrap; }
+.review-applicant-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .85rem; margin-top: .65rem; }
+.review-applicant-meta dt { font-size: .7rem; color: var(--review-muted); }
+.review-applicant-meta dd { margin-top: .15rem; font-size: .8rem; font-weight: 550; overflow-wrap: anywhere; }
+@media (min-width: 1100px) {
+  .review-applicant-meta { grid-template-columns: .85fr .85fr 1.4fr 1fr; }
+}
+
+.review-stage-details{flex-shrink:0;border-bottom:1px solid #e1dfe6;padding-bottom:4px}
+.review-stage-details>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:11px;font-weight:550;color:#68616e;cursor:pointer;list-style:none}
+.review-stage-details>summary::-webkit-details-marker{display:none}
+.review-stage-details>summary svg{width:14px;height:14px}
+.review-stage-details[open]>summary svg{transform:rotate(180deg)}
+.admin-liquid #viewAppModal #viewAppWorkflowBox{margin:8px 0;background:transparent!important;padding:8px 0!important;border:0!important;box-shadow:none}
+.review-stage-details>summary>span:first-child{flex:1}
+#viewAppTimingBadge{display:inline-flex}
+
+.admin-liquid #viewAppModal #viewAppEvaluatorBox,.admin-liquid #viewAppModal #viewAppAssistantBox{flex-shrink:0;background:#fff!important;border:1px solid #e6e4eb!important;border-radius:14px!important;padding:16px!important;box-shadow:0 2px 3px #25202b02}
+.admin-liquid #viewAppModal .application-evaluator-heading strong{font-size:13px;font-weight:600}
+.admin-liquid #viewAppModal .application-evaluator-heading small{font-size:10px;line-height:1.5}
+.admin-liquid #viewAppModal .application-review-more{flex-shrink:0;background:transparent;border:1px solid #e2dfe7;border-radius:12px}
+.admin-liquid #viewAppModal .application-review-more summary{min-height:48px}
+.admin-liquid #viewAppModal .document-screening-row{box-shadow:none;border-color:#e8e5ed;border-radius:12px}
+
+.admin-liquid #viewAppModal .application-performance-review{display:flex;flex-direction:column;gap:14px}
+.admin-liquid #viewAppModal .application-performance-review.hidden{display:none}
+.admin-liquid #viewAppModal .application-intelligence-review{margin:0;padding:12px;border-radius:12px}
+.admin-liquid #viewAppModal .application-intelligence-heading{margin:0 0 8px;padding:0 0 8px;gap:8px}
+.admin-liquid #viewAppModal .application-intelligence-heading>span{width:28px;height:28px;flex-basis:28px;border-radius:8px}
+.admin-liquid #viewAppModal .application-intelligence-heading small{display:none}
+.admin-liquid #viewAppModal .application-ai-score-hero{grid-template-columns:auto minmax(0,1fr);padding:9px 10px;gap:10px;border:0;min-height:0}
+.admin-liquid #viewAppModal .application-ai-score-value strong{font-size:26px}
+.admin-liquid #viewAppModal .application-ai-score-hero>em{grid-column:2;margin:0;justify-self:start;padding:0;background:transparent;font-size:10px}
+.admin-liquid #viewAppModal .application-ai-score-copy small{font-size:10px}
+.admin-liquid #viewAppModal .application-ai-score-copy strong{font-size:11px}
+.admin-liquid #viewAppModal .application-intelligence-more{margin-top:6px}
+.admin-liquid #viewAppModal .application-intelligence-more summary{min-height:30px;padding:4px 0;font-size:11px}
+.admin-liquid #viewAppModal #viewAppAssistantBox,
+.admin-liquid #viewAppModal #viewAppEvaluatorBox,
+.admin-liquid #viewAppModal .application-intelligence-review{padding:16px!important;border-radius:14px}
+.admin-liquid #viewAppModal .application-review-assistant .assistant-heading{padding:0;margin:0 0 14px;gap:10px}
+.admin-liquid #viewAppModal .application-review-assistant .assistant-next{margin:12px 0 0;padding:12px;gap:12px;align-items:center;flex-wrap:wrap}
+.admin-liquid #viewAppModal .application-review-assistant .assistant-next>div{flex:1 1 200px}
+.admin-liquid #viewAppModal .application-review-assistant .assistant-next button{flex:0 0 auto;min-height:36px;border-radius:9px}
+.admin-liquid #viewAppModal .application-review-assistant .admin-human-review-note{margin:12px 0 0}
+.admin-liquid #viewAppModal .application-review-assistant .assistant-next>div{flex:1 1 auto;min-width:min(200px,100%)}
+@media(max-width:639px){.admin-liquid #viewAppModal .application-review-assistant .assistant-next{align-items:stretch;gap:12px}.admin-liquid #viewAppModal .application-review-assistant .assistant-next>div{flex:0 1 auto;width:100%;min-height:0}.admin-liquid #viewAppModal .application-review-assistant .assistant-next button{width:100%}}
+
+#viewAppModal .application-performance-review { margin: 0; }
+#viewAppModal .review-dialog-scroll > :is(.application-review-context-card, .application-review-history-card) {
+  padding: .85rem;
+  border: 1px solid var(--review-border);
+  border-radius: .75rem;
+}
+#viewAppModal .application-review-assistant .assistant-heading strong { font-size: .9rem; }
+#viewAppModal .application-review-assistant :is(.assistant-icon, .assistant-score strong) { color: var(--review-accent); }
+#viewAppModal .application-review-assistant .assistant-icon { background: #f7ebef; }
+#viewAppModal .application-review-assistant .assistant-next button { background: var(--review-accent); }
+#viewAppModal .application-review-assistant .assistant-next button:hover:not(:disabled) { background: #831024; }
+#viewAppModal .application-review-assistant .assistant-score p,
+#viewAppModal .application-review-assistant .assistant-next strong { font-size: .74rem; }

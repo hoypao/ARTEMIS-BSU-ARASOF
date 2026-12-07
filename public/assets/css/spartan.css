@@ -1,0 +1,62 @@
+/* Ask Spartan: restrained glass surface with an opaque fallback. */
+.ask-spartan-root { font-family:Inter,system-ui,sans-serif; color:#292633; --spartan-red:#a71935; --spartan-ease:var(--ease-out-soft,cubic-bezier(.23,1,.32,1)); }
+.ask-spartan-root *, .ask-spartan-root *::before,.ask-spartan-root *::after { box-sizing:border-box; }
+.ask-spartan-root .hidden { display:none !important; }
+.spartan-pet-launcher { position:fixed; right:24px; bottom:24px; z-index:50; display:flex; align-items:center; flex-direction:column; width:112px; padding:0; gap:5px; border:0; background:none; cursor:pointer; touch-action:manipulation; }
+.spartan-pet-figure { display:block; width:80px; height:114px; filter:drop-shadow(0 3px 5px #43121e30); transition:transform 160ms var(--spartan-ease); }
+.spartan-mascot-art { display:block; width:100%; height:100%; overflow:visible; user-select:none; }
+.spartan-pet-label { display:flex; align-items:center; justify-content:center; gap:7px; min-height:34px; padding:8px 14px; border:1px solid #ffffff70; border-radius:999px; background:#a71935; color:#fff; font:700 12px/1.2 Inter,system-ui,sans-serif; box-shadow:0 5px 16px #43121e24; white-space:nowrap; }
+.spartan-pet-label > span { width:6px; height:6px; border-radius:50%; background:#fff; }
+.spartan-logo-sword { transform-box:view-box; transform-origin:122px 490px; animation:spartan-sword-play 6s ease-in-out infinite; }
+@keyframes spartan-sword-play { 0%,45%,100% { transform:rotate(-3deg); } 54% { transform:rotate(20deg); } 63% { transform:rotate(-10deg); } 72% { transform:rotate(14deg); } 82% { transform:rotate(-3deg); } }
+.spartan-logo-emblem { animation:spartan-breathe 6s ease-in-out infinite; }
+@keyframes spartan-breathe { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-3px); } }
+.spartan-pet-header { display:block; flex:0 0 38px; width:38px; height:48px; }
+.spartan-pet-header :is(.spartan-logo-emblem,.spartan-logo-sword) { animation:none; }
+.spartan-backdrop { position:fixed; inset:0; z-index:49; background:#25122038; }
+.spartan-panel { position:fixed; z-index:51; right:24px; bottom:24px; display:flex; flex-direction:column; width:400px; max-width:calc(100vw - 32px); height:min(640px,calc(100dvh - 48px)); min-height:0; overflow:hidden; border-radius:24px; border:1px solid #ffffffb3; background:#faf9fa; box-shadow:0 24px 80px #28101e30,0 0 0 1px #55192b0d; animation:spartan-panel-enter 200ms var(--spartan-ease); }
+@supports(backdrop-filter:blur(16px)) { .spartan-panel { background:#fcfafaf5; backdrop-filter:blur(16px); } }
+@keyframes spartan-panel-enter { from{opacity:0;transform:translateY(8px) scale(.98);} to{opacity:1;transform:none;} }
+.spartan-chat-header { display:flex; flex-shrink:0; justify-content:space-between; align-items:center; gap:12px; padding:16px 16px 14px; border-bottom:1px solid #ece5e7; background:#ffffff85; }
+.spartan-chat-identity { display:flex; align-items:center; gap:10px; min-width:0; }
+.spartan-chat-identity h2 { margin:0 0 6px; font-size:17px; font-weight:750; letter-spacing:-.03em; color:#292633; line-height:1.2; }
+.spartan-chat-identity p { display:flex; align-items:center; gap:6px; margin:0; color:#686574; font-size:12px; }
+.spartan-chat-identity p span { width:6px; height:6px; border-radius:50%; background:#299271; }
+.spartan-chat-tools { display:flex; gap:2px; }
+.spartan-chat-tools button { display:grid; place-items:center; width:40px; height:40px; border:0; border-radius:12px; color:#706472; background:transparent; cursor:pointer; }
+.spartan-chat-tools svg { width:17px; height:17px; }
+.spartan-messages { flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:18px 16px; scrollbar-width:thin; scrollbar-color:#cfc4ca transparent; outline-offset:-4px; }
+.spartan-message { display:flex; flex-direction:column; align-items:flex-start; margin-bottom:16px; gap:6px; }
+.spartan-message-user { align-items:flex-end; }
+.spartan-bubble { max-width:94%; padding:13px 15px; background:#fff; border:1px solid #e9e3e6; border-radius:18px 18px 18px 5px; font-size:14px; line-height:1.65; overflow-wrap:anywhere; color:#353240; }
+.spartan-message-user .spartan-bubble { background:#a71935; border-color:#a71935; color:#fff; border-radius:18px 18px 5px 18px; }
+.spartan-message time { padding-inline:3px; font-size:10px; color:#817784; }
+.spartan-message-links { display:flex; flex-wrap:wrap; gap:6px; max-width:94%; }
+.spartan-message-links a,.spartan-retry { display:inline-flex; align-items:center; padding:8px 11px; border:1px solid #e7d5dc; border-radius:10px; font:650 12px/1.4 Inter,system-ui,sans-serif; color:#9b1c35; background:#fff; text-decoration:none; cursor:pointer; }
+.spartan-source { max-width:94%; font-size:11px; color:#766d7b; }
+.spartan-source summary { cursor:pointer; padding:5px 3px; }
+.spartan-source p { margin:4px 3px; line-height:1.6; }
+.spartan-typing { display:flex; align-items:center; gap:4px; width:fit-content; padding:14px; border-radius:14px; background:#fff; margin-bottom:14px; }
+.spartan-typing > span:not(.sr-only) { width:5px; height:5px; border-radius:50%; background:#a38b95; animation:spartan-typing .9s ease-in-out infinite; }
+.spartan-typing > span:nth-child(2) { animation-delay:.12s; }.spartan-typing > span:nth-child(3) { animation-delay:.24s; }
+@keyframes spartan-typing { 0%,70%,100%{opacity:.4;transform:translateY(0);}35%{opacity:1;transform:translateY(-3px);} }
+.spartan-topics { display:flex; flex-wrap:wrap; flex-shrink:0; gap:6px; padding:12px 14px 8px; border-top:1px solid #ece5e7; }
+.spartan-suggestion { min-width:0; padding:7px 10px; border:1px solid #e7dfe3; border-radius:999px; background:#ffffffa6; color:#6a4959; font:500 11px/1.4 Inter,system-ui,sans-serif; cursor:pointer; touch-action:manipulation; }
+.spartan-composer { display:flex; align-items:center; flex-shrink:0; gap:8px; margin:4px 14px 0; padding:5px 5px 5px 13px; border:1px solid #ded4d9; border-radius:17px; background:#fff; }
+.spartan-composer:focus-within { outline:2px solid #a7193526; border-color:#b76277; }
+.spartan-input { flex:1; min-width:0; width:100%; min-height:40px; padding:0; color:#302733; border:0; outline:none !important; box-shadow:none !important; background:transparent; font:400 16px/1.4 Inter,system-ui,sans-serif; }
+.spartan-input::placeholder { color:#8d828c; font-size:13px; }
+.spartan-send { display:grid; flex:0 0 40px; width:40px; height:40px; place-items:center; border:0; border-radius:12px; background:#a71935; color:#fff; cursor:pointer; transition:transform 160ms var(--spartan-ease); }
+.spartan-send svg { width:19px; height:19px; }.spartan-send:disabled { color:#9c8f99; background:#f0eaee; cursor:default; }
+.spartan-chat-note { flex-shrink:0; margin:8px 20px 12px; text-align:center; font-size:10px; line-height:1.5; color:#817682; }
+.ask-spartan-root :is(button,a):focus-visible { outline:2px solid #a71935; outline-offset:3px; }
+.ask-spartan-root button:disabled { cursor:default; }.spartan-suggestion:disabled { opacity:.55; }
+.spartan-static .spartan-panel { position:relative; inset:auto; width:100%; max-width:none; height:min(760px,calc(100dvh - 115px)); min-height:440px; }
+@media(hover:hover) and (pointer:fine) { .spartan-pet-launcher:hover .spartan-pet-figure { transform:translateY(-2px); }.spartan-chat-tools button:hover { background:#f3e9ed; }.spartan-suggestion:hover { background:#f5e9ee; color:#9b1c35; } }
+.spartan-pet-launcher:active .spartan-pet-figure,.spartan-send:not(:disabled):active { transform:scale(.98); }
+@media(min-width:768px) { .spartan-backdrop { display:none; } }
+@media(max-width:767px) { .spartan-pet-launcher { right:14px; bottom:calc(80px + env(safe-area-inset-bottom)); width:94px; }.spartan-pet-figure { width:62px; height:89px; }.spartan-pet-label { font-size:11px; min-height:30px; padding:7px 11px; }.spartan-panel { left:12px; right:12px; bottom:calc(76px + env(safe-area-inset-bottom)); width:auto; max-width:none; height:min(650px,calc(100dvh - 100px - env(safe-area-inset-bottom))); border-radius:22px; }.spartan-chat-header { padding:12px 14px; }.spartan-bubble { font-size:14px; }.spartan-static .spartan-panel { min-height:420px; } }
+@media(max-height:600px) { .spartan-panel { height:calc(100dvh - 30px); bottom:15px; }.spartan-topics { max-height:76px; overflow-y:auto; }.spartan-chat-note { display:none; } }
+@media(prefers-reduced-motion:reduce) { .ask-spartan-root :is(.spartan-logo-emblem,.spartan-logo-sword,.spartan-panel,.spartan-typing>span) { animation:none !important; }.ask-spartan-root :is(.spartan-pet-figure,.spartan-send) { transition:none; transform:none !important; } }
+
+.spartan-chat-note { font-size:11px; }

@@ -44,6 +44,24 @@ return [
             'after_commit' => false,
         ],
 
+        'audition-video' => [
+            'driver' => 'database',
+            'connection' => null,
+            'table' => 'jobs',
+            'queue' => 'audition-video',
+            'retry_after' => 3600,
+            'after_commit' => false,
+        ],
+
+        'academic-grade' => [
+            'driver' => 'database',
+            'connection' => null,
+            'table' => 'jobs',
+            'queue' => 'academic-grade',
+            'retry_after' => 150,
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

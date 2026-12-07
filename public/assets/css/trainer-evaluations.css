@@ -1,0 +1,640 @@
+/* Scoped to the assigned-audition workspace. */
+.evaluation-title, .evaluation-applicant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1.5rem;
+}
+.evaluation-title { padding: 1.15rem 1.4rem; }
+.evaluation-title h3, .evaluation-applicant h4, .evaluation-workspace h5 {
+  color: #25242a;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.evaluation-title h3, .evaluation-applicant h4 { font-size: 1.22rem; }
+.evaluation-workspace h5 { font-size: 1rem; margin-bottom: .65rem; }
+.evaluation-title p, .evaluation-applicant p, .evaluation-evidence > p {
+  margin-top: .24rem;
+  color: #565661;
+  font-size: .86rem;
+}
+.evaluation-title a { white-space: nowrap; }
+.evaluation-state { font-size: .78rem; color: #57505a; }
+.evaluation-workspace { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(1rem, 2.4vw, 2.5rem); align-items: start; }
+.evaluation-workspace > * { min-width: 0; }
+.evaluation-evidence a { color: #94172e; text-decoration: underline; text-underline-offset: .15em; }
+.trainer-liquid .evaluation-marking .trainer-rating-form {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; padding: 0; margin: 0; border: 0;
+}
+.trainer-liquid .evaluation-marking .trainer-rating-form > * { width: 100%; min-width: 0; }
+.trainer-liquid .evaluation-marking .trainer-rubric-grid {
+  grid-template-columns: minmax(0,1fr); gap: 0; padding: 0; border: 0; background: none;
+}
+.trainer-liquid .evaluation-marking .trainer-rubric-heading {
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding-bottom: .55rem;
+  gap: .3rem .75rem;
+}
+.trainer-rubric-heading h4 { color: #2e2531; font-size: 1rem; font-weight: 700; }
+.trainer-liquid .evaluation-marking .trainer-rubric-heading [data-rubric-total] {
+  padding: 0;
+  background: none;
+  color: #176649;
+  font-size: .78rem;
+  font-weight: 700;
+}
+.trainer-liquid .evaluation-marking .trainer-rubric-heading [data-rubric-total][data-needs-scores] { color: #855100; }
+.trainer-liquid .evaluation-marking .trainer-rubric-grid > :is(.trainer-rubric-row, .trainer-rubric-columns) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, 6.4rem) 3.95rem;
+  align-items: center;
+  gap: .25rem .6rem;
+  border-top: 1px solid #ede9ea;
+  padding: .34rem 0;
+}
+.trainer-rubric-columns { color: #625669; font-size: .71rem; font-weight: 600; }
+.trainer-rubric-columns > :last-child { text-align: center; }
+.trainer-liquid .evaluation-marking .trainer-rubric-row > span { font-size: .88rem; font-weight: 650; color: #26242b; }
+.trainer-liquid .evaluation-marking .trainer-rubric-row small {
+  color: #62545b;
+  font-size: .75rem;
+  line-height: 1.25;
+}
+.trainer-liquid .evaluation-marking .trainer-rubric-row[data-score-state=ai] small { color: #79455b; }
+.trainer-liquid .evaluation-marking .trainer-rubric-row[data-score-state=needed] small { color: #855100; font-weight: 650; }
+.trainer-liquid .evaluation-marking .trainer-rubric-row[data-score-state=needed] input[type=number] { border-color: #d6bd91; }
+.trainer-liquid .evaluation-marking .trainer-rubric-grid input[type=number] {
+  width: 100%; min-height: 2.25rem; padding-inline: .35rem; text-align: center; font-size: .9rem; font-variant-numeric: tabular-nums;
+}
+.trainer-liquid .evaluation-marking .trainer-rating-form label { font-size: .83rem; }
+.trainer-liquid .evaluation-marking .trainer-intelligence-review { justify-content: flex-start; }
+.trainer-liquid .evaluation-marking .trainer-rating-form button { justify-self: end; width: auto; }
+.evaluation-workspace :is(summary, a, input, select, textarea, button):focus-visible { outline: 2px solid #a01b39; outline-offset: 2px; }
+@media (max-width: 960px) {
+  .evaluation-workspace { grid-template-columns: minmax(0,1fr); }
+  .evaluation-title { padding: 1rem; }
+}
+@media (max-width: 520px) {
+  .trainer-liquid .trainer-queue-tools > div { flex-wrap: wrap; }
+  .trainer-liquid .evaluation-marking .trainer-rating-form button { width: 100%; }
+}
+
+/* Trainer workspace controls follow the admin register and page headings. */
+.trainer-liquid .workspace-action, .trainer-liquid .workspace-text-action,
+.trainer-liquid .evaluation-pages button, .trainer-liquid .service-switch button {
+  display: inline-flex; justify-content: center; align-items: center; gap: .45rem;
+  min-height: 2.5rem; padding: .5rem .85rem; border-radius: .55rem;
+  font: inherit; font-size: .85rem; font-weight: 650; cursor: pointer;
+}
+.trainer-liquid .workspace-action { background: #a1122b; color: white; }
+.trainer-liquid .workspace-action:hover { background: #831024; }
+.workspace-action svg, .workspace-search svg, .review-toggle svg { width: 1rem; height: 1rem; flex: none; }
+.workspace-count { color: #575662; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.trainer-liquid .workspace-text-action { color: #94172e; padding-inline: 0; text-decoration: underline; text-underline-offset: .2em; }
+.workspace-search { display: flex; align-items: center; gap: .6rem; margin: .75rem 1rem; max-width: 28rem; padding: .5rem .75rem; border: 1px solid #dedbe0; border-radius: .6rem; }
+.workspace-search input { flex: 1; min-width: 0; }
+.workspace-empty { padding: 1rem; color: #575662; }
+.trainer-liquid main [hidden] { display: none !important; }
+.trainer-liquid .trainer-evaluation-card .trainer-metric { min-height: 0; padding: .8rem; }
+.trainer-liquid [data-panel="evaluation"] h3 { font-size: 1.2rem; }
+.trainer-liquid [data-panel="records"] .record-empty { min-height: 0; padding: 1.25rem; }
+.trainer-liquid [data-panel="records"] .record-panel header small:first-child { display: none; }
+.trainer-liquid [data-panel="records"] .record-form button[type=submit] { grid-column: 1 / -1; justify-self: start; width: auto; min-height: 2.6rem; }
+.service-switch, .evaluation-pages { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.service-group { display: grid; gap: 1rem; min-width: 0; }
+.service-switch { border-bottom: 1px solid #dedbe0; padding-bottom: .45rem; }
+.trainer-liquid .service-switch button { color: #554e54; background: transparent; }
+.trainer-liquid .service-switch [aria-pressed=true] { background: #f4e7ea; color: #88132a; }
+.trainer-liquid .service-switch button:hover, .evaluation-pages button:hover:enabled { background: #f1edef; }
+.trainer-liquid .record-file b { overflow-wrap: anywhere; }
+.trainer-liquid .trainer-rating-list { gap: 0; padding: 0; }
+.trainer-liquid .trainer-rating-list > article { padding: 0 1.1rem; border: 0; border-top: 1px solid #ebe7e9; border-radius: 0; box-shadow: none; }
+.trainer-liquid .trainer-rating-list > article::before { content: none; }
+.trainer-liquid .evaluation-applicant { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: .3rem 1rem; padding: .8rem 0; }
+.applicant-name, .applicant-reference { display: block; overflow-wrap: anywhere; }
+.applicant-name { color: #28252b; font-size: 1rem; font-weight: 680; }
+.applicant-reference { color: #585760; font-size: .83rem; margin-top: .18rem; }
+.review-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; border: 1px solid #ddc6cc; border-radius: .55rem; min-height: 2.4rem; padding: .35rem .7rem; color: #8e172e; font-size: .8rem; font-weight: 650; }
+.review-toggle:hover { background: #fbf2f4; }
+.evaluation-pages { justify-content: flex-end; padding: .75rem 1rem; border-top: 1px solid #ece7e9; font-size: .83rem; }
+.evaluation-pages span { margin-right: auto; }
+.evaluation-pages button { border: 1px solid #dedbe0; }
+.evaluation-pages button:disabled { color: #88838a; cursor: default; }
+.trainer-liquid main :is(summary,button):focus-visible { outline: 2px solid #97182f; outline-offset: 2px; }
+.trainer-liquid .trainer-queue-empty.hidden { display: none; }
+@media(max-width: 680px) {
+  .trainer-liquid .evaluation-applicant { grid-template-columns: minmax(0,1fr) auto; }
+  .evaluation-applicant .evaluation-state { grid-column: 1; }
+  .evaluation-applicant .review-toggle { grid-column: 2; grid-row: 1 / span 2; }
+  .trainer-liquid .service-switch { gap: .15rem; }
+  .trainer-liquid .service-switch button { font-size: .8rem; padding-inline: .55rem; }
+}
+
+/* Top-layer work surfaces keep the roster and the underlying scroll position stable. */
+html:has(.trainer-liquid) { scrollbar-gutter: stable; }
+html:has(.trainer-dialog[open]) { overflow: hidden; }
+.trainer-liquid .trainer-dialog {
+  position: fixed; inset: 0; margin: auto; padding: 0;
+  max-width: none; width: min(66rem, calc(100% - 3rem));
+  max-height: calc(100dvh - 3rem); overflow: auto; overscroll-behavior: contain;
+  border: 1px solid #ddd6d9; border-radius: 1.1rem; background: #fff; color: #29262b;
+  box-shadow: 0 1.5rem 5rem rgba(42, 22, 30, .24);
+}
+.trainer-liquid .trainer-dialog:not([open]) { display: none; }
+.trainer-liquid .reference-dialog { width: min(44rem, calc(100% - 3rem)); }
+.trainer-dialog::backdrop { background: rgb(34 24 30 / 44%); }
+.dialog-heading { position: sticky; top: 0; z-index: 2; display: flex; align-items: center;
+  justify-content: space-between; gap: 1rem; padding: 1rem 1.35rem; background: #fff; border-bottom: 1px solid #e8e2e5; }
+.dialog-heading h2 { font-size: 1.25rem; font-weight: 720; letter-spacing: -.025em; line-height: 1.3; }
+.dialog-heading p { font-size: .82rem; color: #655a60; margin-block: .16rem; }
+.dialog-heading div { min-width: 0; overflow-wrap: anywhere; }
+.dialog-heading button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  flex: none; border-radius: 50%; background: #f5f2f3; color: #453940; }
+.dialog-heading button:hover { background: #ece4e7; }
+.dialog-heading svg, .queue-actions svg { width: 1.1rem; height: 1.1rem; }
+.dialog-content { padding: 0 1.35rem 1.3rem; }
+.queue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+.queue-actions button { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid #dfd7da;
+  padding: .5rem .8rem; border-radius: .6rem; min-height: 2.6rem; font-size: .83rem; font-weight: 650; }
+.queue-actions button:hover { background: #f8f4f5; }
+@media (prefers-reduced-motion: no-preference) {
+  .trainer-dialog[open] { animation: trainer-dialog-in .16s ease-out; }
+  @keyframes trainer-dialog-in { from { opacity: 0; transform: translateY(.45rem); } to { opacity: 1; transform: translateY(0); } }
+}
+@media (max-width: 680px) {
+  .trainer-liquid .trainer-dialog { inset: auto 0 0; width: 100%; margin: 0; max-height: 95dvh;
+    border-radius: 1rem 1rem 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .dialog-heading, .dialog-content { padding-inline: 1rem; }
+}
+/* Keep the extra controls next to the task they act on. */
+.review-switcher { display: inline-flex; align-items: center; margin-left: auto; gap: .25rem; white-space: nowrap; }
+.review-switcher span { font-size: .76rem; font-weight: 600; color: #59505a; font-variant-numeric: tabular-nums; }
+.review-switcher button:disabled { opacity: .36; cursor: default; }
+.evaluation-state { display: inline-flex; align-items: center; gap: .4rem; }
+.evaluation-state::before { content: ''; width: .45rem; height: .45rem; flex: none; border-radius: 50%; background: #85909c; }
+[data-evaluation-state="action"] .evaluation-state::before { background: #a66a14; }
+[data-evaluation-state="recorded"] .evaluation-state::before { background: #2f8060; }
+@media (hover: hover) and (pointer: fine) {
+  .trainer-queue-tools label:has(input[type=search]), .workspace-search { position: relative; }
+  .trainer-queue-tools label:has(input[type=search])::after, .workspace-search::after {
+    content: '/'; position: absolute; right: .7rem; top: 50%; transform: translateY(-50%);
+    width: 1.2rem; text-align: center; pointer-events: none; border: 1px solid #ddd6d9;
+    border-radius: .25rem; color: #71696d; background: white; font: .75rem/1.25rem monospace;
+  }
+  .trainer-queue-tools label:focus-within::after, .workspace-search:focus-within::after { visibility: hidden; }
+  .trainer-liquid .trainer-queue-tools input[type=search], .workspace-search input { padding-right: 2.2rem; }
+}
+@media (max-width: 520px) {
+  .review-switcher { grid-column: 1/-1; justify-self: start; margin-left: 0; }
+}
+
+/* Match the OCA admin shell, module headings and register typography. */
+.trainer-liquid { font-variant-numeric: tabular-nums; }
+.trainer-liquid .admin-page-hero h2, .trainer-liquid .record-hero h2 {
+  font-size: 25px; font-weight: 650; line-height: 1.2; letter-spacing: -.035em;
+}
+.trainer-liquid .admin-page-hero-copy p, .trainer-liquid .record-hero p {
+  font-size: 13px; line-height: 1.65;
+}
+.trainer-liquid :is(.trainer-evaluation-card > h3, #assignedEvaluationsHeading, .dialog-heading h2) {
+  font-size: 23px; font-weight: 650; line-height: 1.2; letter-spacing: -.04em;
+}
+.trainer-liquid :is(.trainer-chart-grid, [data-panel=applications], .record-panel) h3 {
+  font-size: 14px; font-weight: 600; line-height: 1.4; letter-spacing: -.02em;
+}
+.trainer-liquid .tab-panel table :is(th, td) { font-size: 12px; line-height: 1.4; letter-spacing: normal; }
+.trainer-liquid .tab-panel table th { font-size: 12px !important; font-weight: 700; }
+.trainer-liquid .tab-panel table td { font-weight: 400; }
+.trainer-liquid :is(.workspace-action, .review-toggle, .trainer-rating-form button[type=submit]) {
+  font-size: 13px; font-weight: 750; line-height: 1.35;
+}
+
+/* Trainer destinations use the same surfaces and spacing as Admin. */
+.trainer-liquid .trainer-module-surface,
+.trainer-liquid .tab-panel :is(.application-insights, .record-metrics > article, .record-panel, .record-hero) {
+  background: #fff;
+  border: 1px solid #e8e3e9;
+  border-radius: 18px;
+  box-shadow: none !important;
+}
+.trainer-liquid .record-hero > div > span,
+.trainer-liquid .trainer-evaluation-summary > div:nth-child(2) {
+  background: #faf0f3;
+  border-color: #eed7df;
+}
+.trainer-liquid .trainer-command-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.trainer-liquid .trainer-command-kpis a { text-decoration: none; }
+.trainer-liquid .trainer-command-kpis strong { overflow-wrap: anywhere; }
+.trainer-liquid .trainer-command-kpis :is(a,button):hover {
+  background: #fcf8fa;
+  box-shadow: none;
+  transform: none;
+}
+.trainer-overview-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  gap: .45rem;
+  color: #736679;
+  font-size: .7rem;
+  font-weight: 600;
+}
+.trainer-overview-link:hover { color: #9f1025; }
+.trainer-overview-link svg { width: 14px; height: 14px; }
+.trainer-command-hero .admin-command-attention {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.trainer-liquid :is(#applicationInsightsTitle, #trainerMembers) { scroll-margin-top: 7rem; }
+.trainer-liquid :is(.workspace-search, .trainer-queue-tools > label) {
+  background: #fff;
+  border-color: #e8e3e9;
+  box-shadow: none;
+}
+.trainer-liquid .workspace-search:focus-within,
+.trainer-liquid .trainer-queue-tools > label:focus-within { border-color: #b11226; }
+.trainer-liquid .service-switch { border-color: #e8e3e9; }
+.trainer-liquid .service-switch [aria-pressed=true] { background: #f6e8ee; color: #a81025; }
+.trainer-liquid .review-toggle { color: #9f1025; background: #fff; }
+.trainer-liquid .review-toggle:hover { background: #faf0f3; }
+.trainer-liquid .admin-sidebar :is(button,a):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.trainer-liquid .admin-sidebar [aria-current=page]:focus-visible {
+  outline-color: #9f1025;
+  outline-offset: -4px;
+}
+.trainer-liquid .admin-sidebar-account .role-profile-trigger-copy strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.trainer-liquid .admin-sidebar-account .role-profile-trigger-copy small { margin-top: 3px; }
+.trainer-liquid .admin-sidebar-account .role-profile-menu-head small { display: none; }
+@media (max-width: 767px) {
+  .trainer-liquid .trainer-command-kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .trainer-liquid .trainer-command-hero .admin-command-attention { order: 0; }
+}
+@media (max-width: 379px) {
+  .trainer-liquid .trainer-command-kpis { grid-template-columns: minmax(0,1fr); }
+}
+
+.trainer-evidence-tabs {
+  display: flex;
+  flex: none;
+  gap: .25rem;
+  margin-top: .65rem;
+  border-bottom: 1px solid #e8e3e9;
+}
+.trainer-evidence-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-height: 2.65rem;
+  min-width: 0;
+  padding: .3rem .65rem;
+  border-bottom: 2px solid transparent;
+  color: #625965;
+  font-size: .77rem;
+  font-weight: 650;
+  text-align: center;
+  line-height: 1.3;
+}
+.trainer-evidence-tabs button svg { width: .95rem; height: .95rem; flex: none; }
+.trainer-evidence-tabs button:hover { background: #fbf7f9; }
+.trainer-liquid .trainer-evidence-tabs button:focus-visible { outline-offset: -2px; }
+.trainer-evidence-tabs [aria-selected=true] { color: #a81025; border-bottom-color: #a81025; }
+.trainer-evidence-pane { padding: .8rem 0 .25rem; }
+.audition-dialog [hidden] { display: none !important; }
+.trainer-liquid .evaluation-evidence .trainer-video-status {
+  padding: .75rem;
+  border-radius: .65rem;
+  background: #f7f3f6;
+  color: #5c4c62;
+  font-size: .82rem;
+}
+.trainer-video-status svg { display: inline; width: 15px; height: 15px; margin-right: .3rem; }
+.member-application-facts {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .6rem;
+  margin-bottom: .85rem;
+}
+.member-application-facts > div {
+  padding: .65rem;
+  border: 1px solid #ece7ed;
+  border-radius: 8px;
+  background: #fcfafc;
+}
+.member-application-facts dt {
+  color: #6e5e70;
+  font-size: .73rem;
+}
+.member-application-facts dd {
+  margin-top: .15rem;
+  font-size: .82rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.trainer-liquid .trainer-evaluation-fields .trainer-rubric-grid,
+.trainer-liquid .trainer-evaluation-fields .trainer-rating-gate {
+  padding: .75rem;
+  border: 1px solid #e8e3e9;
+  border-radius: 12px;
+  background: #fff;
+}
+.trainer-liquid .trainer-evaluation-fields .trainer-rating-form :is(input[type=number],select,textarea) {
+  background: #fff;
+}
+.trainer-review-recommendation { flex: 1 1 auto; min-width: 0; max-width: 14rem; }
+.trainer-review-recommendation label { display: block; color: #514656; font-size: .76rem; font-weight: 650; margin-bottom: .18rem; }
+.trainer-review-recommendation select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: .42rem .5rem;
+  border: 1px solid #e8e3e9;
+  border-radius: .5rem;
+  background: #fff;
+  font-size: .8rem;
+}
+@media (max-width: 639px) {
+  .trainer-evidence-tabs button { flex: 1; padding-inline: .3rem; }
+}
+
+/* Full-width member register, with endorsements in the corresponding detail. */
+.trainer-member-register { width: 100%; min-width: 0; overflow: hidden; }
+.member-register-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .8rem 1.25rem;
+  padding: 1.15rem 1.25rem;
+  border-bottom: 1px solid #e8e3e9;
+}
+.member-register-header h2 { color: #352b39; font-size: 1.05rem; font-weight: 700; }
+.member-register-header p { color: #6d6372; font-size: .78rem; margin-top: .12rem; }
+.member-register-controls { display: flex; flex-wrap: wrap; gap: .5rem; flex: 0 1 28rem; min-width: 0; }
+.member-register-controls .workspace-search { flex: 1 1 13rem; margin: 0; }
+.member-register-controls input[type=search] { width: 100%; background: transparent; box-shadow: none; font-size: .85rem; }
+.trainer-liquid .member-register-controls input[type=search]:focus { box-shadow: none; outline: none; }
+.member-register-controls select {
+  flex: 1 1 auto;
+  min-height: 2.6rem;
+  padding: .4rem 1.6rem .4rem .7rem;
+  border: 1px solid #e8e3e9;
+  border-radius: .55rem;
+  background: #fff;
+  font-size: .82rem;
+  color: #534654;
+}
+.member-register-table { width: 100%; }
+.trainer-liquid .member-register-table th {
+  padding: .65rem 1.1rem;
+  background: #faf8fa;
+  color: #625866;
+  text-align: left;
+}
+.trainer-liquid .member-register-table td { padding: .82rem 1.1rem; border-top: 1px solid #eee9ee; }
+.member-register-table :is(td, th):last-child { text-align: right; }
+.member-register-table strong { color: #332937; font-weight: 650; overflow-wrap: anywhere; }
+.member-register-cell { display: block; min-width: 0; }
+.member-register-table small { display: block; color: #726878; font-size: .74rem; margin-top: .15rem; }
+.member-endorsement.is-endorsed { color: #187149; font-weight: 650; }
+.member-register-table .review-toggle { min-height: 2.25rem; white-space: nowrap; }
+.member-application-body { padding: 1.15rem 1.35rem; }
+.member-application-body .review-progress { width:100%; }
+.member-application-body .review-progress-step {
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+}
+.member-application-body .member-detail-endorsement + .member-detail-endorsement { margin-top:.65rem; }
+.member-detail-endorsement { padding: .85rem; border: 1px solid #e8e3e9; border-radius: .75rem; }
+.member-detail-endorsement h3 { font-size: .9rem; font-weight: 700; }
+.member-detail-endorsement p { margin-top: .35rem; color: #675968; font-size: .84rem; }
+.member-endorsement-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.member-endorsement-form { display: grid; gap: .55rem; margin-top: .6rem; }
+.member-endorsement-form label { color: #5a4e5c; font-size: .82rem; }
+.member-endorsement-form textarea { padding: .65rem; border: 1px solid #e8e3e9; border-radius: .6rem; }
+.member-endorsement-form button { justify-self: end; }
+.trainer-document-card {
+  min-width:0;
+  padding:.75rem;
+  border:1px solid #ece8e5;
+  border-radius:14px;
+  background:#fbfaf9;
+}
+.trainer-document-card > a {
+  display:grid;
+  grid-template-columns:36px minmax(0,1fr) 16px;
+  align-items:center;
+  gap:.65rem;
+}
+.trainer-document-card > a > span { display:grid; place-items:center; width:36px; height:36px; border-radius:11px; background:#fff0f2; color:#b11226; }
+.trainer-correction-trigger { margin-top:.5rem; }
+.trainer-correction-history { margin-top:.5rem; color:#655a69; font-size:.8125rem; overflow-wrap:anywhere; }
+.trainer-correction-reason { margin:.9rem 1rem 0; padding:.7rem .8rem; border-radius:10px; background:#fbf0e6; color:#69451c; font-size:.8125rem; overflow-wrap:anywhere; }
+.trainer-correction-reason p { margin-top:.2rem; }
+.trainer-correction-dialog textarea { display:block; width:100%; margin-top:.3rem; padding:.65rem; border:1px solid #dfe2e7; border-radius:10px; }
+@media (max-width: 639px) {
+  .member-application-body .review-progress-steps { grid-template-columns:1fr; }
+  .member-application-body .review-progress-step {
+    flex-direction:row;
+    padding-inline:.4rem;
+    text-align:start;
+  }
+  .member-application-body .review-progress-marker { flex-shrink:0; }
+  .member-register-header { padding: 1rem; }
+  .member-register-controls { flex-basis: 100%; }
+  .trainer-liquid .member-register-table td { padding: .55rem .7rem; border-top: 0; }
+  .trainer-liquid .member-register-table td[data-label=""]::before { display: none; }
+  .member-register-table .review-toggle { margin-left: auto; }
+}
+
+@media (max-width: 639px) {
+  .trainer-liquid .admin-page-hero h2, .trainer-liquid .record-hero h2 { font-size: 22px; }
+  .trainer-liquid :is(.trainer-evaluation-card > h3, #assignedEvaluationsHeading, .dialog-heading h2) { font-size: 20px; }
+}
+/* Interactive summaries use the same member records as the trainer register. */
+.application-insights {
+  min-width: 0; background: #fff; border: 1px solid #e5dfe1; border-radius: 1rem;
+  box-shadow: 0 4px 10px -7px #42233022, 0 14px 32px -22px #42233048;
+}
+.insights-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .65rem; padding: .85rem 1.15rem; border-bottom: 1px solid #ede7e9; }
+.trainer-liquid .insights-toolbar h2 { display: inline-flex; align-items: center; gap: .55rem; font-size: 1rem; font-weight: 650; }
+.insights-toolbar h2 svg { width: 1.1rem; height: 1.1rem; color: #96233c; }
+.insights-period { position: relative; display: inline-flex; align-items: center; }
+.insights-period svg { position: absolute; left: .6rem; z-index: 1; width: .95rem; height: .95rem; pointer-events: none; color: #79666c; }
+.trainer-liquid .insights-period select { min-height: 2.3rem; padding: .35rem .45rem .35rem 1.95rem; border: 1px solid #dfd5d9; border-radius: .55rem; background: #fcfafb; font-size: .8rem; font-weight: 600; }
+.insights-period select:focus-visible { outline: 2px solid #96233c; outline-offset: 2px; }
+.application-insights > .analytics-empty { padding: 1rem 1.15rem; }
+.trainer-liquid .trainer-chart-grid > .analytics-card { min-width: 0; padding: .75rem 1.15rem 1.1rem; }
+.analytics-card + .analytics-card { border-inline-start: 1px solid #ede7e9; }
+@media (max-width: 767px) {
+  .application-insights .trainer-chart-grid { grid-template-columns: minmax(0, 1fr); }
+  .analytics-card + .analytics-card { border-inline-start: 0; border-top: 1px solid #ede7e9; }
+}
+.analytics-card > header, .analytics-filter { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.analytics-card > header { margin-bottom: .65rem; }
+.analytics-expand { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; color: #862038; border-radius: .65rem; background: #f8f2f4; }
+.analytics-expand svg { width: 1rem; height: 1rem; }
+.analytics-distribution { display: grid; grid-template-columns: auto minmax(0,1fr); gap: clamp(.7rem,2vw,1.65rem); align-items: center; }
+.analytics-ring { display: grid; place-items: center; width: 7rem; aspect-ratio: 1; padding: .66rem; border-radius: 50%; background: var(--segments); }
+.analytics-ring span { display: grid; place-content: center; width: 100%; height: 100%; border-radius: inherit; background: white; line-height: 1.15; }
+.analytics-ring strong { color: #28252d; font-size: 1.4rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.analytics-ring small, .analytics-bars small, .analytics-filter > span, .analytics-breakdown small { color: #68616a; font-size: .75rem; }
+.analytics-legend button, .analytics-bars button { display: grid; width: 100%; align-items: center; gap: .55rem; padding: .5rem .35rem; font-size: .82rem; border-radius: .4rem; text-align: left; color: #3c363c; }
+.analytics-legend button { grid-template-columns: .55rem minmax(0,1fr) auto; min-height: 2.45rem; }
+.analytics-legend i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--status-color); }
+.analytics-bars button { grid-template-columns: minmax(0,1fr) auto; gap: .35rem .55rem; }
+.analytics-bars button > span:first-child, .analytics-legend span { overflow-wrap: anywhere; }
+.analytics-bars button > i { grid-column: 1/-1; height: .4rem; border-radius: 1rem; background: #f2edef; overflow: hidden; }
+.analytics-bars button > i > i { display: block; height: 100%; background: #a53750; border-radius: inherit; }
+.analytics-expand:hover, .analytics-legend button:hover, .analytics-bars button:hover { background: #f8f3f4; }
+.analytics-empty, .analytics-breakdown > p { font-size: .85rem; padding: .85rem 0; color: #635e65; }
+.analytics-breakdown { padding: 1rem 1.25rem; }
+.analytics-filter { align-items: end; flex-wrap: wrap; }
+.analytics-filter label { display: grid; gap: .3rem; font-size: .78rem; color: #554d53; }
+.analytics-filter select { max-width: 100%; border: 1px solid #d9cfd3; border-radius: .5rem; background: #fff; padding: .5rem .7rem; }
+.analytics-filter > span { align-self: center; }
+.analytics-breakdown ul { margin: .9rem 0 0; list-style: none; padding: 0; }
+.analytics-breakdown li { display: flex; align-items: center; justify-content: space-between; gap: .7rem; border-top: 1px solid #ede7e9; padding: .75rem 0; }
+.analytics-breakdown li div { min-width: 0; overflow-wrap: anywhere; }
+.analytics-breakdown li strong, .analytics-breakdown li small { display: block; }
+.analytics-breakdown li strong { font-size: .88rem; }
+.analytics-breakdown li > span { font-size: .75rem; color: #5c5459; }
+
+.trainer-liquid .trainer-module-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .9rem;
+  padding: clamp(1rem, 2vw, 1.45rem);
+}
+.trainer-module-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  border: 1px solid #f0dce2;
+  border-radius: .85rem;
+  background: #faf0f3;
+  color: #a81025;
+}
+.trainer-module-icon svg { width: 1.2rem; height: 1.2rem; }
+.trainer-liquid .trainer-module-copy h2 {
+  color: #29232d;
+  font-size: clamp(1.2rem, 1.05rem + .65vw, 1.55rem);
+  font-weight: 700;
+  letter-spacing: -.03em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.trainer-module-copy p { margin-top: .28rem; color: #655f6d; font-size: .84rem; line-height: 1.55; }
+.trainer-inline-actions, .trainer-module-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.trainer-liquid .trainer-evaluation-body { border-top: 1px solid #ece7ec; padding: clamp(1rem, 2vw, 1.45rem); }
+.trainer-liquid #trainerMembers { width: 100%; }
+.trainer-attention-empty { display: flex; align-items: center; gap: .5rem; padding: .55rem 0; color: #356754; font-size: .82rem; }
+.trainer-attention-empty svg { width: 1rem; height: 1rem; }
+.trainer-liquid .trainer-overview-link { color: #6a4255; font-size: .81rem; }
+
+.trainer-liquid .member-register-header {
+  display: grid;
+  grid-template-columns: auto minmax(15rem, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding: .8rem clamp(1rem, 2vw, 1.45rem);
+  border-block: 1px solid #ece7ec;
+  background: #faf8fa;
+}
+.trainer-liquid .member-register-header p { white-space: nowrap; margin: 0; text-align: end; }
+.trainer-segmented { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
+.trainer-liquid .trainer-segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .42rem;
+  min-height: 2.65rem;
+  padding: .45rem .65rem;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  color: #514857;
+  font-size: .8rem;
+  font-weight: 650;
+}
+.trainer-liquid .trainer-segmented button:hover { background: #f5eef2; }
+.trainer-liquid .trainer-segmented [aria-pressed=true] { background: #fff; border-color: #edd4dd; color: #9f1025; }
+.trainer-segmented button span { font-variant-numeric: tabular-nums; }
+.trainer-segmented button svg { width: .95rem; height: .95rem; }
+.trainer-liquid .service-switch { border: 0; border-top: 1px solid #ece7ec; padding: .55rem clamp(1rem, 2vw, 1.45rem); background: #faf8fa; border-radius: 0 0 18px 18px; }
+.trainer-liquid .service-switch button { text-align: start; }
+.trainer-liquid .member-register-controls > select { min-height: 2.65rem; }
+.trainer-liquid .member-register-table td { font-size: .84rem; }
+.trainer-liquid .member-register-table tr:hover > td { background: #fcfafb; }
+.member-endorsement.is-action { color: #874f04; font-weight: 700; }
+.trainer-liquid .member-register-table .review-toggle.is-action { background: #a81025; border-color: #a81025; color: #fff; }
+.trainer-liquid .member-register-table .review-toggle.is-action:hover { background: #880d20; }
+.trainer-liquid .member-dialog-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+}
+.trainer-liquid .member-dialog-heading h2 { overflow-wrap: anywhere; }
+.member-detail-endorsement.is-action { border-color: #ead4dd; background: #fcf8fa; }
+.trainer-endorsement-feedback, .member-application-body > .trainer-correction-reason {
+  margin: 0 0 .7rem;
+  padding: .65rem .8rem;
+  border-radius: .7rem;
+}
+.trainer-endorsement-feedback { background: #edf7f1; color: #285e47; font-size: .84rem; }
+
+.trainer-correction-queue { scroll-margin-top: 7rem; overflow: hidden; }
+.trainer-correction-queue ul { margin: 0; padding: 0; list-style: none; }
+.trainer-correction-queue li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  padding: .7rem clamp(1rem, 2vw, 1.45rem);
+  border-top: 1px solid #ece7ec;
+}
+.trainer-correction-queue li div { min-width: 0; overflow-wrap: anywhere; }
+.trainer-correction-queue li strong, .trainer-correction-queue li span { display: block; font-size: .84rem; }
+.trainer-correction-queue li span { color: #655f6d; font-size: .76rem; }
+.trainer-correction-queue .review-toggle { flex: 0 0 auto; }
+.trainer-liquid .trainer-queue-tools { background: #faf8fa; border-block: 1px solid #ece7ec; }
+
+@media (max-width: 1050px) {
+  .trainer-liquid .member-register-header { grid-template-columns: minmax(0, 1fr) auto; }
+  .trainer-liquid .member-register-controls { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 639px) {
+  .trainer-liquid .trainer-module-heading { grid-template-columns: auto minmax(0, 1fr); }
+  .trainer-module-heading .trainer-module-actions { grid-column: 1 / -1; }
+  .trainer-module-icon { width: 2.45rem; height: 2.45rem; }
+  .trainer-liquid .service-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trainer-liquid .service-switch button { justify-content: flex-start; }
+  .trainer-liquid [data-panel="records"] .record-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .trainer-liquid [data-panel="records"] .record-metrics > article { padding: .65rem; gap: .48rem; min-width: 0; }
+  .trainer-liquid [data-panel="records"] .record-metrics > article > span { width: 2rem; height: 2rem; flex: none; }
+  .trainer-liquid .member-register-header { grid-template-columns: minmax(0, 1fr); }
+  .trainer-liquid .member-register-header p { text-align: start; }
+}
+@media (max-width: 480px) {
+  .analytics-ring { width: 5.75rem; padding: .55rem; }
+  .analytics-breakdown { padding-inline: 1rem; }
+}

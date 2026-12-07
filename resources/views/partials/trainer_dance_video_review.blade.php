@@ -1,0 +1,156 @@
+@php
+    $videoDoc = collect($a['audition_documents'] ?? [])->first(fn ($doc) => str_contains($doc['document_type'], 'Video'));
+    $music = ($videoFindings['discipline'] ?? 'Dance') !== 'Dance';
+    $criteria = \App\Services\AuditionIntelligenceService::performanceRubric($music);
+    $driveUrl = $videoFindings['sourceUrl'] ?? null;
+    $videoUrl = $driveUrl ?: ($videoDoc ? route('applications.documents.view', ['documentId' => $videoDoc['document_id']]) : null);
+    $seekUrl = fn ($seconds) => $driveUrl ? $driveUrl.(str_contains($driveUrl, '?') ? '&' : '?').'t='.(int) $seconds.'s' : $videoUrl.'#t='.$seconds;
+    $observations = collect($videoFindings['observations'] ?? [])
+        ->sortBy(fn ($observation) => (float) $observation['timestampSeconds'])
+        ->groupBy(fn ($observation) => (string) $observation['timestampSeconds']);
+    $audio = $videoFindings['audioEvidence'] ?? null;
+    $routineChecks = $videoFindings['routineChecks'] ?? [];
+    $hasAudioDetails = !empty($audio['cueChecks']) || !empty($audio['pitchChecks']) || ($videoUrl && !empty($audio['attacks']));
+    $videoStatus = $intelligence['video_status'] ?? 'Awaiting evidence';
+    $pending = $videoStatus === \App\Jobs\ReviewAuditionVideo::PENDING;
+    $statusLabel = match ($videoStatus) {
+        \App\Jobs\ReviewAuditionVideo::PENDING => 'AI review pending',
+        \App\Jobs\ReviewAuditionVideo::MANUAL_REVIEW => 'Trainer scoring needed',
+        'AI Scored - Human Confirmation Required' => 'Trainer confirmation needed',
+        default => $videoStatus,
+    };
+@endphp
+
+<div class="evidence-report">
+  <div class="evidence-report-summary">
+    <div>
+      <span class="evidence-meta">{{ $music ? 'Music performance' : 'Dance video' }}
+        @isset($intelligence['video_duration_seconds']) &middot; {{ number_format($intelligence['video_duration_seconds'], 1) }} s @endisset
+      </span>
+      <h4>{{ $statusLabel }}</h4>
+      @if ($pending)
+        <p class="evidence-meta">You can score the video now or refresh the page later for AI suggestions.</p>
+      @elseif ($videoStatus === \App\Jobs\ReviewAuditionVideo::MANUAL_REVIEW)
+        <p class="evidence-meta">AI scores are unavailable. Use the video to score each criterion.</p>
+      @endif
+    </div>
+    @isset($videoFindings['confidence'])
+      <div class="evidence-confidence"><strong>{{ $videoFindings['confidence'] }}%</strong><small>Model confidence</small></div>
+    @endisset
+  </div>
+
+  @if ($videoUrl && empty($inlineTrainerReview))
+    <a href="{{ $videoUrl }}" target="_blank" rel="noopener">Watch submitted video</a>
+  @endif
+
+  @if ($suggestions && ($showEvidenceScores ?? true))
+    <section class="evidence-score-section" aria-label="AI score suggestions">
+      <div class="evidence-section-heading">
+        <h4>AI score suggestions</h4>
+        @if (count($suggestions) === count($criteria))
+          <span class="evidence-meta">Advisory total {{ round(array_sum($suggestions), 2) }}/100</span>
+        @endif
+      </div>
+      <dl class="evidence-score-list">
+        @foreach ($criteria as $criterion => $criterionLabel)
+          <div @class(['has-suggestion' => isset($suggestions[$criterion])])>
+            <dt>{{ $criterionLabel }}</dt><dd>{{ isset($suggestions[$criterion]) ? $suggestions[$criterion].'/20' : 'Trainer review' }}</dd>
+          </div>
+        @endforeach
+      </dl>
+    </section>
+  @endif
+
+  @if ($observations->isNotEmpty())
+    <section class="evidence-observations" aria-label="Timestamped observations">
+      <h4>Timestamped observations</h4>
+      <ol>
+        @foreach ($observations as $seconds => $group)
+          @php
+              $hundredths = (int) round((float) $seconds * 100);
+              $timestamp = gmdate('i:s', intdiv($hundredths, 100)).sprintf('.%02d', $hundredths % 100);
+          @endphp
+          <li>
+            @if ($videoUrl)
+              <a class="evidence-timecode" href="{{ $seekUrl($seconds) }}" target="_blank" rel="noopener" aria-label="Play at {{ $timestamp }}">{{ $timestamp }}</a>
+            @else
+              <span class="evidence-timecode">{{ $timestamp }}</span>
+            @endif
+            <dl class="evidence-observation-notes">
+              @foreach ($group as $observation)
+                <div>
+                  <dt>{{ $criteria[$observation['criterion']] ?? ucfirst(str_replace('_', ' ', $observation['criterion'])) }}</dt>
+                  <dd>{{ $observation['evidence'] }}</dd>
+                </div>
+              @endforeach
+            </dl>
+          </li>
+        @endforeach
+      </ol>
+    </section>
+  @elseif (!$suggestions)
+    <p class="evidence-meta">Review the submitted video to record your assessment.</p>
+  @endif
+
+  @if (!empty($videoFindings['callCriteria']) || !empty($videoFindings['limitations']) || !empty($videoFindings['summary']) || $routineChecks)
+    <section class="evidence-context" aria-label="Review guidance">
+      <h4>{{ empty($videoFindings['callCriteria']) ? 'Review guidance' : 'OCA call criteria' }}</h4>
+      @if (!empty($videoFindings['callCriteria']))<p>{{ $videoFindings['callCriteria'] }}</p>@endif
+      @if ($routineChecks)
+        <ul class="evidence-check-list">
+          @foreach ($routineChecks as $cue)
+            <li>
+              <strong>{{ $cue['cue'] }}</strong>
+              @if ($videoUrl)
+                <a class="evidence-timecode" href="{{ $seekUrl($cue['timestampSeconds']) }}" target="_blank" rel="noopener">{{ gmdate('i:s', (int) $cue['timestampSeconds']) }}</a>
+              @endif
+              <p>{{ $cue['finding'] }}</p>
+            </li>
+          @endforeach
+        </ul>
+      @endif
+      @if (!empty($videoFindings['limitations']))<p class="evidence-meta">{{ $videoFindings['limitations'] }}</p>@endif
+      @if (!empty($videoFindings['summary']))<p class="evidence-meta">{{ $videoFindings['summary'] }}</p>@endif
+    </section>
+  @endif
+
+  @if ($audio)
+    <section class="evidence-audio" aria-label="Audio checks">
+      <div class="evidence-section-heading">
+        <h4>Audio checks</h4>
+        <span class="evidence-meta">{{ $audio['status'] }} &middot; {{ $audio['analyzedSeconds'] }} s checked</span>
+      </div>
+      @if ($hasAudioDetails)
+        <ul class="evidence-check-list">
+          @foreach ($audio['cueChecks'] ?? [] as $cue)
+            <li>
+              <strong>{{ $cue['cue'] }}</strong> &middot; expected at {{ $cue['timestampSeconds'] }} s
+              @if ($cue['detectedSeconds'] !== null && $videoUrl)
+                <p>Closest volume change <a class="evidence-timecode" href="{{ $seekUrl($cue['detectedSeconds']) }}" target="_blank" rel="noopener">{{ $cue['detectedSeconds'] }} s</a> ({{ $cue['offsetMs'] }} ms from cue).</p>
+              @else
+                <p>No matching marker within half a second. Listen to confirm the entry.</p>
+              @endif
+            </li>
+          @endforeach
+          @foreach ($audio['pitchChecks'] ?? [] as $pitch)
+            <li>
+              <strong>Expected {{ $pitch['note'] }}</strong> at {{ $pitch['timestampSeconds'] }} s
+              <p>@if ($pitch['frequencyHz']) Detected periodic tone {{ $pitch['frequencyHz'] }} Hz ({{ $pitch['differenceCents'] }} cents from target). @else Pitch unclear. @endif Listen to the original to identify the voice or instrument.</p>
+            </li>
+          @endforeach
+        </ul>
+        @if ($videoUrl && !empty($audio['attacks']))
+          <div class="evidence-volume">
+            <h5>Volume changes</h5>
+            <p class="evidence-meta">Markers may include accompaniment or room noise.</p>
+            <div class="evidence-volume-links">
+              @foreach ($audio['attacks'] as $seconds)
+                <a class="evidence-timecode" href="{{ $seekUrl($seconds) }}" target="_blank" rel="noopener">{{ number_format($seconds, 2) }} s</a>
+              @endforeach
+            </div>
+          </div>
+        @endif
+      @endif
+    </section>
+  @endif
+</div>

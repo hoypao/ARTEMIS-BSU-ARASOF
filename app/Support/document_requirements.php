@@ -20,7 +20,23 @@ const ARTEMIS_DOCUMENT_CATALOG = [
     'school_statement'  => "Secondary School Culture & Arts Department Statement",
     'oath'              => 'Notarized Oath of Undertaking (from inviting institution)',
     'request_form'      => 'Request for Culture and Arts Presentation and Intermission Form (BatStateU-FO-OCA-04)',
+    'pathfit_request'   => 'Written PATHFit Exemption Request',
+    'pathfit_training_cert' => 'Trainer / OCA Certification of Involvement and Physical Demands',
+    'training_hours'    => 'Record of Completed Training Hours',
 ];
+
+const ARTEMIS_PATHFIT_INITIAL_DOCUMENT_KEYS = [
+    'pathfit_request',
+    'pathfit_training_cert',
+    'training_hours',
+];
+
+const ARTEMIS_PATHFIT_FINAL_DOCUMENT_KEYS = [
+    'membership',
+    'performance_proof',
+];
+
+const ARTEMIS_EXTERNAL_INVITATION_FOLLOW_UP_KEYS = ['oath', 'request_form'];
 
 /**
  * type code => [doc key => required]
@@ -43,11 +59,40 @@ const ARTEMIS_DOCUMENT_CATALOG = [
 function application_document_requirements(): array
 {
     return [
-        'audition_recruitment' => ['cor' => true, 'grades' => true, 'profile' => true, 'endorsement' => false, 'waiver' => false],
+        // WI-OCA-03 does not name COR, grades, a portfolio, recommendation,
+        // or waiver as an applicant-side registration prerequisite. The
+        // controlled records are the approved audition call and FO-OCA-02
+        // evaluation; FO-OCA-03 is completed by successful recruits during
+        // orientation. These upload slots remain optional supporting evidence.
+        'audition_recruitment' => ['cor' => false, 'grades' => false, 'profile' => false, 'endorsement' => false, 'waiver' => false],
         'stipend'              => ['performance_list' => true, 'consent' => true, 'grades' => true, 'membership' => true, 'profile' => true, 'cor' => false, 'endorsement' => false, 'waiver' => false],
-        'pathfit_exemption'    => ['membership' => true, 'performance_proof' => true, 'awards' => false, 'endorsement' => false, 'waiver' => false, 'grades' => false, 'cor' => false, 'profile' => false],
+        // WI-OCA-04 is a two-part process. Initial-request evidence is required
+        // when applying; end-of-semester evidence is uploaded after the faculty
+        // records initial qualification. Awards remain optional.
+        'pathfit_exemption'    => ['pathfit_request' => true, 'pathfit_training_cert' => true, 'training_hours' => true, 'membership' => false, 'performance_proof' => false, 'awards' => false],
         'bantog_recognition'   => ['cor' => true, 'membership' => true, 'grades' => true, 'training_cert' => true, 'endorsement' => true, 'waiver' => false, 'profile' => false],
         'external_invitation'  => ['endorsement' => true, 'oath' => false, 'request_form' => false, 'waiver' => false, 'grades' => false, 'cor' => false, 'profile' => false],
         'appeal_admission'     => ['awards' => true, 'endorsement' => true, 'school_statement' => true, 'grades' => false, 'cor' => false, 'waiver' => false, 'profile' => false],
     ];
+}
+
+/** @return list<string> */
+function missing_required_application_documents(string $typeCode, array $availableLabels): array
+{
+    $required = array_keys(array_filter(application_document_requirements()[$typeCode] ?? []));
+    $labels = array_map(fn ($key) => ARTEMIS_DOCUMENT_CATALOG[$key], $required);
+
+    return array_values(array_diff($labels, $availableLabels));
+}
+
+/** @return array<string, bool> */
+function pathfit_initial_document_requirements(): array
+{
+    return array_fill_keys(ARTEMIS_PATHFIT_INITIAL_DOCUMENT_KEYS, true);
+}
+
+/** @return array<string, bool> */
+function pathfit_final_document_requirements(): array
+{
+    return ['membership' => true, 'performance_proof' => true, 'awards' => false];
 }

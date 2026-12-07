@@ -1,0 +1,39 @@
+<details class="audition-applicant-guide">
+  <summary>
+    <i data-lucide="clipboard-list" class="audition-guide-icon" aria-hidden="true"></i>
+    <span>{{ !empty($approvedAudition) ? 'Benefits after acceptance' : 'Audition requirements and member benefits' }}</span>
+    <i data-lucide="chevron-down" class="audition-guide-chevron" aria-hidden="true"></i>
+  </summary>
+  <div class="audition-guide-content">
+    <dl class="audition-guide-steps">
+      @empty($approvedAudition)
+        <div>
+          <dt>Before applying</dt>
+          <dd>Choose a group and prepare your performer résumé. Dance applicants also need a presentation photo and a performance video.</dd>
+          <dd>OCA screens your application, assigned evaluators review the audition, and OCA releases the result.</dd>
+        </div>
+      @endempty
+      <div>
+        <dt>After acceptance</dt>
+        <dd>Complete OCA onboarding to record your RPAG membership. Members can train and perform with their group.</dd>
+      </div>
+    </dl>
+    <div class="audition-guide-benefits">
+      <strong>Member benefits</strong>
+      <dl>
+        <div>
+          <dt>Stipend</dt>
+          <dd>Qualified members can apply after two consecutive active semesters. Verified participation, academic eligibility, approval, and available funds are required.</dd>
+        </div>
+        <div>
+          <dt>PATHFit exemption</dt>
+          <dd>Eligible members enrolled in PATHFit may submit training evidence for faculty review.</dd>
+        </div>
+        <div>
+          <dt>BANTOG recognition</dt>
+          <dd>Students may submit documented artistic achievements for evaluation.</dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+</details>

@@ -1,0 +1,244 @@
+/* Common layout for the OCA and trainer application reviews. */
+.review-dialog-backdrop {
+  align-items: center;
+  justify-content: center;
+  background: rgb(34 24 30 / 44%);
+  backdrop-filter: blur(4px);
+}
+
+.review-dialog,
+.trainer-liquid .review-dialog[open] {
+  --review-inset: 1rem;
+  --review-border: #e6e1e7;
+  --review-ink: #302936;
+  --review-muted: #655b6c;
+  --review-accent: #a1122b;
+  display: flex;
+  flex-direction: column;
+  width: min(82rem, calc(100vw - 2rem));
+  max-width: none;
+  height: min(54rem, calc(100dvh - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+  color: var(--review-ink);
+  background: #faf8fa;
+  border: 1px solid var(--review-border);
+  border-radius: 1.15rem;
+  box-shadow: 0 1.5rem 5rem rgb(42 22 30 / 24%);
+}
+
+.review-dialog::backdrop {
+  background: rgb(34 24 30 / 44%);
+  backdrop-filter: blur(4px);
+}
+
+.trainer-liquid .review-dialog[open] { inset: 0; margin: auto; padding: 0; }
+
+html:has(.review-dialog-backdrop.flex) { overflow: hidden; }
+
+.review-dialog-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .75rem;
+  padding: .8rem var(--review-inset);
+  background: #fff;
+  border-bottom: 1px solid var(--review-border);
+}
+
+.review-dialog-identity { flex: 1; min-width: 0; }
+.review-dialog-identity h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 720;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.review-dialog-identity p {
+  margin: .22rem 0 0;
+  color: var(--review-muted);
+  font-size: .78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.review-dialog-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: .65rem;
+  color: var(--review-accent);
+  background: #f7ebef;
+}
+.review-dialog-icon svg, .review-dialog-close svg { width: 1.05rem; height: 1.05rem; }
+.review-dialog-close,
+.review-dialog .review-switcher button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  border: 1px solid var(--review-border);
+  border-radius: .65rem;
+  background: #fff;
+  color: var(--review-muted);
+}
+.review-dialog-close:hover,
+.review-dialog .review-switcher button:hover:not(:disabled) { color: var(--review-accent); background: #fbf1f4; }
+.review-dialog .review-switcher button:disabled { opacity: .45; }
+.review-dialog .review-switcher svg { width: .95rem; height: .95rem; }
+.review-dialog .review-progress { width: auto; max-width: none; margin: .7rem var(--review-inset); }
+
+.review-dialog-layout {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: .75rem;
+  padding: 0 var(--review-inset) var(--review-inset);
+}
+
+.review-dialog-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--review-border);
+  border-radius: .85rem;
+  background: #fff;
+}
+
+.review-dialog-pane-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .6rem;
+  min-height: 3rem;
+  padding: .55rem .9rem;
+  border-bottom: 1px solid var(--review-border);
+}
+.review-dialog-pane-heading .review-dialog-icon { width: 1.8rem; height: 1.8rem; border-radius: .5rem; }
+.review-dialog-pane-heading .review-dialog-icon svg { width: .9rem; height: .9rem; }
+.review-dialog-pane-heading h3 { margin: 0; font-size: .94rem; font-weight: 700; line-height: 1.25; }
+
+.review-dialog-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: .85rem .9rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #b6a8b6 transparent;
+  scrollbar-gutter: stable;
+}
+.review-dialog-scroll > :not([hidden], .hidden) ~ :not([hidden], .hidden) { margin-top: .85rem; }
+.review-dialog-scroll::-webkit-scrollbar { display: block; width: 6px; }
+.review-dialog-scroll::-webkit-scrollbar-thumb { border-radius: 1rem; background: #b6a8b6; }
+.review-dialog :is(button, input, select, textarea, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--review-accent);
+  outline-offset: 2px;
+}
+.review-dialog .review-dialog-scroll:focus-visible { outline-offset: -2px; }
+
+.review-dialog-media-heading { display: flex; align-items: center; justify-content: space-between; gap: .55rem; margin-bottom: .5rem; }
+.review-dialog-media-heading h4 { margin: 0; font-size: .85rem; font-weight: 680; }
+.review-dialog-media .review-dialog-media-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 2rem;
+  padding: .22rem .54rem;
+  border: 1px solid var(--review-border);
+  border-radius: .5rem;
+  color: var(--review-accent);
+  font-size: .75rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.review-dialog-media-link:hover { background: #fbf1f4; }
+.review-dialog-media-link svg { width: .85rem; height: .85rem; }
+.review-dialog-media video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: clamp(9rem, 29dvh, 18rem);
+  object-fit: contain;
+  margin: 0;
+  border-radius: .65rem;
+  background: #211e23;
+}
+.review-dialog-video-note { padding: .65rem .75rem; border-radius: .5rem; color: var(--review-muted); background: #f7f3f7; font-size: .8rem; }
+.review-dialog-media [hidden] { display: none; }
+
+.review-dialog-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: .55rem;
+  padding: .65rem .9rem;
+  border-top: 1px solid var(--review-border);
+  background: #fff;
+}
+.review-dialog-actions-admin { justify-content: flex-end; }
+.review-dialog-actions-admin:not(:has(> button:not(.hidden))) { display: none; }
+.review-dialog-actions > button {
+  min-height: 2.5rem;
+  max-width: 100%;
+  padding: .5rem .8rem;
+  border: 1px solid transparent;
+  border-radius: .55rem;
+  font-size: .8rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.review-dialog-actions button > svg { width: .95rem; height: .95rem; flex: none; }
+.review-dialog-actions .review-dialog-primary-action { color: #fff; background: var(--review-accent); }
+.review-dialog-actions .review-dialog-primary-action:hover:not(:disabled) { background: #831024; }
+.review-dialog-actions button:disabled { color: #69616d; border-color: #e5dfe6; background: #f2eff3; opacity: 1; filter: none; cursor: not-allowed; }
+#viewAdvanceBtn svg { order: 1; }
+
+.review-dialog-switch { display: none; }
+@media (max-width: 1023px) {
+  .review-dialog-switch { display: flex; flex: none; gap: .25rem; margin: 0 var(--review-inset) .6rem; padding: .2rem; background: #efebf0; border-radius: .65rem; }
+  .review-dialog-switch button { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: .38rem; min-height: 2.15rem; padding: .3rem .4rem; border-radius: .45rem; color: var(--review-muted); font-size: .8rem; font-weight: 650; }
+  .review-dialog-switch button svg { width: .95rem; height: .95rem; flex: none; }
+  .review-dialog-switch button:is([aria-selected=true],[aria-pressed=true]) { color: var(--review-accent); background: #fff; box-shadow: 0 1px 3px rgb(42 22 30 / 10%); }
+  .review-dialog-layout { grid-template-columns: minmax(0, 1fr); }
+  #viewAppModal[data-review-pane=evidence] #applicationReviewDecision,
+  #viewAppModal[data-review-pane=decision] #applicationReviewEvidence,
+  .audition-dialog:not([data-active-review-pane=evaluation]) [id^=trainerReviewEvaluation].review-dialog-pane,
+  .audition-dialog[data-active-review-pane=evaluation] [id^=trainerReviewEvidence].review-dialog-pane { display: none; }
+}
+
+@media (max-width: 639px) {
+  .review-dialog-backdrop { align-items: end; }
+  .review-dialog, .trainer-liquid .review-dialog[open] {
+    --review-inset: .55rem;
+    inset: auto 0 0;
+    width: 100%;
+    height: 97dvh;
+    max-height: 97dvh;
+    margin: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: .95rem .95rem 0 0;
+  }
+  .review-dialog-header { gap: .5rem; padding: .6rem; }
+  .review-dialog-header > .review-dialog-icon { width: 1.95rem; height: 1.95rem; }
+  .review-dialog-identity h2 { font-size: 1.05rem; }
+  .review-dialog-identity p { font-size: .72rem; }
+  .review-dialog :is(.review-dialog-pane-heading, .review-dialog-scroll, .review-dialog-actions) { padding-inline: .65rem; }
+  .review-dialog .review-switcher { gap: .1rem; }
+  .review-dialog .review-switcher button { min-width: 1.75rem; }
+}
+
+@media (max-width: 440px) {
+  .review-dialog-header:has(.review-switcher:not([hidden])) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .review-dialog-header > .review-switcher { grid-row: 2; grid-column: 2 / -1; }
+  .review-dialog-header > .review-dialog-close { grid-row: 1; grid-column: 3; }
+}

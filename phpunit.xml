@@ -23,12 +23,11 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
-        <!-- ARTEMIS talks to MySQL through raw PDO (getDB()) and its schema
-             migration is verbatim MySQL DDL (ENGINE=InnoDB, ENUM, ...), so the
-             default sqlite/:memory: setup can never build it. Tests run
-             read-only against the normal dev database instead. -->
+        <!-- ARTEMIS talks to MySQL through raw PDO (getDB()) and uses MySQL-
+             specific schema features. Keep all test writes in the isolated
+             local snapshot; never point PHPUnit at the development database. -->
         <env name="DB_CONNECTION" value="mysql"/>
-        <env name="DB_DATABASE" value="artemis_db"/>
+        <env name="DB_DATABASE" value="artemis_test"/>
         <env name="DB_URL" value=""/>
         <!-- Never send real mail from a test run: .env points at live Gmail SMTP. -->
         <env name="MAIL_MAILER" value="array"/>

@@ -1,0 +1,257 @@
+/* OCA workspace polish: neutral materials, clear module ownership, compact review. */
+.admin-liquid{font-variant-numeric:tabular-nums}
+.admin-liquid .admin-sidebar-nav{padding:8px 10px 20px}
+.admin-liquid .admin-nav-group{margin-bottom:12px}
+.admin-liquid .admin-nav-caption{padding:10px 12px 5px;font-size:10px;font-weight:650;letter-spacing:.035em;color:#77717a;text-transform:none}
+.admin-liquid .admin-nav-btn{min-height:42px;margin:2px 0;border-radius:12px;font-size:12px;font-weight:550;line-height:1.4;gap:11px;transition:background 150ms ease,color 150ms ease}
+.admin-liquid .admin-nav-btn>svg{width:18px;height:18px;flex-shrink:0}
+.admin-liquid .admin-nav-btn[data-active=true]{background:#f4e7ec;color:#a81025;box-shadow:none}
+.admin-liquid .admin-nav-btn>span{white-space:normal}
+.admin-liquid .admin-section .admin-page-hero{background:#fff;border:1px solid #e8e6eb;box-shadow:none;border-radius:22px}
+.admin-liquid .admin-page-hero h2{font-size:25px;line-height:1.2;letter-spacing:-.035em;font-weight:650}
+.admin-liquid .admin-page-hero-copy p{max-width:65ch;font-size:13px;line-height:1.65;color:#6e6873}
+.admin-liquid .admin-section .modern-card{box-shadow:none!important;border-color:#e8e6eb}
+.admin-liquid .admin-section .admin-page-hero-icon{box-shadow:none;background:#f7edf0;color:#a81025}
+.admin-liquid .admin-section :is(th,td){font-variant-numeric:tabular-nums}
+.admin-liquid :is(a,button,summary):focus-visible{outline:2px solid #a81025;outline-offset:3px}
+.admin-bantog-setup{border:1px solid #e6e4e9;border-radius:18px;background:#fff;scroll-margin-top:100px}
+.admin-bantog-setup>summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;min-height:56px;color:#35313b;font-size:14px;font-weight:600;cursor:pointer;list-style:none}
+.admin-bantog-setup>summary::-webkit-details-marker{display:none}
+.admin-bantog-setup>summary>span{display:flex;align-items:center;gap:10px}
+.admin-bantog-setup>summary svg{width:17px;height:17px;color:#a81025}
+.admin-bantog-setup>.modern-card{border:0;border-top:1px solid #eee!important;border-radius:0 0 18px 18px}
+.admin-ranking-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:8px}
+.admin-ranking-heading button{display:flex;align-items:center;gap:8px;min-height:40px;font-size:12px;color:#a81025}
+.admin-ranking-heading svg{width:14px;height:14px}
+#moreMenuSheet{max-height:85dvh;overflow-y:auto;overscroll-behavior:contain}
+.admin-more-content{padding:4px 20px 16px}
+.admin-more-content>h2{font-size:20px;letter-spacing:-.03em;font-weight:650;color:#242129;margin-bottom:18px}
+.admin-more-group{margin-bottom:16px}
+.admin-more-group h3{font-size:11px;font-weight:600;color:#77717c;margin:0 0 6px 10px}
+.admin-more-group .more-menu-item{display:flex;align-items:center;gap:12px;min-height:44px;padding:11px 12px;width:100%;text-align:left;font-size:13px;color:#35313b;border-radius:12px}
+.admin-more-group .more-menu-item svg{width:18px;height:18px;color:#807782}
+.admin-more-group .more-menu-item:hover{background:#f6f3f6}
+/* Evidence and decisions share one sheet; no competing AI decision panel. */
+.admin-liquid #viewAppModal .application-review-panel{display:flex;flex-direction:column;width:min(1420px,calc(100vw - 32px));max-width:1420px!important;height:min(920px,calc(100dvh - 32px));max-height:calc(100dvh - 32px)!important;border-radius:24px!important;background:#f5f5f7!important}
+.admin-liquid #viewAppModal .application-review-header{flex:0 0 auto;min-height:72px;padding:14px 20px;background:#fff}
+.admin-liquid #viewAppModal .application-review-header-side>span{background:#f5f5f7;border:0;color:#6e6873;font-size:11px}
+.admin-liquid #viewAppModal .application-review-title small{font-size:10px;letter-spacing:.06em;font-weight:600}
+.admin-liquid #viewAppModal .application-review-header h3{font-size:19px!important;font-weight:650}
+.admin-liquid #viewAppModal .application-review-body{height:auto!important;max-height:none!important;min-height:0;flex:1;padding:16px!important;overflow:hidden}
+.admin-liquid #viewAppModal .application-review-layout{display:grid;height:100%;min-height:0;grid-template-columns:minmax(0,1.45fr) minmax(360px,1fr);gap:16px}
+.admin-liquid #viewAppModal .application-review-primary,.admin-liquid #viewAppModal .application-review-decision{min-height:0;max-height:100%;padding:20px;overflow:auto;border:1px solid #e5e5ea;border-radius:18px;background:#fff;box-shadow:none}
+.admin-liquid #viewAppModal .application-review-column-heading{top:-20px;padding:12px 0;margin:0 0 14px;min-height:54px;background:#fff;z-index:5}
+.admin-liquid #viewAppModal .application-review-column-heading h4{font-size:15px;font-weight:650;letter-spacing:-.02em}
+.admin-liquid #viewAppModal .application-review-column-heading p{font-size:11px;color:#79737e}
+.admin-liquid #viewAppModal .application-review-section-heading h4{font-size:14px;font-weight:650}
+.admin-liquid #viewAppModal .application-review-section-heading p{font-size:11px}
+.admin-liquid #viewAppModal .application-review-info>div{background:#f8f8fa;border:1px solid #eeeef2;padding:12px;border-radius:12px}
+.admin-liquid #viewAppModal .application-review-info [id]{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;font-size:13px!important;line-height:1.5}
+.admin-liquid #viewAppModal .application-review-info .text-xs{font-size:11px}
+.application-performance-review{margin-top:18px}
+.application-performance-review.hidden{display:none}
+.admin-liquid #viewAppModal .application-intelligence-review{padding:16px;background:#faf9fb;border:1px solid #e9e6ed;border-radius:16px}
+.admin-liquid #viewAppModal .application-intelligence-heading strong{font-size:14px;color:#35313b}
+.admin-liquid #viewAppModal .application-intelligence-heading small{font-size:11px;color:#77717c}
+.admin-liquid #viewAppModal .application-ai-score-hero{background:#fff;border-color:#e6e1e9;box-shadow:none}
+.admin-liquid #viewAppModal .application-ai-rubric>div{background:#f1eef4}
+.admin-liquid #viewAppModal .application-review-assistant{background:#fafafa;border:1px solid #e8e6eb;border-radius:14px;box-shadow:none;padding:16px}
+.admin-review-checks{margin:12px 0;border-top:1px solid #e8e6eb}
+.admin-review-checks summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:12px;color:#645968;font-weight:600;cursor:pointer;list-style:none}
+.admin-review-checks summary svg{width:14px;height:14px}
+.admin-human-review-note{font-size:10px;color:#756c79;line-height:1.6;margin-top:12px}
+.admin-liquid #viewAppModal .application-review-actions{position:sticky;bottom:-20px;z-index:6;margin:18px -4px -20px;padding:14px 4px 20px;background:#fff;border-top:1px solid #e8e6eb;box-shadow:0 -10px 18px -20px #21142550}
+.admin-liquid #viewAppModal .application-review-actions button{min-height:42px;font-size:12px;border-radius:11px}
+.admin-liquid #viewAppModal .application-review-more{border:1px solid #e8e6eb;border-radius:14px;background:#fafafa}
+.admin-liquid #viewAppModal .application-review-more summary{min-height:48px}
+.admin-liquid #viewAppModal .application-review-more-content{padding:14px}
+.application-review-mobile-tabs{display:none}
+@media(max-width:1023px){
+.admin-liquid #viewAppModal .application-review-panel{width:calc(100vw - 16px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)!important;border-radius:20px!important}
+.admin-liquid #viewAppModal .application-review-body{padding:12px!important;display:flex;flex-direction:column;gap:12px}
+.application-review-mobile-tabs{display:flex;flex-shrink:0;padding:4px;border:1px solid #e5e5ea;border-radius:12px;background:#eae9ee;gap:4px}
+.application-review-mobile-tabs button{flex:1;min-height:40px;font-size:12px;font-weight:600;border-radius:9px;color:#716977}
+.application-review-mobile-tabs button[aria-selected=true]{background:#fff;color:#a81025}
+.admin-liquid #viewAppModal .application-review-layout{display:block;flex:1;min-height:0}
+.admin-liquid #viewAppModal .application-review-primary,.admin-liquid #viewAppModal .application-review-decision{height:100%;max-height:100%;overflow:auto;padding:16px}
+#viewAppModal[data-review-pane=evidence] #applicationReviewDecision,#viewAppModal[data-review-pane=decision] #applicationReviewEvidence{display:none}
+.admin-liquid #viewAppModal .application-review-column-heading{top:-16px}
+.admin-liquid #viewAppModal .application-review-actions{bottom:-16px;margin-bottom:-16px;padding-bottom:16px}
+.admin-liquid #viewAppModal .application-review-header-side>span{display:none}
+.admin-liquid #viewAppModal .application-review-title>span{width:36px;height:36px;flex-basis:36px}
+.admin-liquid #viewAppModal .application-review-header{padding:12px 16px;min-height:68px}
+}
+@media(max-width:639px){.admin-liquid .admin-page-hero h2{font-size:22px}.admin-liquid #viewAppModal .application-review-info{gap:8px}.admin-liquid #viewAppModal .application-review-header h3{font-size:17px!important}.admin-liquid #viewAppModal .application-review-title small{font-size:9px}.admin-ranking-heading{gap:8px}.admin-liquid #viewAppModal .application-review-primary,.admin-liquid #viewAppModal .application-review-decision{border-radius:14px}.admin-liquid #viewAppModal .application-review-actions button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.admin-liquid .admin-nav-btn{transition:none}}
+
+/* Quiet sidebar material; keep red for the current destination. */
+.admin-liquid .admin-sidebar{background:#f7f6f8!important;border:1px solid #e4e1e7!important;box-shadow:0 6px 24px -20px #27182840!important}
+.admin-liquid .admin-sidebar::before{display:none}
+.admin-liquid .admin-sidebar-head{border-color:#e4e1e7}
+.admin-liquid .admin-sidebar-brand strong{color:#a81025}
+.admin-liquid .admin-sidebar-brand small{color:#746b78}
+.admin-liquid .admin-sidebar-status{color:#a81025}
+.admin-liquid .admin-nav-group{border-color:#e4e1e7}
+.admin-liquid .admin-sidebar .admin-nav-caption{color:#746b78!important}
+.admin-liquid .admin-sidebar .admin-nav-btn{color:#514956!important;background:transparent!important;transform:none}
+.admin-liquid .admin-sidebar .admin-nav-btn>svg{color:#817486!important;background:transparent}
+.admin-liquid .admin-sidebar .admin-nav-btn[data-active=true]{color:#a81025!important;background:#f0e1e7!important}
+.admin-liquid .admin-sidebar .admin-nav-btn[data-active=true]::before{background:#a81025}
+.admin-liquid .admin-sidebar .admin-nav-btn[data-active=true]>svg{color:#a81025!important;background:transparent}
+.admin-liquid .admin-sidebar .admin-nav-btn:not([data-active=true]):hover{color:#35313b!important;background:#eeebf0!important;transform:none}
+.admin-liquid .admin-sidebar-nav::-webkit-scrollbar-thumb{background:#d6ceda}
+
+/* Keep operational totals legible instead of ellipsizing their meaning. */
+@media(min-width:1024px) and (max-width:1550px){.admin-liquid .admin-command-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.admin-liquid .admin-command-kpi b,.admin-liquid .admin-command-kpi small{white-space:normal;text-overflow:clip}
+@media(max-width:639px){.admin-liquid #viewAppModal .application-intelligence-heading{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px}.admin-liquid #viewAppModal .application-intelligence-heading>em{grid-column:2;justify-self:start;max-width:100%}}
+
+/* Red OCA navigation with a clear original-resolution seal. */
+.admin-liquid .admin-sidebar{background:#9f1025!important;border:1px solid #8d1021!important;box-shadow:0 10px 28px -18px #6e071e70!important}
+.admin-liquid .admin-sidebar-head{padding:16px 14px;border-color:#ffffff26}
+.admin-liquid .admin-sidebar-brand{gap:10px}
+.admin-liquid .admin-sidebar-brand strong{color:#fff;font-weight:750}
+.admin-liquid .admin-sidebar-brand small{color:#ffe5e9;font-size:10px;letter-spacing:0}
+.admin-liquid .admin-sidebar-brand>.role-sidebar-brand-logo:first-child{width:54px;height:54px;flex:0 0 54px;padding:0;border:2px solid #fff;border-radius:50%;background:#fff;box-shadow:0 3px 10px #650c202e}
+.admin-liquid .admin-sidebar-brand .role-sidebar-brand-logo img{display:block;width:100%;height:100%;object-fit:contain;object-position:center;image-rendering:auto;filter:none;opacity:1;transform:scale(1.09)}
+.admin-liquid .admin-sidebar-status{color:#ffe5e9;width:18px;flex:0 0 18px}
+.admin-liquid .admin-sidebar-nav {
+  gap:5px;
+  padding:14px 12px 18px;
+}
+.admin-liquid .admin-sidebar .admin-nav-group {
+  margin:0;
+  padding:0;
+  border:0;
+}
+.admin-liquid .admin-sidebar .admin-nav-group + .admin-nav-standalone {
+  margin-top:6px;
+  padding-top:9px;
+  border-top:1px solid #ffffff26;
+}
+.admin-liquid .admin-sidebar :where(.admin-nav-disclosure > summary, .admin-nav-standalone > .admin-nav-btn) {
+  display:grid;
+  grid-template-columns:24px minmax(0,1fr);
+  align-items:center;
+  gap:6px;
+  min-height:44px;
+  margin:0;
+  padding:6px 5px;
+  border:1px solid transparent;
+  border-radius:10px;
+  color:#ffe7ec!important;
+  font-size:.75rem;
+  font-weight:600;
+  letter-spacing:0;
+  line-height:1.3;
+  cursor:pointer;
+}
+.admin-liquid .admin-sidebar .admin-nav-disclosure > summary {
+  grid-template-columns:24px minmax(0,1fr) 10px;
+  list-style:none;
+}
+.admin-liquid .admin-nav-disclosure > summary::-webkit-details-marker { display:none; }
+.admin-liquid .admin-sidebar .admin-nav-disclosure > summary:hover { background:#ffffff12; }
+.admin-liquid .admin-sidebar .admin-nav-disclosure[open] > summary {
+  background:#ffffff16;
+  border-color:#ffffff29;
+}
+.admin-liquid .admin-sidebar .admin-nav-disclosure:has([aria-current=page]) > summary {
+  border-color:#ffffff58;
+  color:#fff!important;
+}
+.admin-liquid .admin-nav-icon {
+  display:grid;
+  width:24px;
+  height:24px;
+  place-items:center;
+  border-radius:7px;
+  background:#ffffff14;
+}
+.admin-liquid .admin-nav-icon svg { width:16px; height:16px; }
+.admin-liquid .admin-nav-btn[aria-current=page] .admin-nav-icon { background:#9f102512; }
+.admin-liquid .admin-nav-chevron { width:10px; height:10px; }
+.admin-liquid .admin-nav-disclosure[open] .admin-nav-chevron { transform:rotate(180deg); }
+.admin-liquid .admin-nav-children {
+  margin:4px 0 3px 17px;
+  padding-left:6px;
+  border-left:1px solid #ffffff38;
+}
+.admin-liquid .admin-sidebar .admin-nav-btn{color:#fff!important;background:transparent!important;animation:none}
+.admin-liquid .admin-sidebar .admin-nav-children .admin-nav-btn{min-height:40px;margin:0;border-radius:8px}
+.admin-liquid .admin-sidebar .admin-nav-btn>svg{color:#f7d5dd!important}
+.admin-liquid .admin-sidebar .admin-nav-btn[data-active=true]{background:#fff!important;color:#9f1025!important;box-shadow:0 2px 5px #5a07171a}
+.admin-liquid .admin-sidebar .admin-nav-btn[data-active=true]>svg{color:#9f1025!important}
+.admin-liquid .admin-sidebar .admin-nav-btn[data-active=true]::before{display:none}
+.admin-liquid .admin-sidebar .admin-nav-btn:not([data-active=true]):hover{background:#ffffff17!important;color:#fff!important}
+.admin-liquid .admin-sidebar .admin-nav-btn:not([data-active=true]):hover > svg{transform:none}
+.admin-liquid .admin-sidebar :is(button,a,summary):focus-visible{outline:2px solid #fff;outline-offset:1px}
+.admin-liquid .admin-sidebar-nav{scrollbar-color:#e3a3b0 transparent}
+.admin-liquid .admin-sidebar-nav::-webkit-scrollbar-thumb{background:#e3a3b0}
+
+.admin-sidebar-account {
+  flex:0 0 auto;
+  padding:8px 12px 12px;
+  border-top:1px solid #ffffff1f;
+}
+.admin-sidebar-account .role-profile-trigger {
+  display:flex;
+  width:100%;
+  min-height:48px;
+  align-items:center;
+  gap:10px;
+  padding:7px;
+  border:1px solid transparent;
+  border-radius:10px;
+  cursor:pointer;
+  text-align:left;
+}
+.admin-sidebar-account .role-profile-trigger:hover { background:#ffffff12; }
+.admin-sidebar-account .role-profile-trigger[aria-expanded=true] {
+  border-color:#ffffff30;
+  background:#ffffff1a;
+}
+.admin-liquid .admin-sidebar-account .role-profile-trigger:focus-visible { outline-offset:-3px; }
+.admin-sidebar-account .role-profile-trigger > .role-profile-avatar {
+  width:33px;
+  height:33px;
+  flex-basis:33px;
+  border:1px solid #ffffff30;
+  border-radius:9px;
+  background:#ffffff20;
+  color:#fff5f7;
+  box-shadow:none;
+}
+.admin-sidebar-account .role-profile-trigger-copy { flex:1; max-width:none; }
+.admin-sidebar-account .role-profile-trigger-copy strong { color:#fff; font-size:.75rem; font-weight:650; }
+.admin-sidebar-account .role-profile-trigger-copy small { color:#ffe0e7; font-size:.625rem; }
+.admin-sidebar-account .role-profile-chevron { width:13px; height:13px; flex-basis:13px; color:#ffdbe4; transform:rotate(180deg); transition:none; }
+.admin-sidebar-account .role-profile-trigger[aria-expanded=true] .role-profile-chevron { transform:none; }
+.admin-sidebar-account .role-profile-menu {
+  top:auto;
+  bottom:calc(100% + 8px);
+  width:100%;
+  padding:4px;
+  border:1px solid #ecdfe3;
+  border-radius:13px;
+  background:#fff;
+  box-shadow:0 12px 24px -12px #4e0a21a6;
+}
+.admin-sidebar-account .role-profile-menu-head { padding:9px 10px 10px; background:none; border-color:#eee6e9; }
+.admin-sidebar-account .role-profile-menu-head > .role-profile-avatar,
+.admin-sidebar-account .role-profile-signout small,
+.admin-sidebar-account .role-profile-signout > svg:last-child { display:none; }
+.admin-sidebar-account .role-profile-menu-head > div > :is(strong,span) { white-space:normal; overflow-wrap:anywhere; }
+.admin-sidebar-account .role-profile-menu-head > div > span { color:#615766; font-size:.6875rem; }
+.admin-sidebar-account .role-profile-signout {
+  grid-template-columns:26px minmax(0,1fr);
+  gap:8px;
+  min-height:44px;
+  margin:4px 0 0;
+  padding:5px 9px;
+  border-radius:8px;
+  color:#a41025;
+}
+.admin-sidebar-account .role-profile-signout > svg:first-child { width:26px; height:26px; padding:5px; border-radius:6px; }
+.admin-sidebar-account .role-profile-signout strong { font-size:.75rem; font-weight:650; }
+.admin-liquid .admin-sidebar-account .role-profile-signout:focus-visible { outline-color:#a81025; outline-offset:-2px; }

@@ -35,15 +35,83 @@ class SmokeTest extends TestCase
         $this->get($path)->assertOk();
     }
 
+    public function test_login_uses_account_credentials_without_a_visual_role_selector(): void
+    {
+        $this->get('/login')
+            ->assertOk()
+            ->assertDontSee('Secure account access')
+            ->assertDontSee('ARTEMIS opens the dashboard authorized for your account automatically.')
+            ->assertSee('Demo accounts')
+            ->assertDontSee('PATHFit Faculty')
+            ->assertDontSee('College Dean')
+            ->assertDontSee('TAO Central')
+            ->assertSee('<details id="demoBox" class="login-demo-panel">', false)
+            ->assertDontSee('login-demo-drawer')
+            ->assertDontSee('id="roleSelector"', false)
+            ->assertDontSee('class="role-btn', false);
+    }
+
+
+    public function test_public_production_login_does_not_publish_account_shortcuts(): void
+    {
+        $this->app->detectEnvironment(fn () => 'production');
+
+        $this->get('/login')->assertOk()
+            ->assertDontSee('Demo accounts')
+            ->assertDontSee('data-demo-password', false)
+            ->assertDontSee('data-demo-email', false);
+    }
+
+    public function test_public_events_exposes_the_floating_calendar_explorer(): void
+    {
+        $this->get('/events')
+            ->assertOk()
+            ->assertSee('id="eventsNav"', false)
+            ->assertSee('id="eventsNavPill"', false)
+            ->assertSee('Culture &amp; Arts Office', false)
+            ->assertSee('Find your people.')
+            ->assertSee('Discover your next experience')
+            ->assertSee('id="eventExplorer"', false)
+            ->assertSee('id="filterBar"', false)
+            ->assertDontSee('clearly organized.')
+            ->assertDontSee('RSVP availability, eligibility, travel acknowledgments')
+            ->assertDontSee('Sign in to RSVP');
+    }
+
+    public function test_student_sees_their_profile_menu_on_the_public_events_page(): void
+    {
+        $this->post('/login', [
+            'email' => '23-75900@g.batstate-u.edu.ph',
+            'password' => 'student123',
+        ])->assertRedirect('/student/dashboard');
+
+        $this->get('/events')
+            ->assertOk()
+            ->assertSee('id="eventsNavProfileBtn"', false)
+            ->assertSee('id="eventsNavProfileDropdown"', false)
+            ->assertSee('Student dashboard');
+    }
+
+    public function test_public_pages_share_the_artemis_floating_brand(): void
+    {
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('id="mainNav"', false)
+            ->assertSee('public-nav-shell', false)
+            ->assertSee('Culture &amp; Arts Office', false);
+
+        $this->get('/events')
+            ->assertOk()
+            ->assertSee('public-nav-shell', false)
+            ->assertSee('Culture &amp; Arts Office', false);
+    }
+
     /** @return array<string, array{string}> */
     public static function guardedDashboards(): array
     {
         return [
             'student' => ['/student/dashboard'],
             'trainer' => ['/trainer/dashboard'],
-            'pathfit' => ['/pathfit-faculty/dashboard'],
-            'dean'    => ['/dean/dashboard'],
-            'tao'     => ['/tao/dashboard'],
             'admin'   => ['/admin/dashboard'],
         ];
     }
@@ -54,6 +122,26 @@ class SmokeTest extends TestCase
         $this->get($path)->assertRedirect('/login');
     }
 
+    public static function retiredDashboards(): array
+    {
+        return [
+            'faculty' => ['pathfit_faculty', '/pathfit-faculty/dashboard'],
+            'dean' => ['college_dean', '/dean/dashboard'],
+            'tao' => ['tao_central', '/tao/dashboard'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('retiredDashboards')]
+    public function test_retired_portal_and_old_role_session_have_no_access(string $role, string $dashboard): void
+    {
+        $this->get($dashboard)->assertNotFound();
+        $this->withSession(['user' => ['user_id' => 999999, 'role' => $role]])
+            ->get('/notifications/read-state')
+            ->assertRedirect('/login')
+            ->assertSessionMissing('user');
+        $this->get('/login')->assertOk();
+    }
+
     /** @return array<string, array{string, string, string}> */
     public static function accounts(): array
     {
@@ -62,9 +150,6 @@ class SmokeTest extends TestCase
             'admin'   => ['admin@batstate-u.edu.ph', 'admin123', '/admin/dashboard'],
             'student' => ['23-75900@g.batstate-u.edu.ph', 'student123', '/student/dashboard'],
             'trainer' => ['trainer@batstate-u.edu.ph', 'trainer123', '/trainer/dashboard'],
-            'pathfit' => ['andrea.bautista@batstate-u.edu.ph', 'pathfit123', '/pathfit-faculty/dashboard'],
-            'dean'    => ['corazon.ibarra@batstate-u.edu.ph', 'dean123', '/dean/dashboard'],
-            'tao'     => ['tao.central@batstate-u.edu.ph', 'tao123', '/tao/dashboard'],
         ];
     }
 
@@ -72,9 +157,22 @@ class SmokeTest extends TestCase
     public function test_each_role_can_log_in_and_load_its_dashboard(string $email, string $password, string $dashboard): void
     {
         $this->post('/login', ['email' => $email, 'password' => $password])
-            ->assertRedirect();
+            ->assertRedirect($dashboard);
 
         $this->get($dashboard)->assertOk();
+    }
+
+    public function test_forgot_password_uses_a_generic_non_enumerating_response(): void
+    {
+        $expected = 'If that email is registered, a reset link is on its way.';
+
+        $this->postJson('/forgot-password', ['email' => 'not-an-email'])
+            ->assertOk()
+            ->assertExactJson(['success' => true, 'message' => $expected]);
+
+        $this->postJson('/forgot-password', ['email' => 'missing-account@example.test'])
+            ->assertOk()
+            ->assertExactJson(['success' => true, 'message' => $expected]);
     }
 
     public function test_wrong_password_is_rejected(): void
@@ -84,6 +182,18 @@ class SmokeTest extends TestCase
             'password' => 'definitely-not-the-password',
         ])->assertRedirect('/login');
 
+        $this->get('/admin/dashboard')->assertRedirect('/login');
+    }
+
+    public function test_authenticated_login_guard_and_logout_complete_the_session_flow(): void
+    {
+        $this->post('/login', [
+            'email' => 'admin@batstate-u.edu.ph',
+            'password' => 'admin123',
+        ])->assertRedirect('/admin/dashboard');
+
+        $this->get('/login')->assertRedirect('/admin/dashboard');
+        $this->get('/logout')->assertRedirect('/');
         $this->get('/admin/dashboard')->assertRedirect('/login');
     }
 

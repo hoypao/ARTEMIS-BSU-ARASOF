@@ -1,0 +1,57 @@
+/* Restrained Apple-inspired footer, scoped to the public landing page. */
+#siteFooter.artemis-footer{background:#101011;color:#f5f5f7;border-top:1px solid #29292d}
+.footer-container{width:100%;max-width:1280px;padding:48px 32px 24px;margin:0 auto}
+.footer-main{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:64px;padding-bottom:36px}
+.footer-identity,.footer-navigation,.footer-contact{min-width:0}
+.footer-brand{display:inline-flex;align-items:center;gap:12px;text-decoration:none;color:#f5f5f7}
+.footer-brand>img{width:44px;height:44px;border-radius:50%;border:1px solid #e7e0e1;background:#fff}
+.footer-brand>span{display:grid;gap:5px}
+.footer-brand strong{font-size:17px;font-weight:750;letter-spacing:.035em;line-height:1}
+.footer-brand>span>span{font-size:11px;color:#a1a1a8;line-height:1.4}
+.footer-identity>p{margin:24px 0 12px;font-size:28px;font-weight:650;letter-spacing:-.045em;line-height:1.18}
+.footer-identity>p>span{color:#f58c9f}
+.footer-description{display:block;max-width:315px;font-size:13px;line-height:1.7;color:#a1a1a8}
+.footer-navigation,.footer-contact{display:flex;flex-direction:column;align-items:flex-start}
+#siteFooter h2{margin:4px 0 16px;font-size:13px;font-weight:700;letter-spacing:-.01em;color:#f5f5f7}
+.footer-navigation>a,.footer-contact>a,.footer-location{display:flex;align-items:center;gap:10px;min-height:38px;font-size:12px;line-height:1.6;color:#b8b8bf;text-decoration:none;overflow-wrap:anywhere}
+.footer-contact>p{margin:0 0 10px;font-size:12px;color:#a1a1a8}
+.footer-contact>a{padding:5px 0}
+.footer-location{align-items:flex-start;padding-top:9px}
+.footer-location svg{margin-top:3px}
+.footer-contact svg,.footer-navigation svg{width:15px;height:15px;flex-shrink:0;color:#b4b4bc}
+.footer-community{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:22px 0;border-top:1px solid #2c2c30;border-bottom:1px solid #2c2c30}
+.footer-community>p{margin:0;font-size:13px;font-weight:650;color:#f5f5f7}
+.footer-community>p>span{margin-left:10px;color:#a1a1a8;font-weight:400}
+.footer-socials{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#siteFooter .footer-social-link{display:grid;place-items:center;width:40px;height:40px;border:1px solid #35353b;border-radius:50%;color:#b8b8bf;background:#202023;transition:background 160ms ease,color 160ms ease,transform 160ms ease}
+.footer-social-link svg{width:16px;height:16px}
+.footer-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:22px;color:#a1a1a8;font-size:10px;line-height:1.7}
+.footer-bottom p{margin:0}
+.footer-back-top{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;white-space:nowrap;color:#b8b8bf;text-decoration:none}
+.footer-back-top svg{width:13px;height:13px}
+#siteFooter a:focus-visible{outline:2px solid #a81025;outline-offset:5px;border-radius:4px}
+@media(hover:hover) and (pointer:fine){.footer-navigation>a:hover,.footer-contact>a:hover,.footer-back-top:hover{color:#f58c9f}#siteFooter .footer-social-link:hover{background:#303034;color:#fff;transform:translateY(-2px)}}
+#siteFooter .footer-social-link:active{transform:scale(.96)}
+@media(max-width:1023px){.footer-main{gap:32px;grid-template-columns:1.2fr .8fr 1fr}.footer-container{padding:40px 24px 24px}.footer-bottom>span{display:none}}
+@media(max-width:639px){.footer-container{padding:32px 20px calc(94px + env(safe-area-inset-bottom))}.footer-main{grid-template-columns:1fr;gap:28px;padding-bottom:28px}.footer-identity>p{font-size:26px;margin-top:20px}.footer-description{max-width:360px}.footer-navigation{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:center}.footer-navigation h2{grid-column:1/-1;margin-bottom:10px}.footer-navigation>a,.footer-contact>a{min-height:44px}.footer-contact>h2{margin-bottom:12px}.footer-contact>p{margin-bottom:2px}.footer-community{align-items:flex-start;flex-direction:column;gap:16px;padding:22px 0}.footer-community>p>span{display:inline-block}.footer-socials{gap:8px}#siteFooter .footer-social-link{width:44px;height:44px}.footer-bottom{align-items:flex-start;flex-wrap:wrap;gap:8px;padding-top:18px}.footer-bottom>p{flex-basis:100%}.footer-back-top{min-height:44px}}
+@media(prefers-reduced-motion:reduce){#siteFooter .footer-social-link{transition:none}}
+
+/* Keep footer actions clear of the floating assistant on smaller desktops. */
+@media(min-width:640px) and (max-width:1535px){.footer-community{padding-right:48px}.footer-bottom{padding-right:160px}}
+
+/* Compact tracking banner with the original OCA image as its full background. */
+.tracking-invitation{position:relative;isolation:isolate;overflow:hidden;background:#fff;padding:24px 0;color:#1d1d1f}
+.tracking-invitation-art{position:absolute;z-index:-1;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 51%;filter:none;opacity:1;pointer-events:none}
+.tracking-invitation::after{display:none}
+.tracking-invitation-inner{position:relative;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:32px;min-height:230px;max-width:1280px;margin:auto;padding:0 32px}
+.tracking-invitation-panel{grid-column:2;justify-self:end;width:100%;max-width:420px;padding:22px 24px;background:rgba(255,255,255,.96);border:1px solid #eee6e8;border-radius:20px}
+.tracking-invitation h2{margin:0 0 12px;font-size:28px;line-height:1.15;font-weight:650;letter-spacing:-.035em;color:#1d1d1f}
+.tracking-invitation-action p{margin:0 0 18px;font-size:13px;line-height:1.65;color:#52525b}
+.tracking-invitation-button{display:inline-flex;align-items:center;justify-content:center;gap:16px;min-height:44px;padding:11px 20px;border-radius:99px;background:#a81025;color:#fff;font-size:13px;font-weight:600;text-decoration:none;transition:background 160ms ease}
+.tracking-invitation-button svg{width:15px;height:15px}
+.tracking-access-note{display:block;margin:10px 0 0;color:#6e6e73;font-size:11px;line-height:1.5}
+.tracking-invitation-button:focus-visible{outline:2px solid #a81025;outline-offset:4px}
+@media(hover:hover) and (pointer:fine){.tracking-invitation-button:hover{background:#881020}}
+@media(max-width:1023px){.tracking-invitation-inner{padding:0 24px;gap:20px}.tracking-invitation-panel{padding:20px}.tracking-invitation h2{font-size:25px}}
+@media(max-width:639px){.tracking-invitation{padding:194px 0 24px}.tracking-invitation-art{height:200px;object-position:left center}.tracking-invitation-inner{display:block;min-height:0;padding:0 20px}.tracking-invitation-panel{max-width:none;padding:20px;border-radius:18px}.tracking-invitation h2{font-size:26px}}
+@media(prefers-reduced-motion:reduce){.tracking-invitation-button{transition:none}}

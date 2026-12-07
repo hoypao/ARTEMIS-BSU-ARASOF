@@ -1,0 +1,195 @@
+<?php
+
+const ARTEMIS_AUDITION_VIDEO_CORRECTION_REQUESTED = 'audition_video_correction_requested';
+const ARTEMIS_AUDITION_REPLACEMENT_SUBMITTED = 'audition_replacement_submitted';
+const ARTEMIS_AUDITION_REPLACEMENT_READY = 'audition_replacement_ready';
+const ARTEMIS_AUDITION_RESULT_RELEASED = 'audition_result_released';
+
+const ARTEMIS_AUDITION_CALL_TRANSITIONS = [
+    'Draft' => ['Endorsed for Approval'],
+    'Endorsed for Approval' => ['Approved', 'Rejected'],
+    'Approved' => ['Published'],
+    'Published' => ['Closed'],
+    'Rejected' => ['Draft'],
+    'Closed' => [],
+];
+
+function audition_call_can_transition(string $from, string $to): bool
+{
+    return in_array($to, ARTEMIS_AUDITION_CALL_TRANSITIONS[$from] ?? [], true);
+}
+
+function audition_call_accepts_registration(array $call, ?int $at = null): bool
+{
+    if (($call['status'] ?? null) !== 'Published') {
+        return false;
+    }
+
+    $at ??= now()->getTimestamp();
+    $opens = !empty($call['registration_opens_at']) ? strtotime($call['registration_opens_at']) : null;
+    $closes = !empty($call['registration_closes_at']) ? strtotime($call['registration_closes_at']) : null;
+
+    return ($opens === null || $opens <= $at) && ($closes === null || $closes >= $at);
+}
+
+/** Read one panel's evidence counts or the panels currently with trainers or OCA. */
+function audition_evaluation_panels(\PDO $pdo, ?int $applicationId = null): array
+{
+    $scope = $applicationId === null
+        ? "t.code = 'audition_recruitment' AND a.current_stage IN (3, 4) AND a.status = 'Evaluation' AND a.audition_call_id IS NOT NULL"
+        : 'a.application_id = :application_id';
+    $stmt = $pdo->prepare(
+        "SELECT a.application_id, a.application_code, a.audition_video_revision, a.audition_call_id,
+                c.evaluation_completion_rule AS completion_rule,
+                c.minimum_evaluator_count,
+                COUNT(e.trainer_id) AS assigned_count,
+                COUNT(r.rating_id) AS completed_count,
+                MAX(r.rated_at) AS last_rated_at
+         FROM applications a
+         JOIN application_types t ON t.type_id = a.type_id
+         LEFT JOIN audition_calls c ON c.audition_call_id = a.audition_call_id
+         LEFT JOIN audition_call_evaluators e ON e.audition_call_id = c.audition_call_id
+         LEFT JOIN audition_ratings r ON r.application_id = a.application_id
+             AND r.trainer_id = e.trainer_id AND r.video_revision = a.audition_video_revision
+             AND r.decision IN ('Pass', 'Fail')
+         WHERE $scope
+         GROUP BY a.application_id, a.application_code, a.audition_video_revision, a.audition_call_id,
+                  c.evaluation_completion_rule, c.minimum_evaluator_count"
+    );
+    $stmt->execute($applicationId === null ? [] : ['application_id' => $applicationId]);
+    return $stmt->fetchAll();
+}
+
+/** @return array{complete:bool,rule:string,ruleLabel:string,assignedCount:int,completedCount:int,requiredCount:int,missingCount:int,message:string} */
+function audition_evaluation_panel_state(array $row): array
+{
+    $rule = in_array($row['completion_rule'] ?? '', ['all_assigned', 'minimum_count'], true)
+        ? $row['completion_rule']
+        : 'all_assigned';
+    $assigned = (int) ($row['assigned_count'] ?? 0);
+    $completed = (int) ($row['completed_count'] ?? 0);
+    $required = $rule === 'minimum_count'
+        ? max(1, (int) ($row['minimum_evaluator_count'] ?? 1))
+        : $assigned;
+    $complete = !empty($row['audition_call_id'])
+        && $assigned > 0
+        && $assigned >= $required
+        && $completed >= $required;
+    $missing = max(0, $required - $completed);
+    $ruleLabel = $rule === 'minimum_count'
+        ? "Minimum {$required} completed evaluations"
+        : 'All assigned evaluators must complete';
+
+    if (empty($row['audition_call_id'])) {
+        $message = 'Link the application to an audition call before evaluation.';
+    } elseif ($assigned === 0) {
+        $message = 'Assign at least one trainer/evaluator before evaluation.';
+    } elseif ($assigned < $required) {
+        $message = "Assign at least {$required} evaluators for this call's completion rule.";
+    } elseif (!$complete) {
+        $message = $required === 1
+            ? 'At least one assigned trainer/evaluator rating is required before the OCA decision.'
+            : "Waiting for {$missing} more assigned evaluator" . ($missing === 1 ? '' : 's') . ' to submit a result.';
+    } else {
+        $message = "Panel complete: {$completed} of {$required} required evaluations recorded.";
+    }
+
+    return [
+        'complete' => $complete,
+        'rule' => $rule,
+        'ruleLabel' => $ruleLabel,
+        'assignedCount' => $assigned,
+        'completedCount' => $completed,
+        'requiredCount' => $required,
+        'missingCount' => $missing,
+        'message' => $message,
+    ];
+}
+
+/** Completion gate shared by the OCA review and result release actions. */
+function audition_evaluation_completion(\PDO $pdo, int $applicationId): array
+{
+    return audition_evaluation_panel_state(audition_evaluation_panels($pdo, $applicationId)[0] ?? []);
+}
+
+/**
+ * Return active trainers with advisory overlap information derived from
+ * recorded audition-call schedules. An overlap never blocks OCA assignment;
+ * it only helps the office confirm the trainer's actual availability.
+ *
+ * This is deliberately an operational conflict check, not a claim about the
+ * trainer's complete personal calendar. ARTEMIS only reports what its own
+ * records can verify.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function audition_trainer_availability(\PDO $pdo, int $callId): array
+{
+    $stmt = $pdo->prepare('SELECT audition_call_id, audition_at FROM audition_calls WHERE audition_call_id = :id');
+    $stmt->execute(['id' => $callId]);
+    $call = $stmt->fetch();
+    if (!$call) return [];
+
+    $stmt = $pdo->prepare(
+        "SELECT u.user_id, u.first_name, u.last_name,
+                EXISTS(
+                    SELECT 1 FROM audition_call_evaluators current_assignment
+                    WHERE current_assignment.audition_call_id = :assigned_call
+                      AND current_assignment.trainer_id = u.user_id
+                ) AS assigned_to_call,
+                GROUP_CONCAT(DISTINCT conflict_call.call_code ORDER BY conflict_call.call_code SEPARATOR ', ') AS conflict_call_codes
+         FROM users u
+         LEFT JOIN audition_call_evaluators conflict_assignment
+           ON conflict_assignment.trainer_id = u.user_id
+          AND conflict_assignment.audition_call_id <> :conflict_call
+         LEFT JOIN audition_calls conflict_call
+           ON conflict_call.audition_call_id = conflict_assignment.audition_call_id
+          AND conflict_call.status NOT IN ('Closed', 'Rejected')
+          AND :audition_at IS NOT NULL
+          AND conflict_call.audition_at = :audition_at_match
+         WHERE u.role = 'trainer' AND u.status = 'active'
+         GROUP BY u.user_id, u.first_name, u.last_name
+         ORDER BY u.last_name, u.first_name"
+    );
+    $stmt->execute([
+        'assigned_call' => $callId,
+        'conflict_call' => $callId,
+        'audition_at' => $call['audition_at'],
+        'audition_at_match' => $call['audition_at'],
+    ]);
+
+    return array_map(function (array $trainer) use ($call): array {
+        $conflicts = $trainer['conflict_call_codes']
+            ? array_values(array_filter(array_map('trim', explode(',', $trainer['conflict_call_codes']))))
+            : [];
+        return [
+            'trainerId' => (int) $trainer['user_id'],
+            'trainerName' => trim($trainer['first_name'] . ' ' . $trainer['last_name']),
+            'assigned' => (bool) $trainer['assigned_to_call'],
+            'scheduleRecorded' => !empty($call['audition_at']),
+            'available' => !empty($call['audition_at']) && !$conflicts,
+            'conflictCallCodes' => $conflicts,
+        ];
+    }, $stmt->fetchAll());
+}
+
+/** Policy-neutral integrity guard for an evaluator's existing recommendation. */
+function audition_rating_lock_reason(array $application): ?string
+{
+    if (($application['status'] ?? null) === 'Incomplete') {
+        return 'Waiting for the student to submit the requested correction.';
+    }
+    if (in_array($application['status'] ?? null, ['Approved', 'Rejected'], true)) {
+        return 'This application already has a released final result. Its evaluator record is locked for audit integrity.';
+    }
+    if (isset($application['current_stage']) && (int) $application['current_stage'] < 3) {
+        return 'Waiting for OCA to move this application to Trainer Evaluation.';
+    }
+    if (isset($application['current_stage']) && (int) $application['current_stage'] > 3) {
+        return 'Trainer Evaluation is complete. The recorded recommendation is now with OCA for decision and release.';
+    }
+    if (($application['audition_call_id'] ?? null) !== null && ($application['call_status'] ?? null) !== 'Published') {
+        return 'Ratings may only be recorded while the linked audition call is Published.';
+    }
+    return null;
+}

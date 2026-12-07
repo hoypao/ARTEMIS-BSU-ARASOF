@@ -9,7 +9,8 @@
         "php": "^8.3",
         "laravel/framework": "^13.8",
         "laravel/tinker": "^3.0",
-        "phpmailer/phpmailer": "^7.1"
+        "phpmailer/phpmailer": "^7.1",
+        "smalot/pdfparser": "^2.12"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -34,15 +35,19 @@
             "app/Support/mailer.php",
             "app/Support/document_requirements.php",
             "app/Support/eligibility_engine.php",
+            "app/Support/workflow_intelligence.php",
             "app/Support/pathfit_matrix.php",
             "app/Support/talent_matcher.php",
+            "app/Support/rpag_member_strength.php",
             "app/Support/trainer_levels.php",
             "app/Support/faculty_compliance.php",
             "app/Support/qeo_kpi.php",
             "app/Support/bantog_awards.php",
             "app/Support/chatbot.php",
             "app/Support/equipment.php",
-            "app/Support/disciplines.php"
+            "app/Support/disciplines.php",
+            "app/Support/audition_workflow.php",
+            "app/Support/policy_registry.php"
         ]
     },
     "autoload-dev": {

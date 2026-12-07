@@ -29,135 +29,61 @@ class HomeController extends Controller
             $navPhotoUrl = $photoPath ? APP_URL . '/' . $photoPath : null;
         }
 
-        $announcements = $pdo->query('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 3')->fetchAll();
-        $upcomingEvents = $pdo->query(
+        $publicNotices = array_values(array_filter(
+            $pdo->query("SELECT * FROM announcements WHERE audience = 'All Students' AND created_at <= CURRENT_TIMESTAMP ORDER BY created_at DESC, announcement_id DESC")->fetchAll(),
+            [\App\Services\PublicFeedVisibility::class, 'announcement']
+        ));
+        $announcements=[];
+        $studentGuides=[];
+        foreach ($publicNotices as $notice) {
+            $guide=\App\Services\PublicNoticeGuide::fromAnnouncement($notice);
+            if ($guide!==null) $studentGuides[]=$guide;
+            else $announcements[]=$notice;
+        }
+        $announcements=array_slice($announcements,0,3);
+        $studentGuides=array_slice($studentGuides,0,3);
+        $eventQuery = $pdo->prepare(
             "SELECT e.*, t.name AS requires_type_name FROM events e
              LEFT JOIN application_types t ON t.type_id = e.requires_application_type_id
-             WHERE e.status IN ('Upcoming','Planning') ORDER BY e.event_date ASC LIMIT 6"
-        )->fetchAll();
+             WHERE (e.status = 'Upcoming' AND e.event_date >= :today)
+                OR (e.status = 'Ongoing' AND e.event_date <= :started_today AND COALESCE(e.event_end_date,e.event_date) >= :ongoing_today)
+             ORDER BY (e.status = 'Ongoing') DESC, e.event_date ASC, e.event_time ASC, e.event_id ASC"
+        );
+        $eventQuery->execute(['today' => now()->toDateString(), 'started_today'=>now()->toDateString(), 'ongoing_today'=>now()->toDateString()]);
+        $upcomingEvents = array_values(array_filter($eventQuery->fetchAll(), [\App\Services\PublicFeedVisibility::class, 'event']));
 
-        // Personal alerts (student only) — missing documents, decided outcomes,
-        // and pending-review reminders pulled from the student's own applications.
-        $personalAlerts = [];
         $myEventStatus = [];
         if ($isStudent) {
-            $stmt = $pdo->prepare(
-                'SELECT a.*, t.name AS type_name, t.code AS type_code
-                 FROM applications a
-                 JOIN application_types t ON t.type_id = a.type_id
-                 WHERE a.user_id = :id
-                 ORDER BY a.submitted_at DESC'
-            );
-            $stmt->execute(['id' => $sessionUser['user_id']]);
-            $myApplications = $stmt->fetchAll();
-
-            $myDocLabelsByApp = [];
-            if ($myApplications) {
-                $ids = array_column($myApplications, 'application_id');
-                $placeholders = implode(',', array_fill(0, count($ids), '?'));
-                $stmt = $pdo->prepare("SELECT application_id, document_type FROM application_documents WHERE application_id IN ($placeholders)");
-                $stmt->execute($ids);
-                foreach ($stmt->fetchAll() as $doc) {
-                    $myDocLabelsByApp[$doc['application_id']][] = $doc['document_type'];
-                }
-            }
-
-            $requirements = application_document_requirements();
-
-            // 1) Missing required documents on still-active applications — most actionable.
-            foreach ($myApplications as $app) {
-                if (!in_array($app['status'], ['Pending', 'Under Review', 'Evaluation'], true)) {
-                    continue;
-                }
-                $reqForType = $requirements[$app['type_code']] ?? [];
-                $uploadedLabels = $myDocLabelsByApp[$app['application_id']] ?? [];
-                $missingLabels = [];
-                foreach ($reqForType as $docKey => $isRequired) {
-                    if (!$isRequired) {
-                        continue;
-                    }
-                    $label = ARTEMIS_DOCUMENT_CATALOG[$docKey] ?? $docKey;
-                    if (!in_array($label, $uploadedLabels, true)) {
-                        $missingLabels[] = $label;
-                    }
-                }
-                if ($missingLabels) {
-                    $personalAlerts[] = [
-                        'urgent'  => true,
-                        'icon'    => 'file-warning',
-                        'color'   => '#B11226',
-                        'badge'   => 'Action Required',
-                        'title'   => 'Missing Document: ' . $app['application_code'],
-                        'detail'  => 'Please upload: ' . implode(', ', $missingLabels) . ' for your ' . $app['type_name'] . ' application.',
-                        'date'    => $app['submitted_at'],
-                    ];
-                }
-            }
-
-            // 2) Most recent decided application (Approved/Rejected).
-            foreach ($myApplications as $app) {
-                if (in_array($app['status'], ['Approved', 'Rejected'], true) && $app['decided_at']) {
-                    $approved = $app['status'] === 'Approved';
-                    $personalAlerts[] = [
-                        'urgent'  => false,
-                        'icon'    => $approved ? 'check-circle' : 'x-circle',
-                        'color'   => $approved ? '#22C55E' : '#EF4444',
-                        'badge'   => 'Update',
-                        'title'   => $app['application_code'] . ' has been ' . $app['status'],
-                        'detail'  => $approved
-                            ? 'Congratulations! Your ' . $app['type_name'] . ' application was approved.'
-                            : ($app['remarks'] ?: 'Your ' . $app['type_name'] . ' application was not approved this time.'),
-                        'date'    => $app['decided_at'],
-                    ];
-                    break;
-                }
-            }
-
-            // 3) Otherwise, a status reminder for an application still under review.
-            if (count($personalAlerts) < 2) {
-                foreach ($myApplications as $app) {
-                    if (in_array($app['status'], ['Pending', 'Under Review', 'Evaluation'], true)) {
-                        $personalAlerts[] = [
-                            'urgent'  => false,
-                            'icon'    => 'clock',
-                            'color'   => '#3B82F6',
-                            'badge'   => 'Status',
-                            'title'   => $app['application_code'] . ' is ' . $app['status'],
-                            'detail'  => 'Your ' . $app['type_name'] . ' application is currently being reviewed by OCA.',
-                            'date'    => $app['submitted_at'],
-                        ];
-                        break;
-                    }
-                }
-            }
-
-            $personalAlerts = array_slice($personalAlerts, 0, 3);
-
             $stmt = $pdo->prepare('SELECT event_id, status FROM event_attendance WHERE user_id = :id');
             $stmt->execute(['id' => $sessionUser['user_id']]);
             foreach ($stmt->fetchAll() as $row) {
                 $myEventStatus[$row['event_id']] = $row['status'];
             }
 
-            // Registered events first, then the rest in date order.
-            usort($upcomingEvents, function ($a, $b) use ($myEventStatus) {
-                $aReg = in_array($myEventStatus[$a['event_id']] ?? null, ['Registered', 'Attended'], true) ? 0 : 1;
-                $bReg = in_array($myEventStatus[$b['event_id']] ?? null, ['Registered', 'Attended'], true) ? 0 : 1;
-                return $aReg <=> $bReg ?: strtotime($a['event_date']) <=> strtotime($b['event_date']);
-            });
         }
-        $upcomingEvents = array_slice($upcomingEvents, 0, 3);
+        if ($isStudent) {
+            $upcomingEvents = array_slice($upcomingEvents, 0, 3);
+        } else {
+            $scheduled = array_filter($upcomingEvents, fn ($event) => $event['status'] === 'Upcoming');
+            $ongoing = array_filter($upcomingEvents, fn ($event) => $event['status'] === 'Ongoing');
+            $upcomingEvents = array_merge(array_slice($scheduled, 0, 3), array_slice($ongoing, 0, 2));
+        }
 
+        $recentQuery=$pdo->prepare("SELECT e.*, t.name AS requires_type_name FROM events e LEFT JOIN application_types t ON t.type_id=e.requires_application_type_id WHERE e.status='Completed' AND COALESCE(e.event_end_date,e.event_date)<:today ORDER BY COALESCE(e.event_end_date,e.event_date) DESC, e.event_id DESC");
+        $recentQuery->execute(['today'=>now()->toDateString()]);
+        $recentEvents=array_slice(array_values(array_filter($recentQuery->fetchAll(),[\App\Services\PublicFeedVisibility::class,'event'])),0,3);
+
+        $servicePortal = $isStudent ? '/student/dashboard?tab=applications' : '/login';
         $services = [
-            ['icon' => 'mic-2', 'title' => 'Audition & Recruitment', 'desc' => 'Online audition registration and talent recruitment system for cultural arts programs with document upload support.', 'color' => '#B11226'],
-            ['icon' => 'file-text', 'title' => 'Application System', 'desc' => 'Unified multi-module application portal covering Stipend, PATHFit, Bantog, and External Invitation applications.', 'color' => '#D4AF37'],
-            ['icon' => 'search', 'title' => 'Application Tracking', 'desc' => 'Real-time status tracking from submission through OCA review, evaluation, and Chancellor approval stages.', 'color' => '#B11226'],
-            ['icon' => 'bell', 'title' => 'Announcements', 'desc' => 'Instant notifications for application updates, missing documents, interview schedules, and approval results.', 'color' => '#D4AF37'],
-            ['icon' => 'calendar', 'title' => 'Events Management', 'desc' => 'Centralized calendar for cultural events, performances, competitions, and university arts programs.', 'color' => '#B11226'],
-            ['icon' => 'award', 'title' => 'BANTOG Recognition', 'desc' => 'Digital processing of cultural excellence recognition programs and performance merit documentation.', 'color' => '#D4AF37'],
+            ['icon' => 'mic-2', 'title' => 'Audition & Recruitment', 'audience' => 'For aspiring student artists', 'desc' => 'Explore an open audition and take your first step toward joining a Resident Performing Arts Group.', 'action' => 'Explore auditions', 'path' => $isStudent ? '/student/dashboard?tab=applications#audition-calls' : '/login?section=auditions'],
+            ['icon' => 'wallet', 'title' => 'Student Stipend', 'audience' => 'For eligible RPAG members', 'desc' => 'Support for qualified training and performances, subject to eligibility, approval, and available funds.', 'action' => 'Apply for a stipend', 'path' => $servicePortal],
+            ['icon' => 'activity', 'title' => 'PATHFit Exemption', 'audience' => 'For members enrolled in PATHFit', 'desc' => 'Contact OCA about new requests. Previous applications and granted benefits are still available in your workspace.', 'action' => $isStudent ? 'View benefits' : 'Sign in to view benefits', 'path' => $isStudent ? '/student/dashboard?tab=support' : '/login'],
+            ['icon' => 'award', 'title' => 'BANTOG Recognition', 'audience' => 'For student achievers in the arts', 'desc' => 'Submit your artistic achievements and supporting records for official recognition and evaluation.', 'action' => 'Apply for recognition', 'path' => $servicePortal],
+            ['icon' => 'send', 'title' => 'External Participation', 'audience' => 'For invited RPAG participants', 'desc' => 'Send your invitation and activity details for OCA coordination and endorsement.', 'action' => 'Submit a request', 'path' => $servicePortal],
         ];
 
         $myApprovedTypeIds = $isStudent ? get_user_approved_application_type_ids($pdo, $sessionUser['user_id']) : [];
+        $culturalPrograms = \App\Services\CulturalPrograms::available();
 
         $eventsForJs = array_map(function ($ev) use ($myEventStatus, $myApprovedTypeIds) {
             $ts = strtotime($ev['event_date']);
@@ -166,18 +92,26 @@ class HomeController extends Controller
             return [
                 'id' => (int) $ev['event_id'],
                 'title' => $ev['title'],
-                'date' => date('F j, Y', $ts),
+                'date' => \App\Services\EventSchedule::dateLabel($ev),
+                'status' => $ev['status'],
+                'registrationReason' => \App\Services\EventRegistration::closedReason($ev),
+                'registrationMode' => $ev['registration_mode'] ?? 'internal',
+                'sourceUrl' => $ev['source_url'] ?? null,
                 'location' => $ev['location'] ?: '',
                 'color' => $ev['color_hex'] ?: '#B11226',
-                'desc' => $ev['description'] ?: '',
+                'desc' => ($ev['source_key'] ?? '') === 'pssfns3-2026'
+                    ? 'A national symposium on small-scale fisheries, with scientific presentations, arts sessions, creative works, and student competitions.'
+                    : \App\Services\EventStudentSupport::description((string) ($ev['description'] ?? '')),
                 'registered' => in_array($status, ['Registered', 'Attended'], true),
-                'closingSoon' => $ts >= strtotime('today') && $ts <= strtotime('+3 days'),
+                'closingSoon' => $ev['status'] === 'Upcoming' && !\App\Services\EventRegistration::closedReason($ev) && $ts >= strtotime('today') && $ts <= strtotime('+3 days'),
                 'requiresTravel' => (bool) $ev['requires_travel'],
                 'requiresTypeName' => $ev['requires_type_name'],
                 'eligible' => $requiresTypeId === null || isset($myApprovedTypeIds[$requiresTypeId]),
             ];
-        }, $upcomingEvents);
+        }, array_merge($upcomingEvents,$recentEvents));
 
+        $landingGallery = app(\App\Services\LandingGallery::class);
+        $aboutGalleryPhotos = $landingGallery->publicItems();
         $pageTitle = 'Home';
 
         return view('pages.home', get_defined_vars());

@@ -14,6 +14,8 @@ return [
     |
     */
 
+    'audition_drive' => ['client_id' => env('ARTEMIS_DRIVE_CLIENT_ID', '')],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

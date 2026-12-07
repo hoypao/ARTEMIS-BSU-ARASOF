@@ -13,6 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/modern.css">
 <script src="<?= APP_URL ?>/assets/js/shell-scroll.js" defer></script>
+<script src="<?= APP_URL ?>/assets/js/modern.js" defer></script>
 <style>
   /* `clip` rather than `hidden`: both stop sideways scrolling, but `hidden`
      makes html/body a scroll container, which silently kills position:sticky
@@ -24,10 +25,6 @@
   .tao-input:focus { border-color:#B11226; }
 
   /* Sidebar nav — matches the admin shell's hover + active accent. */
-  .tao-nav-btn { position: relative; transition: background 0.25s var(--ease-out-soft), color 0.25s var(--ease-out-soft), padding-left 0.25s var(--ease-out-soft); }
-  .tao-nav-btn::before { content: ''; position: absolute; left: -4px; top: 50%; transform: translateY(-50%); width: 3px; height: 0; border-radius: 999px; background: #D4AF37; transition: height 0.25s var(--ease-out-soft); }
-  .tao-nav-btn[data-active="true"]::before { height: 60%; }
-  .tao-nav-btn:not([data-active="true"]):hover { background: rgba(255,255,255,0.1) !important; padding-left: 14px; }
 
   /* Queue / Decided sub-tabs */
   .tao-subtab { transition: background 0.2s var(--ease-out-soft), color 0.2s var(--ease-out-soft); }
@@ -39,35 +36,29 @@
 
 <div class="min-h-screen flex bg-background">
   <!-- Sidebar - desktop only -->
-  <aside class="shell-sidebar float-shadow-brand hidden lg:flex flex-col w-64 pt-0 fixed z-30" style="background: linear-gradient(180deg, #B11226 0%, #7a0d1a 100%);">
-    <div class="px-6 py-4 border-b border-white/10">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white font-bold text-sm flex-shrink-0"><?= e($initials) ?></div>
-        <div class="flex-1 min-w-0">
-          <div class="text-white text-sm font-semibold truncate"><?= e($fullName) ?></div>
-          <div class="text-red-200 text-xs truncate">TAO Central Reviewer</div>
-        </div>
+  <aside class="shell-sidebar role-sidebar role-sidebar--tao float-shadow-brand hidden lg:flex flex-col w-64 pt-0 fixed z-30">
+    <div class="role-sidebar-head">
+      <div class="role-sidebar-brand">
+        <span class="role-sidebar-brand-logo"><img src="<?= e(APP_URL) ?>/assets/images/bsulogo.jpg" alt="BatStateU OCA Logo"></span>
+        <div class="role-sidebar-brand-copy"><strong>ARTEMIS</strong><small>TAO Reference Portal</small></div>
+        <span class="role-sidebar-secure" title="Secure TAO session"><i data-lucide="shield-check"></i></span>
       </div>
-      <div class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium" style="background: rgba(212,175,55,0.2); color: #D4AF37;">
-        <span class="w-1.5 h-1.5 rounded-full" style="background: #D4AF37;"></span>
-        Testing &amp; Admission Office
+      <div class="role-sidebar-user">
+        <span class="role-sidebar-user-avatar"><?= e($initials) ?></span>
+        <div><strong><?= e($fullName) ?></strong><small>TAO Central Reviewer</small></div>
       </div>
     </div>
 
-    <nav class="flex-1 px-4 py-4 flex flex-col gap-1">
-      <button type="button" data-section="dashboard" data-active="true" class="tao-nav-btn flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left" style="background: rgba(255,255,255,0.2); color:#fff; font-weight:600;">
-        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+    <nav class="role-sidebar-nav" aria-label="TAO reference workspace">
+      <div class="role-nav-caption">Workspace</div>
+      <button type="button" data-section="dashboard" data-active="true" aria-current="page" class="role-nav-btn tao-nav-btn">
+        <i data-lucide="layout-dashboard"></i><span>Dashboard</span>
       </button>
-      <button type="button" data-section="appeals" class="tao-nav-btn flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left" style="color: rgba(255,255,255,0.7);">
-        <i data-lucide="user-plus" class="w-4 h-4"></i> Admission Appeals
+      <button type="button" data-section="appeals" class="role-nav-btn tao-nav-btn">
+        <i data-lucide="archive"></i><span>Appeal Archive</span>
       </button>
     </nav>
 
-    <div class="px-4 pb-4 flex flex-col gap-2 border-t border-white/10 pt-4">
-      <a href="<?= e(APP_URL) ?>/logout" class="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm transition-all w-full hover:bg-white/10" style="color: rgba(255,255,255,0.6);">
-        <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
-      </a>
-    </div>
   </aside>
 
   <!-- Main Content -->
@@ -93,7 +84,7 @@
                count changes as appeals are forwarded or ruled on without a
                page load. -->
           <div class="relative">
-            <button type="button" id="notifBtn" aria-label="Appeals waiting on TAO Central" class="relative w-10 h-10 flex items-center justify-center rounded-xl bg-gray-50 border border-gray-200">
+            <button type="button" id="notifBtn" aria-label="Historical appeal notifications" class="relative w-10 h-10 flex items-center justify-center rounded-xl bg-gray-50 border border-gray-200">
               <i data-lucide="bell" class="w-4 h-4 text-gray-600"></i>
               <span id="notifBadge" class="hidden absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full text-white flex items-center justify-center" style="background:#B11226; font-size:9px;"></span>
             </button>
@@ -107,9 +98,13 @@
               <div id="notifList"></div>
             </div>
           </div>
-          <div class="lg:hidden">
-            <div class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs" style="background:#B11226;"><?= e($initials) ?></div>
-          </div>
+          @include('partials.role_profile_menu', [
+            'profileId' => 'tao',
+            'profileName' => $fullName,
+            'profileEmail' => $reviewer['email'] ?? '',
+            'profileRole' => 'TAO Central Reviewer',
+            'profileInitials' => $initials,
+          ])
         </div>
       </div>
     </header>
@@ -121,7 +116,7 @@
       <div class="tao-section flex flex-col gap-4 sm:gap-6" data-section="dashboard">
         <div class="modern-card rounded-2xl p-5 sm:p-6 text-white" style="background: linear-gradient(135deg, #B11226 0%, #7a0d1a 100%);">
           <h2 class="text-lg sm:text-xl font-bold mb-1">Welcome back, <?= e($reviewer['first_name']) ?></h2>
-          <p class="text-red-100 text-sm">Admission appeals endorsed by the OCA for TAO Central evaluation and the University President's approval (Art. IV Sec. 11-C).</p>
+          <p class="text-red-100 text-sm">Read-only archive of historical TAO involvement. OCA now owns every active prospective appeal stage and the final decision.</p>
         </div>
 
         <!-- Three equal columns at every width. The third card used to be
@@ -132,12 +127,12 @@
           <div class="modern-card bg-white rounded-2xl p-3 sm:p-5 border border-gray-100" style="box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
             <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-2" style="background:#F3E8FF;"><i data-lucide="clipboard-check" class="w-4 h-4 sm:w-5 sm:h-5" style="color:#7C3AED;"></i></div>
             <div class="text-lg sm:text-2xl font-bold mb-0.5" style="color:#1a1a2e;"><?= (int) $evaluationCount ?></div>
-            <div class="text-[11px] sm:text-xs text-gray-500 leading-tight">In Evaluation Stage</div>
+            <div class="text-[11px] sm:text-xs text-gray-500 leading-tight">Active TAO stages</div>
           </div>
           <div class="modern-card bg-white rounded-2xl p-3 sm:p-5 border border-gray-100" style="box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
             <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-2" style="background:#DBEAFE;"><i data-lucide="stamp" class="w-4 h-4 sm:w-5 sm:h-5" style="color:#1D4ED8;"></i></div>
             <div class="text-lg sm:text-2xl font-bold mb-0.5" style="color:#1a1a2e;"><?= (int) $forApprovalCount ?></div>
-            <div class="text-[11px] sm:text-xs text-gray-500 leading-tight">Awaiting President's Approval</div>
+            <div class="text-[11px] sm:text-xs text-gray-500 leading-tight">Writable records</div>
           </div>
           <div class="modern-card bg-white rounded-2xl p-3 sm:p-5 border border-gray-100" style="box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
             <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center mb-2" style="background:#DCFCE7;"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5" style="color:#22C55E;"></i></div>
@@ -152,7 +147,7 @@
             <button type="button" data-section-link="appeals" class="text-xs flex items-center gap-1 hover:opacity-80" style="color:#B11226;">Open the queue &rarr;</button>
           </div>
           <?php if (!$activity): ?>
-            <div class="text-sm text-gray-400 py-4 text-center">Nothing has reached TAO Central yet.</div>
+            <div class="text-sm text-gray-400 py-4 text-center">No historical TAO decision activity was recorded.</div>
           <?php else: ?>
             <div class="flex flex-col">
               <?php foreach ($activity as $i => $act):
@@ -202,7 +197,7 @@
               <?php endforeach; ?>
             </select>
             <select id="stageFilter" class="tao-input modern-input px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none sm:w-56">
-              <option value="">All my stages</option>
+              <option value="">No active TAO stages</option>
               <?php foreach (ARTEMIS_APPEAL_TAO_STAGES as $s): ?>
                 <option value="<?= e($s) ?>"><?= e($s) ?></option>
               <?php endforeach; ?>
@@ -212,10 +207,10 @@
 
         <div class="flex items-center gap-2">
           <button type="button" class="tao-subtab px-4 py-2 rounded-xl text-sm font-semibold" data-subtab="queue" style="background:#B11226; color:#fff;">
-            Queue <span id="queueCount" class="opacity-80"></span>
+            Active queue <span id="queueCount" class="opacity-80"></span>
           </button>
           <button type="button" class="tao-subtab px-4 py-2 rounded-xl text-sm font-semibold" data-subtab="decided" style="background:#fff; color:#6B7280; border:1px solid #E5E7EB;">
-            Decided <span id="decidedCount" class="opacity-80"></span>
+            Legacy decisions <span id="decidedCount" class="opacity-80"></span>
           </button>
         </div>
 
@@ -234,7 +229,7 @@
       </button>
       <button type="button" data-section-link="appeals" class="tao-mobile-nav-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1" data-sec="appeals">
         <div class="mobile-nav-icon-wrap w-10 h-8 flex items-center justify-center rounded-xl transition-all"><i data-lucide="user-plus" class="w-4 h-4" style="color:#4B5563;"></i></div>
-        <span class="mobile-nav-label text-[10px] font-medium leading-none" style="color:#4B5563;">Appeals</span>
+        <span class="mobile-nav-label text-[10px] font-medium leading-none" style="color:#4B5563;">Prospective</span>
       </button>
     </div>
   </nav>
@@ -282,7 +277,7 @@
   var APPEAL_TRACKERS = <?= json_encode($appealTrackerHtml, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 
 <?php
-    $mapAppeal = static function (array $a): array {
+    $mapAppeal = static function (array $a) use ($appealHistoryByAppeal): array {
         return [
             'id' => (int) $a['appeal_id'],
             'reference' => 'APPEAL-' . str_pad((string) $a['appeal_id'], 5, '0', STR_PAD_LEFT),
@@ -290,15 +285,20 @@
             'secondarySchool' => $a['secondary_school'], 'campus' => $a['campus'],
             'discipline' => $a['discipline'], 'achievements' => $a['achievements_summary'],
             'academicStanding' => $a['academic_standing_note'],
-            'certificatesUrl' => $a['certificates_path'] ? APP_URL . '/' . $a['certificates_path'] : null,
-            'recommendationUrl' => $a['recommendation_letter_path'] ? APP_URL . '/' . $a['recommendation_letter_path'] : null,
-            'schoolStatementUrl' => $a['school_statement_path'] ? APP_URL . '/' . $a['school_statement_path'] : null,
+            'certificatesUrl' => $a['certificates_path'] ? route('admission-appeals.documents.view', ['appealId' => $a['appeal_id'], 'document' => 'certificates']) : null,
+            'recommendationUrl' => $a['recommendation_letter_path'] ? route('admission-appeals.documents.view', ['appealId' => $a['appeal_id'], 'document' => 'recommendation']) : null,
+            'schoolStatementUrl' => $a['school_statement_path'] ? route('admission-appeals.documents.view', ['appealId' => $a['appeal_id'], 'document' => 'school-statement']) : null,
             'status' => $a['status'],
             'ocaRemarks' => $a['remarks'],
             'taoRemarks' => $a['tao_remarks'] ?? null,
             'decisionNote' => $a['presidential_decision_note'] ?? null,
             'submittedAt' => format_date($a['submitted_at'], 'M j, Y'),
             'decidedAt' => $a['decided_at'] ? format_date($a['decided_at'], 'M j, Y') : null,
+            'history' => array_map(static fn ($h) => [
+                'fromStatus' => $h['from_status'], 'toStatus' => $h['to_status'], 'action' => $h['action'],
+                'note' => $h['note_snapshot'], 'reference' => $h['authority_reference'],
+                'actorRole' => $h['actor_role'], 'actorName' => $h['actor_name'], 'at' => $h['changed_at'],
+            ], $appealHistoryByAppeal[$a['appeal_id']] ?? []),
         ];
     };
 ?>
@@ -371,6 +371,17 @@
       + (a.academicStanding ? '<div class="text-xs text-gray-600 leading-relaxed mb-2"><span class="font-semibold" style="color:#1a1a2e;">Academic Standing:</span> ' + escapeHtml(a.academicStanding) + '</div>' : '');
   }
 
+  function historyHtml(a) {
+    var rows = a.history || [];
+    var body = rows.length
+      ? rows.slice().reverse().map(function (item) {
+          var actor = item.actorName || (item.actorRole === 'prospective_applicant' ? 'Prospective applicant' : item.actorRole || 'System');
+          return '<div class="py-2 border-b border-gray-100 last:border-0"><div class="flex items-center justify-between gap-2"><strong class="text-xs text-gray-700">' + escapeHtml(item.toStatus) + '</strong><span class="text-[10px] text-gray-400">' + escapeHtml(item.at) + '</span></div><div class="text-[11px] text-gray-500 mt-0.5">' + escapeHtml(actor) + ' &middot; ' + escapeHtml(item.action.replaceAll('_', ' ')) + '</div>' + (item.reference ? '<div class="text-[11px] text-gray-600 mt-1"><strong>Reference:</strong> ' + escapeHtml(item.reference) + '</div>' : '') + (item.note ? '<p class="text-[11px] text-gray-500 mt-1">' + escapeHtml(item.note) + '</p>' : '') + '</div>';
+        }).join('')
+      : '<div class="text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-800 p-3"><strong>Legacy evidence gap</strong><span class="block mt-1">No backdated history was invented for this older record.</span></div>';
+    return '<details class="mb-3 rounded-xl border border-gray-100 bg-gray-50/60"><summary class="cursor-pointer px-3 py-2.5 text-xs font-semibold text-gray-700 flex items-center gap-2"><i data-lucide="history" class="w-3.5 h-3.5" style="color:#B11226;"></i>Admission appeal history<span class="ml-auto text-[10px] text-gray-400">' + rows.length + ' event(s)</span></summary><div class="px-3 pb-3">' + body + '</div></details>';
+  }
+
   function headerHtml(a) {
     var colors = STATUS_COLORS[a.status] || ['#F3F4F6', '#6B7280'];
     return '<div class="flex items-start justify-between gap-2 mb-2">'
@@ -411,7 +422,7 @@
       el.innerHTML = '<div class="modern-card bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-400">'
         + (APPEALS.length
             ? 'No appeals match this search.'
-            : 'No appeals are waiting on TAO Central right now. They appear here once the OCA endorses them to the Evaluation Stage.')
+            : 'TAO has no active appeal stage. OCA now reviews, evaluates, decides, and releases every prospective appeal result.')
         + '</div>';
       lucide.createIcons();
       return;
@@ -437,9 +448,10 @@
         + detailsHtml(a)
         + attachmentsHtml(a)
         + ocaRemarksHtml(a)
+        + historyHtml(a)
         + '<div class="mb-1">'
-          + '<label class="text-[11px] font-semibold uppercase tracking-wider text-gray-400 block mb-1" for="taoNote-' + a.id + '">Your evaluation remarks</label>'
-          + '<textarea id="taoNote-' + a.id + '" rows="2" class="tao-note-input tao-input modern-input w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none" data-id="' + a.id + '" placeholder="Evaluation notes for this appeal...">' + escapeHtml(a.taoRemarks || '') + '</textarea>'
+          + '<label class="text-[11px] font-semibold uppercase tracking-wider text-gray-400 block mb-1" for="taoNote-' + a.id + '">Your evaluation remarks' + (atEvaluation ? ' <span style="color:#B11226;">*</span>' : '') + '</label>'
+          + '<textarea id="taoNote-' + a.id + '" rows="2" class="tao-note-input tao-input modern-input w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none" data-id="' + a.id + '" placeholder="' + (atEvaluation ? 'Required evaluation findings and recommendation...' : 'Evaluation notes for this appeal...') + '">' + escapeHtml(a.taoRemarks || '') + '</textarea>'
           + '<div class="flex justify-end mt-1.5">'
             + '<button type="button" class="appeal-savenote-btn px-3 py-1 rounded-lg text-[11px] font-semibold" style="background:#FEF9C3; color:#92400E;" data-id="' + a.id + '">Save Remarks</button>'
           + '</div>'
@@ -545,7 +557,7 @@
   });
 
   // ---------- Section + sub-tab navigation ----------
-  var TITLES = { dashboard: 'Dashboard', appeals: 'Admission Appeals' };
+  var TITLES = { dashboard: 'Dashboard', appeals: 'Prospective Admission Appeals' };
 
   function setSection(sec) {
     document.querySelectorAll('.tao-section').forEach(function (p) {
@@ -555,10 +567,13 @@
     });
     document.querySelectorAll('.tao-nav-btn').forEach(function (b) {
       var active = b.dataset.section === sec;
-      b.style.background = active ? 'rgba(255,255,255,0.2)' : '';
-      b.style.color = active ? '#fff' : 'rgba(255,255,255,0.7)';
-      b.style.fontWeight = active ? '600' : '400';
-      if (active) b.setAttribute('data-active', 'true'); else b.removeAttribute('data-active');
+      if (active) {
+        b.setAttribute('data-active', 'true');
+        b.setAttribute('aria-current', 'page');
+      } else {
+        b.removeAttribute('data-active');
+        b.removeAttribute('aria-current');
+      }
     });
     document.querySelectorAll('.tao-mobile-nav-btn').forEach(function (b) {
       var active = b.dataset.sec === sec;
@@ -691,6 +706,11 @@
 
     if (fwd) {
       var fwdId = parseInt(fwd.dataset.id, 10);
+      if (noteFor(fwdId) === '') {
+        showFlash('Enter the required TAO evaluation remarks before forwarding this appeal.', 'error');
+        document.getElementById('taoNote-' + fwdId).focus();
+        return;
+      }
       fwd.disabled = true;
       appealAction(fwdId, 'advance', { tao_remarks: noteFor(fwdId) }).then(function (res) {
         fwd.disabled = false;

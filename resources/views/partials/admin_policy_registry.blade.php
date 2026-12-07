@@ -1,0 +1,7 @@
+<section class="policy-center">
+  <header><div><small>CONTROLLED POLICY GUIDE</small><h3>Work Instructions &amp; BOR Manual traceability</h3><p>What each module implements, who owns the decision, and which controlled details remain pending.</p></div><span><?= count($policyRegistry) ?> references</span></header>
+  <div class="policy-talent-card"><span><i data-lucide="badge-check"></i></span><div><small>OFFICIAL TALENT RECOGNITION</small><h4><?= e($officialTalentPolicy['basis']) ?></h4><ol><li><b>1</b><?= e($officialTalentPolicy['qualification']) ?></li><li><b>2</b><?= e($officialTalentPolicy['evaluation']) ?></li><li><b>3</b><?= e($officialTalentPolicy['decision']) ?></li><li><b>4</b><?= e($officialTalentPolicy['recognition']) ?></li></ol><p><i data-lucide="triangle-alert"></i><?= e($officialTalentPolicy['pending']) ?></p></div></div>
+  <div class="policy-grid">
+    <?php foreach ($policyRegistry as $policy): ?><article><div><span><?= e($policy['code']) ?></span><b><?= e($policy['system_status']) ?></b></div><h4><?= e($policy['title']) ?></h4><p><?= e($policy['scope']) ?></p><dl><dt>Authority</dt><dd><?= e($policy['authority']) ?></dd><dt>System controls</dt><dd><?= e(implode(' · ', $policy['controls'])) ?></dd></dl><?php if (!empty($policy['gap'])): ?><aside><i data-lucide="info"></i><?= e($policy['gap']) ?></aside><?php endif; ?></article><?php endforeach; ?>
+  </div>
+</section>

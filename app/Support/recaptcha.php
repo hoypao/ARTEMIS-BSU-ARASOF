@@ -6,7 +6,9 @@
 
 function recaptcha_enabled(): bool
 {
-    return RECAPTCHA_SITE_KEY !== '' && RECAPTCHA_SECRET_KEY !== '';
+    return (bool) config('artemis.recaptcha.enabled', false)
+        && RECAPTCHA_SITE_KEY !== ''
+        && RECAPTCHA_SECRET_KEY !== '';
 }
 
 function recaptcha_verify(?string $token): bool

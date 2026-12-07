@@ -1,0 +1,11 @@
+@media (max-width: 767px) {
+  .student-home .spartan-pet-figure { display: none; }
+}
+
+@media (max-width: 639px) {
+  .student-home .footer-container { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 480px) {
+  .student-home #announcements .home-feed-heading { flex-wrap: wrap; gap: .4rem .75rem; }
+}

@@ -21,12 +21,22 @@ function getDB(): PDO
 
 function is_logged_in(): bool
 {
-    return !empty(session('user'));
+    return current_user() !== null;
 }
 
 function current_user(): ?array
 {
-    return session('user');
+    $user = session('user');
+    if ($user && !portal_role_is_active($user['role'] ?? '')) {
+        logout_user();
+        return null;
+    }
+    return $user ?: null;
+}
+
+function portal_role_is_active(string $role): bool
+{
+    return array_key_exists($role, config('artemis.portal_dashboards'));
 }
 
 function login_user(array $userRow): void
@@ -54,14 +64,7 @@ function logout_user(): void
 /** Which named route a role's own dashboard lives at — used by login/logout-role redirects. */
 function dashboard_route_for_role(string $role): string
 {
-    return match ($role) {
-        'admin' => 'admin.dashboard',
-        'trainer' => 'trainer.dashboard',
-        'pathfit_faculty' => 'pathfit-faculty.dashboard',
-        'college_dean' => 'dean.dashboard',
-        'tao_central' => 'tao.dashboard',
-        default => 'student.dashboard',
-    };
+    return config('artemis.portal_dashboards')[$role] ?? 'student.dashboard';
 }
 
 // ---------------------------------------------------------------------
@@ -181,6 +184,61 @@ function get_user_approved_application_type_ids(PDO $pdo, int $userId): array
 }
 
 // ---------------------------------------------------------------------
+// Private document storage
+// ---------------------------------------------------------------------
+
+/**
+ * Convert the legacy database value (uploads/documents/...) to its private
+ * on-disk location. Reject traversal, absolute paths, and unrelated prefixes.
+ */
+function artemis_document_storage_path(string $storedPath): ?string
+{
+    $normalized = str_replace('\\', '/', trim($storedPath));
+    $prefix = 'uploads/documents/';
+    if (!str_starts_with($normalized, $prefix)) {
+        return null;
+    }
+
+    $relative = substr($normalized, strlen($prefix));
+    $segments = explode('/', $relative);
+    if ($relative === '' || str_contains($relative, "\0")) {
+        return null;
+    }
+    foreach ($segments as $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..' || str_contains($segment, ':')) {
+            return null;
+        }
+    }
+
+    return rtrim(ARTEMIS_UPLOAD_PATH, '/\\') . DIRECTORY_SEPARATOR . implode(DIRECTORY_SEPARATOR, $segments);
+}
+
+/** Resolve an existing private document while keeping it inside the private root. */
+function resolve_artemis_document_path(string $storedPath): ?string
+{
+    $candidate = artemis_document_storage_path($storedPath);
+    $root = realpath(ARTEMIS_UPLOAD_PATH);
+    $path = $candidate !== null ? realpath($candidate) : false;
+    if ($root === false || $path === false || !is_file($path)) {
+        return null;
+    }
+
+    $rootPrefix = rtrim($root, '/\\') . DIRECTORY_SEPARATOR;
+    return str_starts_with($path, $rootPrefix) ? $path : null;
+}
+
+/** Standard security headers for authenticated inline document responses. */
+function artemis_private_document_headers(string $downloadName): array
+{
+    return [
+        'Content-Disposition' => 'inline; filename="' . addcslashes(basename($downloadName), '"\\') . '"',
+        'X-Content-Type-Options' => 'nosniff',
+        'Cache-Control' => 'private, no-store, max-age=0',
+        'Pragma' => 'no-cache',
+    ];
+}
+
+// ---------------------------------------------------------------------
 // Upload content-type verification
 // ---------------------------------------------------------------------
 
@@ -201,6 +259,7 @@ function upload_content_type_ok(string $tmpPath, string $ext): bool
         'jpeg' => ['image/jpeg'],
         'png' => ['image/png'],
         'webp' => ['image/webp'],
+        'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
         'mp4' => ['video/mp4'],
         'mov' => ['video/quicktime'],
     ];

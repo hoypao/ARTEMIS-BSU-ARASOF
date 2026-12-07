@@ -1,159 +1,91 @@
-﻿/* Ask Spartan â€” thin client that renders replies from the server-side
-   assistant (includes/chatbot.php via actions/misc/chat_action.php), which
-   does fuzzy topic matching and personalizes replies for logged-in students
-   using their real application records. Derives its own base URL from the
-   <script> tag that loaded it, so it works on any page without that page
-   having to define a global APP_URL first. */
+/* Source-based OCA assistant: no external API or document uploads. */
 (function () {
-  var currentScript = document.currentScript;
-  var APP_BASE = currentScript ? currentScript.src.replace(/\/assets\/js\/ask-spartan\.js.*$/, '') : '';
-
-  var SUGGESTIONS = ["How do I apply?", "Track application", "Stipend info", "What is BANTOG?", "Contact OCA"];
-
-  function fetchBotResponse(input) {
-    return fetch(APP_BASE + '/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: input }),
-    }).then(function (r) {
-      return r.json();
-    }).then(function (data) {
-      return data.reply || "I'm not sure about that. Type help to see all topics I can assist with.";
-    }).catch(function () {
-      return "Sorry, I couldn't reach the ARTEMIS assistant just now. Please try again, or contact OCA at oca.arasof@g.batstate-u.edu.ph.";
-    });
-  }
-
-  function escapeHtml(s) {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
-
-  function formatText(text) {
-    return text.split('\n').map(function (line) {
-      var parts = line.split(/\*\*(.*?)\*\*/g);
-      var html = '';
-      for (var j = 0; j < parts.length; j++) {
-        html += (j % 2 === 1) ? '<strong class="font-semibold">' + escapeHtml(parts[j]) + '</strong>' : escapeHtml(parts[j]);
+  'use strict';
+  var script = document.currentScript;
+  var base = script ? script.src.replace(/\/assets\/js\/ask-spartan\.js.*$/, '') : location.origin;
+  function escapeHtml(value) { return String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function format(text) { return escapeHtml(text).replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>'); }
+  function init(root) {
+    if (root.dataset.spartanReady) return;
+    root.dataset.spartanReady = 'true';
+    var panel=root.querySelector('.spartan-panel'), list=root.querySelector('.spartan-messages');
+    var end=root.querySelector('.spartan-end'), input=root.querySelector('.spartan-input'), send=root.querySelector('.spartan-send');
+    var typing=root.querySelector('.spartan-typing'), composer=root.querySelector('.spartan-composer');
+    var fab=root.querySelector('.spartan-fab'), backdrop=root.querySelector('.spartan-backdrop');
+    var busy=false, resetNext=true;
+    function icons() { if(window.lucide) window.lucide.createIcons(); }
+    function scroll() {
+      var messages=list.querySelectorAll('.spartan-message');var last=messages[messages.length-1];
+      // Start long answers at their heading instead of jumping past it.
+      if(last&&last.offsetHeight>list.clientHeight-30)list.scrollTop+=last.getBoundingClientRect().top-list.getBoundingClientRect().top-12;
+      else list.scrollTop=list.scrollHeight;
+    }
+    function update() {
+      send.disabled=busy||!input.value.trim();
+      root.querySelectorAll('.spartan-suggestion').forEach(function(button){button.disabled=busy;});
+      root.querySelector('.spartan-reset').disabled=busy;
+      typing.classList.toggle('hidden',!busy);
+      list.setAttribute('aria-busy',String(busy));
+    }
+    function render(role,text,data) {
+      var wrap=document.createElement('div'); wrap.className='spartan-message'+(role==='user'?' spartan-message-user':'');
+      var bubble=document.createElement('div'); bubble.className='spartan-bubble'; bubble.innerHTML=format(text); wrap.appendChild(bubble);
+      if(data&&Array.isArray(data.actions)) {
+        var links=document.createElement('div'); links.className='spartan-message-links';
+        data.actions.slice(0,3).forEach(function(action){
+          if(typeof action.path!=='string'||!action.path.startsWith('/')||action.path.startsWith('//'))return;
+          var destination=new URL(base+action.path);
+          if(destination.origin!==new URL(base).origin)return;
+          var link=document.createElement('a'); link.href=destination.href; link.textContent=String(action.label||'Open service'); links.appendChild(link);
+        });
+        if(links.childElementCount)wrap.appendChild(links);
       }
-      return html;
-    }).join('<br>');
-  }
-
-  function getTime() {
-    return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
-
-  function initSpartan(root) {
-    var messagesEl = root.querySelector('.spartan-messages');
-    var endRef = root.querySelector('.spartan-end');
-    var inputEl = root.querySelector('.spartan-input');
-    var sendBtn = root.querySelector('.spartan-send');
-    var typingEl = root.querySelector('.spartan-typing');
-    var messages = [];
-    var typing = false;
-
-    function renderMessage(msg) {
-      var isUser = msg.role === 'user';
-      var wrap = document.createElement('div');
-      wrap.className = 'flex gap-2 ' + (isUser ? 'flex-row-reverse' : 'flex-row');
-      wrap.innerHTML =
-        '<div class="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5" style="background:' + (isUser ? '#E5E7EB' : '#1a1a2e') + ';">' +
-          (isUser
-            ? '<i data-lucide="user" class="w-3 h-3 text-gray-500"></i>'
-            : '<i data-lucide="sparkles" class="w-3 h-3" style="color:#D4AF37;"></i>') +
-        '</div>' +
-        '<div class="flex flex-col gap-0.5 max-w-[80%] ' + (isUser ? 'items-end' : 'items-start') + '">' +
-          '<div class="px-3 py-2 rounded-2xl text-xs leading-relaxed" style="' + (isUser
-            ? 'background:#1a1a2e;color:#fff;border-bottom-right-radius:4px;'
-            : 'background:#fff;color:#1a1a2e;border:1px solid #E5E7EB;border-bottom-left-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,0.05);') + '">' +
-            formatText(msg.text) +
-          '</div>' +
-          '<span class="text-xs px-1" style="color:#4B5563;">' + msg.time + '</span>' +
-        '</div>';
-      messagesEl.insertBefore(wrap, endRef);
-      if (window.lucide) window.lucide.createIcons();
+      if(data&&Array.isArray(data.sources)&&data.sources.length) {
+        var details=document.createElement('details'); details.className='spartan-source';
+        var summary=document.createElement('summary'); summary.textContent='View guidance source'; details.appendChild(summary);
+        data.sources.forEach(function(source){var p=document.createElement('p');p.textContent=source;details.appendChild(p);});wrap.appendChild(details);
+      }
+      var time=document.createElement('time'); time.dateTime=new Date().toISOString();time.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});wrap.appendChild(time);
+      list.insertBefore(wrap,typing);scroll();return wrap;
     }
-
-    function scrollToEnd() {
-      setTimeout(function () {
-        endRef.scrollIntoView({ behavior: 'smooth' });
-        inputEl.focus();
-      }, 80);
+    function greeting() { render('bot',"Hi, I'm **Spartan**, your OCA student guide.\n\nAsk about auditions, stipend, PATHFit, BANTOG, or your application. You can ask in English or Filipino."); }
+    async function ask(raw, retryWrap) {
+      var text=String(raw||'').trim(); if(!text||busy)return;
+      if(text.length>2000){render('bot','Please keep your question within 2,000 characters.');return;}
+      if(retryWrap)retryWrap.remove(); else render('user',text);
+      input.value=''; busy=true;update();scroll();
+      var controller=new AbortController();
+      var timeout=setTimeout(function(){controller.abort();},15000);
+      try {
+        var response=await fetch(base+'/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':root.dataset.csrf||''},body:JSON.stringify({message:text,reset_context:resetNext}),signal:controller.signal});
+        var data=await response.json();
+        if(!response.ok||typeof data.reply!=='string')throw new Error(data.error||'Unable to load a reply.');
+        resetNext=false;render('bot',data.reply,data);
+      }catch(error){
+        var message=error.name==='AbortError'?'The reply took too long. Please try again.':'I could not reach the OCA guide. Please retry or contact OCA at oca.arasof@g.batstate-u.edu.ph.';
+        var wrap=render('bot',message);var retry=document.createElement('button');retry.type='button';retry.className='spartan-retry';retry.textContent='Try again';retry.addEventListener('click',function(){ask(text,wrap);});wrap.appendChild(retry);
+      }finally{clearTimeout(timeout);busy=false;update();scroll();}
     }
-
-    function setTyping(state) {
-      typing = state;
-      typingEl.classList.toggle('hidden', !state);
-      sendBtn.disabled = typing || !inputEl.value.trim();
-      updateSendStyle();
-      if (state) scrollToEnd();
-    }
-
-    function updateSendStyle() {
-      var hasText = !!inputEl.value.trim();
-      sendBtn.disabled = !hasText || typing;
-      sendBtn.style.background = hasText ? '#1a1a2e' : '#E5E7EB';
-      var icon = sendBtn.querySelector('i');
-      if (icon) icon.style.color = hasText ? '#D4AF37' : '#9CA3AF';
-    }
-
-    function sendMessage(text) {
-      text = (text || '').trim();
-      if (!text) return;
-      messages.push({ role: 'user', text: text, time: getTime() });
-      renderMessage(messages[messages.length - 1]);
-      inputEl.value = '';
-      updateSendStyle();
-      scrollToEnd();
-      setTyping(true);
-      fetchBotResponse(text).then(function (reply) {
-        messages.push({ role: 'bot', text: reply, time: getTime() });
-        renderMessage(messages[messages.length - 1]);
-        setTyping(false);
-        scrollToEnd();
+    composer.addEventListener('submit',function(event){event.preventDefault();ask(input.value);});
+    input.addEventListener('input',update);
+    input.addEventListener('keydown',function(event){if(event.key==='Enter'&&event.isComposing)event.preventDefault();});
+    root.querySelectorAll('.spartan-suggestion').forEach(function(button){button.addEventListener('click',function(){ask(button.textContent);});});
+    root.querySelector('.spartan-reset').addEventListener('click',function(){if(busy)return;list.querySelectorAll('.spartan-message').forEach(function(node){node.remove();});resetNext=true;greeting();input.focus({preventScroll:true});});
+    if(fab) {
+      function open() { fab.classList.add('hidden');fab.setAttribute('aria-expanded','true');panel.classList.remove('hidden');backdrop.classList.remove('hidden');panel.setAttribute('aria-modal',String(matchMedia('(max-width:767px)').matches));input.focus({preventScroll:true});scroll(); }
+      function close() { panel.classList.add('hidden');backdrop.classList.add('hidden');fab.classList.remove('hidden');fab.setAttribute('aria-expanded','false');fab.focus({preventScroll:true}); }
+      fab.addEventListener('click',open); root.querySelector('.spartan-close').addEventListener('click',close);backdrop.addEventListener('click',close);
+      document.addEventListener('keydown',function(event){
+        if(panel.classList.contains('hidden'))return;
+        if(event.key==='Escape'){event.preventDefault();close();return;}
+        if(event.key!=='Tab'||!matchMedia('(max-width:767px)').matches)return;
+        var nodes=Array.from(panel.querySelectorAll('button:not(:disabled),a,input,summary,[tabindex="0"]')).filter(function(node){return node.getClientRects().length;});
+        var first=nodes[0],last=nodes[nodes.length-1];
+        if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
       });
     }
-
-    root.querySelectorAll('.spartan-suggestion').forEach(function (btn) {
-      btn.addEventListener('click', function () { sendMessage(btn.textContent); });
-    });
-    sendBtn.addEventListener('click', function () { sendMessage(inputEl.value); });
-    inputEl.addEventListener('input', updateSendStyle);
-    inputEl.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(inputEl.value); }
-    });
-
-    var fab = root.querySelector('.spartan-fab');
-    var panel = root.querySelector('.spartan-panel');
-    var backdrop = root.querySelector('.spartan-backdrop');
-    var closeBtn = root.querySelector('.spartan-close');
-    if (!root.classList.contains('spartan-static')) {
-      function openPanel() {
-        fab.classList.add('hidden');
-        panel.classList.remove('hidden');
-        backdrop.classList.remove('hidden');
-        scrollToEnd();
-      }
-      function closePanel() {
-        fab.classList.remove('hidden');
-        panel.classList.add('hidden');
-        backdrop.classList.add('hidden');
-      }
-      fab.addEventListener('click', openPanel);
-      closeBtn.addEventListener('click', closePanel);
-      backdrop.addEventListener('click', closePanel);
-    }
-
-    // seed the initial bot greeting
-    messages.push({
-      role: 'bot',
-      text: "Hi, I'm **Spartan** â€” your ARTEMIS assistant.\n\nI can help with applications, auditions, stipends, PATHFit exemptions, BANTOG recognition, and OCA contact info.\n\nType your question or pick a topic below.",
-      time: getTime(),
-    });
-    renderMessage(messages[0]);
+    greeting();update();icons();
   }
-
-  document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.ask-spartan-root').forEach(initSpartan);
-  });
+  function start(){document.querySelectorAll('.ask-spartan-root').forEach(init);}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();

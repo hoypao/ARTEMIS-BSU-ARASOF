@@ -1,20 +1,17 @@
 <?php
 /**
- * RPAG/Discipline Recommender. Ranks a performer's recorded talents
- * (performer_talents, against the RPAG disciplines of Art. IV Sec. 12) so
- * OCA staff can see which Resident Performing Arts Group a student best
- * fits, instead of relying on the single category picked at audition time.
+ * Explainable RPAG discipline recommender.
  *
- * Score = proficiency weight, plus small bonuses for active membership and
- * tenure — reflecting the Manual's emphasis on sustained, active
- * participation (Art. IV Sec. 10) over a one-off audition result.
+ * The ranking compares a Student Artist's recorded disciplines by proficiency.
+ * Membership standing is assessed separately because a flat membership bonus
+ * applied to every discipline inflates all scores without changing their order.
  */
 
 const ARTEMIS_PROFICIENCY_WEIGHTS = [
-    'Beginner'     => 1,
+    'Beginner' => 1,
     'Intermediate' => 2,
-    'Advanced'     => 3,
-    'Expert'       => 4,
+    'Advanced' => 3,
+    'Expert' => 4,
 ];
 
 /**
@@ -26,30 +23,40 @@ function recommend_rpag_placement(array $talents, ?array $profile): array
         return [];
     }
 
-    // Same flat bonus applies to every talent — it rewards the performer's overall
-    // standing, not any one discipline, so it doesn't change the relative ranking
-    // between their own talents (only proficiency does).
-    $activeBonus = ($profile !== null && (int) ($profile['active_member'] ?? 0) === 1) ? 0.5 : 0;
-    $tenureBonus = ($profile !== null && (int) ($profile['years_active'] ?? 0) >= 2) ? 0.5 : 0;
+    $ranked = array_map(function (array $talent): array {
+        $weight = ARTEMIS_PROFICIENCY_WEIGHTS[$talent['proficiency_level']] ?? 1;
 
-    $ranked = array_map(function ($t) use ($activeBonus, $tenureBonus) {
-        $weight = ARTEMIS_PROFICIENCY_WEIGHTS[$t['proficiency_level']] ?? 1;
         return [
-            'category' => $t['category_name'],
-            'proficiency' => $t['proficiency_level'],
-            'score' => $weight + $activeBonus + $tenureBonus,
+            'category' => $talent['category_name'],
+            'proficiency' => $talent['proficiency_level'],
+            'score' => $weight,
+            'scoreComponents' => [
+                'proficiency' => $weight,
+            ],
+            'rationale' => sprintf(
+                '%s proficiency weight %.1f; member strength is assessed separately.',
+                $talent['proficiency_level'],
+                $weight
+            ),
         ];
     }, $talents);
 
-    usort($ranked, fn($a, $b) => $b['score'] <=> $a['score']);
+    usort($ranked, fn (array $a, array $b): int => ($b['score'] <=> $a['score']) ?: strcasecmp($a['category'], $b['category']));
 
-    // Top-scoring talent is the suggested RPAG placement; the rest are shown as
-    // secondary fits (e.g. for cross-training) rather than discarded.
-    foreach ($ranked as $i => &$r) {
-        $r['rank'] = $i + 1;
-        $r['role'] = $i === 0 ? 'Primary recommended placement' : 'Secondary / cross-training fit';
+    foreach ($ranked as $index => &$recommendation) {
+        $recommendation['rank'] = $index + 1;
+        $recommendation['role'] = $index === 0 ? 'Primary recommended placement' : 'Secondary / cross-training fit';
     }
-    unset($r);
+    unset($recommendation);
+
+    $confidence = talent_ranking_confidence($ranked);
+    foreach ($ranked as &$recommendation) {
+        $recommendation['rulesetVersion'] = ARTEMIS_DECISION_SUPPORT_VERSION;
+        $recommendation['rankingConfidence'] = $confidence['label'];
+        $recommendation['scoreMargin'] = $confidence['margin'];
+        $recommendation['requiresHumanReview'] = $confidence['requiresHumanReview'];
+    }
+    unset($recommendation);
 
     return $ranked;
 }

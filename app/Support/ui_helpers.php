@@ -1,39 +1,75 @@
 <?php
+
+/**
+ * Append an immutable admission-appeal audit event. Historical appeal rows are
+ * intentionally not backfilled: an absent timeline remains an explicit legacy
+ * evidence gap instead of a fabricated record.
+ */
+function record_admission_appeal_history(
+    \PDO $pdo,
+    int $appealId,
+    ?string $fromStatus,
+    string $toStatus,
+    string $action,
+    ?string $note,
+    ?string $authorityReference,
+    ?array $actor = null
+): void {
+    $actorName = $actor
+        ? trim((string) ($actor['first_name'] ?? '') . ' ' . (string) ($actor['last_name'] ?? ''))
+        : null;
+    $stmt = $pdo->prepare(
+        'INSERT INTO admission_appeal_history
+         (appeal_id,from_status,to_status,action,note_snapshot,authority_reference,changed_by,actor_role,actor_name)
+         VALUES (:appeal_id,:from_status,:to_status,:action,:note,:reference,:changed_by,:actor_role,:actor_name)'
+    );
+    $stmt->execute([
+        'appeal_id' => $appealId,
+        'from_status' => $fromStatus,
+        'to_status' => $toStatus,
+        'action' => $action,
+        'note' => $note !== null && trim($note) !== '' ? trim($note) : null,
+        'reference' => $authorityReference !== null && trim($authorityReference) !== '' ? trim($authorityReference) : null,
+        'changed_by' => $actor['user_id'] ?? null,
+        'actor_role' => $actor['role'] ?? 'prospective_applicant',
+        'actor_name' => $actorName !== '' ? $actorName : null,
+    ]);
+}
 /** Shared render helpers for markup that recurs identically across pages (status badges, progress trackers). */
 
-const ARTEMIS_PROGRESS_STAGES = ['Submitted', 'Under Review (OCA)', 'Evaluation Stage', 'For Approval (VPAA)', 'Approved / Rejected'];
+const ARTEMIS_PROGRESS_STAGES = ['Submitted', 'OCA Review', 'Evaluation', 'OCA Decision', 'Approved / Rejected'];
 
 /**
  * Per-type stage-label overrides (0-indexed stage => label) so the tracker names
- * the approver each Work Instruction actually designates, instead of the generic
- * VPAA wording: WI-OCA-03 (audition → Chancellor), WI-OCA-05/Art. IX Sec. 32
- * (stipend → Evaluation Committee, then Chancellor via VCAA), WI-OCA-04/Art. X
- * (PATHFit → PATHFit Faculty reviews and grants), WI-OCA-10 (BANTOG → first/second
- * screening then External Evaluators), WI-OCA-06 (external invitation → Chancellor
- * via VPAA), WI-OCA-02/Art. IV Sec. 11-C (appeal → University President via TAO).
+ * the actual step represented by each record instead of reusing one generic
+ * approval label. Supporting reviewers contribute evidence or recommendations;
+ * OCA owns the application decision and release unless a dedicated policy flow
+ * explicitly says otherwise. For auditions, evaluators own Stage 3 evidence,
+ * while OCA owns Stage 4 decision and Stage 5 release.
+ * PATHFit retains its dedicated faculty evidence workflow. Historical external
+ * authority fields remain available for audit but are not active stage owners.
  */
 const ARTEMIS_STAGE_OVERRIDES = [
-    'audition_recruitment' => [3 => 'For Approval (Chancellor)'],
-    'stipend'              => [2 => 'Evaluation Committee', 3 => 'For Approval (Chancellor via VCAA)'],
-    'pathfit_exemption'    => [1 => 'PATHFit Faculty Review', 3 => 'Grant by PATHFit Faculty'],
-    'bantog_recognition'   => [1 => 'First Screening (OCA)', 2 => 'Second Screening (Director)', 3 => 'External Evaluation'],
-    'external_invitation'  => [3 => 'For Approval (Chancellor via VPAA)'],
-    'appeal_admission'     => [3 => 'For Approval (President via TAO)'],
+    'audition_recruitment' => [0 => 'Registration', 1 => 'OCA Screening', 2 => 'Trainer Evaluation', 3 => 'OCA Decision', 4 => 'Result Released'],
+    'stipend'              => [2 => 'OCA Evaluation', 3 => 'OCA Decision'],
+    'pathfit_exemption'    => [0 => 'Request Submitted', 1 => 'Initial Qualification', 2 => 'Final Evidence Review', 3 => 'Faculty Decision', 4 => 'Granted / Denied'],
+    'bantog_recognition'   => [1 => 'OCA Screening', 2 => 'Evidence Evaluation', 3 => 'OCA Decision'],
+    'external_invitation'  => [2 => 'Coordination Review', 3 => 'OCA Decision'],
+    'appeal_admission'     => [0 => 'Submitted', 1 => 'OCA Review', 2 => 'OCA Evaluation', 3 => 'OCA Decision', 4 => 'Approved / Rejected'],
 ];
 
 /**
- * Admission Appeal statuses in pipeline order (Art. IV Sec. 11-C), excluding the
- * terminal Approved/Rejected pair. The wording is kept identical to
- * ARTEMIS_PROGRESS_STAGES as overridden for 'appeal_admission' above, so a
- * stored status maps straight onto the shared tracker with no lookup table —
- * index N of this array is stage N+1 of that tracker.
+ * Prospective appeal statuses in pipeline order, excluding the terminal pair.
+ * OCA owns every active status; historical TAO vocabulary is audit-only.
  */
 const ARTEMIS_APPEAL_CHAIN = [
-    'Submitted', 'Under Review (OCA)', 'Evaluation Stage', 'For Approval (President via TAO)',
+    'Submitted', 'Under Review (OCA)', 'Evaluation Stage (OCA)', 'For OCA Decision',
 ];
 
-/** Stages a TAO Central reviewer owns; OCA keeps everything before them. */
-const ARTEMIS_APPEAL_TAO_STAGES = ['Evaluation Stage', 'For Approval (President via TAO)'];
+/** Historical values retained only so old audit entries remain understandable. */
+const ARTEMIS_APPEAL_LEGACY_TAO_STAGES = ['Evaluation Stage', 'For Approval (President via TAO)'];
+/** @deprecated TAO has no active stage; retained as an empty compatibility value. */
+const ARTEMIS_APPEAL_TAO_STAGES = [];
 
 /**
  * 1-indexed tracker stage for an appeal status. Approved/Rejected — and any
@@ -73,6 +109,7 @@ function status_badge_html(string $status): string
         'Pending'       => ['bg' => '#FEF9C3', 'text' => '#92400E', 'dot' => '#F59E0B'],
         'Under Review'  => ['bg' => '#DBEAFE', 'text' => '#1D4ED8', 'dot' => '#3B82F6'],
         'Evaluation'    => ['bg' => '#F3E8FF', 'text' => '#7C3AED', 'dot' => '#A855F7'],
+        'Incomplete'    => ['bg' => '#FFEDD5', 'text' => '#9A3412', 'dot' => '#F97316'],
     ];
     $s = $map[$status] ?? $map['Pending'];
     return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium" style="background:' . e($s['bg']) . ';color:' . e($s['text']) . ';">'

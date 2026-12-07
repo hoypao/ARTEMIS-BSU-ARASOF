@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('grade-report', fn (Request $request) => Limit::perMinute(18)
+            ->by((string) (current_user()['user_id'] ?? $request->ip())));
+
         if (!defined('APP_URL')) {
             $base = $this->app->runningInConsole()
                 ? config('app.url')
@@ -34,7 +40,9 @@ class AppServiceProvider extends ServiceProvider
 
         defined('APP_NAME') || define('APP_NAME', config('app.name'));
         defined('ARTEMIS_ROOT') || define('ARTEMIS_ROOT', public_path());
-        defined('ARTEMIS_UPLOAD_PATH') || define('ARTEMIS_UPLOAD_PATH', public_path('uploads/documents'));
+        // Uploaded evidence is deliberately outside public/. Files are served
+        // only by authenticated, ownership/role-protected controller actions.
+        defined('ARTEMIS_UPLOAD_PATH') || define('ARTEMIS_UPLOAD_PATH', storage_path('app/private/uploads/documents'));
         defined('ARTEMIS_PROFILE_PHOTO_PATH') || define('ARTEMIS_PROFILE_PHOTO_PATH', public_path('uploads/profile_photos'));
 
         defined('MAIL_HOST') || define('MAIL_HOST', config('artemis.mail.host'));

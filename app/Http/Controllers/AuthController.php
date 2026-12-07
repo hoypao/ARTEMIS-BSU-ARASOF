@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use PDO;
 
 /**
  * Ports of login.php, actions/auth/login_action.php, actions/auth/logout.php,
@@ -13,11 +14,16 @@ use Illuminate\Http\Request;
  */
 class AuthController extends Controller
 {
+    private const STUDENT_CAMPUS_EMAIL_PATTERN = '/\A([0-9]{2}-[0-9]{4,10})@g\.batstate-u\.edu\.ph\z/i';
+
     /** login.php — renders the form; redirects away if already logged in. */
-    public function showLogin()
+    public function showLogin(Request $request)
     {
         if (is_logged_in()) {
             $user = current_user();
+            if ($user['role'] === 'student' && $request->query('section') === 'auditions') {
+                return redirect()->to(route('student.dashboard', ['tab' => 'applications']).'#audition-calls');
+            }
             return redirect()->route(dashboard_route_for_role($user['role']));
         }
 
@@ -33,50 +39,51 @@ class AuthController extends Controller
     /** actions/auth/login_action.php */
     public function login(Request $request)
     {
-        $email = trim($request->input('email', ''));
-        $password = (string) $request->input('password', '');
+        $section = $request->query('section') === 'auditions' ? ['section' => 'auditions'] : [];
+        $inputEmail = $request->input('email');
+        $inputPassword = $request->input('password');
+        $email = is_string($inputEmail) ? trim($inputEmail) : '';
+        $password = is_string($inputPassword) ? $inputPassword : '';
         $remember = (bool) $request->input('remember');
 
         if ($email === '' || $password === '') {
             flash_set('error', 'Please enter both email and password.');
             session(['old_email' => $email]);
-            return redirect()->route('login');
+            return redirect()->route('login', $section);
         }
 
         if (!recaptcha_verify($request->input('g-recaptcha-response'))) {
             flash_set('error', 'Please complete the "I\'m not a robot" check.');
             session(['old_email' => $email]);
-            return redirect()->route('login');
+            return redirect()->route('login', $section);
         }
 
         $pdo = getDB();
+        $userRow = $this->findAccountBySignInEmail($pdo, $email);
+        $attemptEmail = $userRow['email'] ?? $email;
 
-        $lockedMinutes = login_lockout_minutes_remaining($pdo, $email);
+        $lockedMinutes = login_lockout_minutes_remaining($pdo, $attemptEmail);
         if ($lockedMinutes !== null) {
             flash_set('error', "Too many failed attempts. Try again in {$lockedMinutes} minute" . ($lockedMinutes === 1 ? '' : 's') . '.');
             session(['old_email' => $email]);
-            return redirect()->route('login');
+            return redirect()->route('login', $section);
         }
-
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE email = :email AND status = "active" LIMIT 1');
-        $stmt->execute(['email' => $email]);
-        $userRow = $stmt->fetch();
 
         // Same generic error either way (unknown email vs. wrong password) — telling
         // an attacker which one it was would confirm whether that email has an account.
-        if (!$userRow || !password_verify($password, $userRow['password_hash'])) {
-            login_attempt_record($pdo, $email);
-            $remainingAttempts = LOGIN_MAX_ATTEMPTS - login_attempts_count($pdo, $email);
+        if (!$userRow || $userRow['status'] !== 'active' || !portal_role_is_active($userRow['role']) || !password_verify($password, $userRow['password_hash'])) {
+            login_attempt_record($pdo, $attemptEmail);
+            $remainingAttempts = LOGIN_MAX_ATTEMPTS - login_attempts_count($pdo, $attemptEmail);
             $message = 'Invalid email or password.';
             if ($remainingAttempts > 0 && $remainingAttempts <= 2) {
                 $message .= " {$remainingAttempts} attempt" . ($remainingAttempts === 1 ? '' : 's') . ' remaining before your account is temporarily locked.';
             }
             flash_set('error', $message);
             session(['old_email' => $email]);
-            return redirect()->route('login');
+            return redirect()->route('login', $section);
         }
 
-        login_attempts_clear($pdo, $email);
+        login_attempts_clear($pdo, $attemptEmail);
         login_user($userRow);
 
         $cookieOptions = ['path' => '/', 'secure' => $request->secure(), 'httponly' => true, 'samesite' => 'Lax'];
@@ -104,7 +111,14 @@ class AuthController extends Controller
             );
         }
 
-        return redirect()->route($userRow['role'] === 'student' ? 'home' : dashboard_route_for_role($userRow['role']));
+        // Every authenticated role lands in its own working area. Sending only
+        // students back through the public home page made the "automatic
+        // dashboard" promise on the sign-in screen inaccurate and added an
+        // unnecessary second click before they could work.
+        if ($section && $userRow['role'] === 'student') {
+            return redirect()->to(route('student.dashboard', ['tab' => 'applications']).'#audition-calls');
+        }
+        return redirect()->route(dashboard_route_for_role($userRow['role']));
     }
 
     /** actions/auth/logout.php */
@@ -117,7 +131,8 @@ class AuthController extends Controller
     /** actions/auth/forgot_password_action.php (JSON) */
     public function forgotPassword(Request $request)
     {
-        $email = trim($request->input('email', ''));
+        $inputEmail = $request->input('email');
+        $email = is_string($inputEmail) ? trim($inputEmail) : '';
 
         // Always the same generic success whether or not the email is registered —
         // "no such account" is exactly the enumeration signal an attacker wants.
@@ -128,11 +143,9 @@ class AuthController extends Controller
         }
 
         $pdo = getDB();
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE email = :email AND status = "active" LIMIT 1');
-        $stmt->execute(['email' => $email]);
-        $user = $stmt->fetch();
+        $user = $this->findAccountBySignInEmail($pdo, $email);
 
-        if (!$user) {
+        if (!$user || $user['status'] !== 'active' || !portal_role_is_active($user['role'])) {
             return response()->json($genericResponse);
         }
 
@@ -186,7 +199,7 @@ class AuthController extends Controller
         if ($token !== '') {
             $pdo = getDB();
             $stmt = $pdo->prepare(
-                'SELECT pr.reset_id, pr.expires_at, u.first_name
+                'SELECT pr.reset_id, pr.expires_at, u.role
                  FROM password_resets pr
                  JOIN users u ON u.user_id = pr.user_id
                  WHERE pr.token_hash = :hash AND pr.used_at IS NULL AND pr.expires_at > NOW()
@@ -194,7 +207,7 @@ class AuthController extends Controller
             );
             $stmt->execute(['hash' => hash('sha256', $token)]);
             $reset = $stmt->fetch();
-            if ($reset) {
+            if ($reset && portal_role_is_active($reset['role'])) {
                 $tokenValid = true;
                 $resetId = (int) $reset['reset_id'];
             }
@@ -223,7 +236,7 @@ class AuthController extends Controller
 
         $pdo = getDB();
         $stmt = $pdo->prepare(
-            'SELECT pr.reset_id, pr.user_id, u.email
+            'SELECT pr.reset_id, pr.user_id, u.email, u.role
              FROM password_resets pr
              JOIN users u ON u.user_id = pr.user_id
              WHERE pr.token_hash = :hash AND pr.used_at IS NULL AND pr.expires_at > NOW()
@@ -232,7 +245,7 @@ class AuthController extends Controller
         $stmt->execute(['hash' => hash('sha256', $token)]);
         $reset = $stmt->fetch();
 
-        if (!$reset) {
+        if (!$reset || !portal_role_is_active($reset['role'])) {
             return $this->failReset($token, 'This reset link has expired or was already used.');
         }
 
@@ -250,6 +263,24 @@ class AuthController extends Controller
 
         flash_set('success', 'Password reset successfully. You can now log in.');
         return redirect()->route('login');
+    }
+
+    private function findAccountBySignInEmail(PDO $pdo, string $email): array|false
+    {
+        // A registered email owns its exact identifier even when that account is inactive.
+        $stmt = $pdo->prepare('SELECT * FROM users WHERE email = :email LIMIT 1');
+        $stmt->execute(['email' => $email]);
+        $account = $stmt->fetch();
+        if ($account) return $account;
+
+        if (!preg_match(self::STUDENT_CAMPUS_EMAIL_PATTERN, $email, $matches)) return false;
+
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE role = 'student' AND id_number = :student_number LIMIT 1");
+        $stmt->execute(['student_number' => $matches[1]]);
+        $student = $stmt->fetch();
+
+        // Keep an assigned numeric campus email as the student's configured campus sign-in.
+        return $student && !preg_match(self::STUDENT_CAMPUS_EMAIL_PATTERN, $student['email']) ? $student : false;
     }
 
     private function failReset(string $token, string $message)
