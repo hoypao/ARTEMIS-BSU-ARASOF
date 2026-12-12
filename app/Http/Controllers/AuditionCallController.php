@@ -116,8 +116,12 @@ class AuditionCallController extends Controller
         if ($note === '') {
             return $this->backWithError('An audit note or documentary reference is required for every transition.');
         }
+        $decisionReference = null;
         if (in_array($to, ['Approved', 'Published'], true) && trim((string) ($call['approval_reference'] ?? '')) === '') {
-            return $this->backWithError('Record the Chancellor approval reference before approving or publishing the audition call.');
+            $decisionReference = trim((string) $request->input('approval_reference', ''));
+            if ($decisionReference === '' || mb_strlen($decisionReference) > 180) {
+                return $this->backWithError('Record the OCA decision reference (up to 180 characters) before approving or publishing the audition call.');
+            }
         }
         if ($to === 'Published') {
             if (!$call['registration_opens_at'] || !$call['registration_closes_at'] || !$call['audition_at'] || !$call['venue']) {
@@ -133,8 +137,19 @@ class AuditionCallController extends Controller
         $ownsTransaction = !$pdo->inTransaction();
         if ($ownsTransaction) $pdo->beginTransaction();
         try {
-            $stmt = $pdo->prepare('UPDATE audition_calls SET status = :status WHERE audition_call_id = :id');
-            $stmt->execute(['status' => $to, 'id' => $id]);
+            $stmt = $pdo->prepare(
+                'UPDATE audition_calls SET status = :status,
+                 approval_reference = CASE
+                     WHEN TRIM(COALESCE(approval_reference, \'\')) = \'\' THEN COALESCE(:reference, approval_reference)
+                     ELSE approval_reference
+                 END
+                 WHERE audition_call_id = :id AND status = :previous'
+            );
+            $stmt->execute(['status' => $to, 'reference' => $decisionReference, 'id' => $id, 'previous' => $call['status']]);
+            if ($stmt->rowCount() === 0) {
+                if ($ownsTransaction) $pdo->rollBack();
+                return $this->backWithError('The audition call changed. Reload and review its current status.');
+            }
             $stmt = $pdo->prepare('INSERT INTO audition_call_history (audition_call_id,from_status,to_status,note,changed_by) VALUES (:id,:from,:to,:note,:uid)');
             $stmt->execute(['id' => $id, 'from' => $call['status'], 'to' => $to, 'note' => $note, 'uid' => $admin['user_id']]);
             if ($ownsTransaction) $pdo->commit();

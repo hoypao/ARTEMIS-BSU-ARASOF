@@ -105,7 +105,7 @@ function evaluate_application_eligibility(string $typeCode, ?array $profile, arr
                 'label' => 'End-of-semester active-membership certification submitted',
                 'pass' => $membershipSubmitted ? true : null,
                 'detail' => $membershipSubmitted
-                    ? 'The OCA active-membership/training-participation certification is on file for faculty verification.'
+                    ? 'The active-membership and training-participation certification is on file for OCA verification.'
                     : 'Awaiting the end-of-semester OCA certification.',
             ];
 
@@ -115,7 +115,7 @@ function evaluate_application_eligibility(string $typeCode, ?array $profile, arr
                 'label' => 'End-of-semester participation evidence submitted',
                 'pass' => $performanceSubmitted ? true : null,
                 'detail' => $performanceSubmitted
-                    ? 'Evidence of performances, rehearsals, events, or competitions is on file for faculty verification.'
+                    ? 'Evidence of performances, rehearsals, events, or competitions is on file for OCA verification.'
                     : 'Awaiting end-of-semester participation evidence.',
             ];
             break;

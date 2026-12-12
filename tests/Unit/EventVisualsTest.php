@@ -22,4 +22,22 @@ class EventVisualsTest extends TestCase
         $this->assertStringContainsString('Representative image', $visual['credit']);
         $this->assertStringContainsString('batstate-u.edu.ph', $visual['source']);
     }
+
+    public function test_missing_event_uploads_have_local_covers(): void
+    {
+        $events = [
+            'artemis-defense-vocal-practice-2026' => 'rpag-music-voice-training.webp',
+            'strasuc-caf-closing-pb-2022' => 'strasuc-caf-2022.webp',
+            'paskong-red-spartans-pb-2019' => 'paskong-red-spartans-2019.webp',
+            'defense-preview-folk-dance-2026' => 'kapeng-barako-dance-batstateu-lipa.jpg',
+            'defense-preview-stage-workshop-2026' => 'art-talk.jpg',
+        ];
+
+        foreach ($events as $key => $filename) {
+            $visual = EventVisuals::forEvent(['source_key' => $key, 'image_path' => null]);
+            $this->assertStringEndsWith('/assets/images/events/' . $filename, $visual['image']);
+            $this->assertFileExists(public_path('assets/images/events/' . $filename));
+            $this->assertNotEmpty($visual['credit']);
+        }
+    }
 }

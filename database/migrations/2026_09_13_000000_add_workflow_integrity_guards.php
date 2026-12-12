@@ -23,6 +23,8 @@ return new class extends Migration {
         // Final applications deliberately produce NULL, allowing a student to
         // apply again in a later call/period while preventing duplicate active
         // submissions for every key that the current schema can represent.
+        // MariaDB supports foreign keys with SET NULL on the source columns
+        // when this generated column is virtual.
         DB::statement(<<<'SQL'
             ALTER TABLE applications
             ADD COLUMN active_dedup_key VARCHAR(190)
@@ -38,7 +40,7 @@ return new class extends Migration {
                             )
                         ELSE NULL
                     END
-                ) PERSISTENT,
+                ) VIRTUAL,
             ADD UNIQUE KEY uq_applications_active_dedup (active_dedup_key)
         SQL);
 

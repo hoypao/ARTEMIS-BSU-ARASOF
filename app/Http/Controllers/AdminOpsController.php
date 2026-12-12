@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\BantogPracticeRoster;
+use App\Services\EventRegistration;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -16,6 +20,15 @@ use Illuminate\Support\Facades\Validator;
  */
 class AdminOpsController extends Controller
 {
+    public function eventPracticeRoster(int $eventId)
+    {
+        abort_unless(BantogPracticeRoster::isAvailable() && DB::table('events')
+            ->where('event_id', $eventId)->where('source_key', EventRegistration::BANTOG_PRACTICE_SOURCE)->exists(), 404);
+
+        return response()->json(['participants' => BantogPracticeRoster::participants($eventId)])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     /** event_action.php — create/update ("save", upsert on event_id) or delete. */
     public function events(Request $request)
     {
@@ -112,7 +125,7 @@ class AdminOpsController extends Controller
             }
 
             if ($eventId > 0) {
-                $stmt = $pdo->prepare('SELECT status, publish_at FROM events WHERE event_id=:id');
+                $stmt = $pdo->prepare('SELECT status, publish_at, created_at FROM events WHERE event_id=:id');
                 $stmt->execute(['id' => $eventId]);
                 $existing = $stmt->fetch();
                 if (!$existing) {
@@ -137,6 +150,16 @@ class AdminOpsController extends Controller
                         'error' => 'That status change is outside the controlled event lifecycle. Move events from Planning to Upcoming, then Ongoing, and finally Completed; cancellation is available before completion.',
                     ], 409);
                 }
+                if ($status === 'Cancelled') {
+                    $previousPublication = $existing['publish_at'];
+                    if ($existingStatus === 'Cancelled') {
+                        $publishAt = $previousPublication;
+                    } else {
+                        $wasPublic = $existingStatus !== 'Planning'
+                            && ($previousPublication === null || $previousPublication <= now()->toDateTimeString());
+                        $publishAt = $wasPublic ? ($previousPublication ?? $existing['created_at']) : null;
+                    }
+                }
                 $stmt = $pdo->prepare(
                     'UPDATE events SET title = :title, description = :description, audience = :audience, event_type = :event_type,
                      event_date = :event_date, event_time = :event_time, publish_at = :publish_at, location = :location,
@@ -150,6 +173,11 @@ class AdminOpsController extends Controller
                     'requires_type_id' => $requiresTypeId, 'competition_result' => $competitionResult !== '' ? $competitionResult : null, 'id' => $eventId, 'publish_at' => $publishAt,
                 ]);
             } else {
+                if ($status === 'Cancelled') {
+                    $publishAt = null;
+                } elseif ($status === 'Upcoming') {
+                    $publishAt ??= now()->toDateTimeString();
+                }
                 $stmt = $pdo->prepare(
                     'INSERT INTO events (title, description, audience, event_type, event_date, event_time, publish_at, location, expected_attendees, status, requires_travel, requires_application_type_id, competition_result, color_hex, created_by)
                      VALUES (:title, :description, :audience, :event_type, :event_date, :event_time, :publish_at, :location, :attendees, :status, :requires_travel, :requires_type_id, :competition_result, :color, :created_by)'
@@ -230,20 +258,21 @@ class AdminOpsController extends Controller
 
         $pdo = getDB();
 
-        $stmt = $pdo->prepare('SELECT status, event_type, requires_travel, requires_application_type_id FROM events WHERE event_id = :id');
+        $stmt = $pdo->prepare('SELECT status, event_date, event_end_date, event_type, requires_travel, requires_application_type_id FROM events WHERE event_id = :id');
         $stmt->execute(['id' => $eventId]);
         $event = $stmt->fetch();
         if (!$event) {
             $this->recordCheckinAttempt($pdo, null, null, (int) $admin['user_id'], $token, 'Rejected', 'Event not found.');
             return response()->json(['error' => 'Event not found.'], 404);
         }
-        if (!in_array($event['status'], ['Upcoming', 'Ongoing'], true)) {
+        if (!in_array($event['status'], ['Upcoming', 'Ongoing'], true)
+            || \App\Services\EventSchedule::needsCloseout($event, now('Asia/Manila')->toDateString())) {
             $this->recordCheckinAttempt($pdo, $eventId, null, (int) $admin['user_id'], $token, 'Rejected', 'Event is closed for check-in.');
             return response()->json(['error' => 'This event is no longer open for check-in.'], 409);
         }
 
         $stmt = $pdo->prepare(
-            "SELECT user_id, first_name, last_name, id_number, course FROM users WHERE qr_token = :token AND role = 'student' AND status = 'active'"
+            "SELECT user_id, first_name, last_name, id_number, course FROM users WHERE qr_token = :token AND role = 'student' AND status = 'active' AND graduation_archived_at IS NULL"
         );
         $stmt->execute(['token' => $token]);
         $student = $stmt->fetch();
@@ -325,8 +354,11 @@ class AdminOpsController extends Controller
 
             $allowedTypes = ['Audition', 'Stipend', 'Academic', 'General', 'Event'];
             $allowedAudiences = ['All Students', 'Cultural Artists', 'Active Members', 'Trainers', 'All Staff'];
-            if ($title === '' || !in_array($type, $allowedTypes, true) || !in_array($audience, $allowedAudiences, true)) {
-                return response()->json(['error' => 'Please enter a title and choose a valid type.'], 422);
+            if ($title === '' || mb_strlen($title) > 200) {
+                return response()->json(['error' => 'Enter an announcement title of up to 200 characters.'], 422);
+            }
+            if (!in_array($type, $allowedTypes, true) || !in_array($audience, $allowedAudiences, true)) {
+                return response()->json(['error' => 'Choose a valid announcement type and audience.'], 422);
             }
 
             if ($id > 0) {
@@ -432,7 +464,43 @@ class AdminOpsController extends Controller
         return response()->json(['error' => 'Invalid request.'], 400);
     }
 
-    /** trainer_evaluation_action.php — "evaluate", "set_honorarium", "delete". */
+    public function createTrainerAccount(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'first_name' => 'required|string|max:100',
+            'last_name' => 'required|string|max:100',
+            'email' => ['required', 'email', 'max:150', 'not_regex:/\A\d{2}-\d{4,10}@g\.batstate-u\.edu\.ph\z/i', 'unique:users,email'],
+            'password' => 'required|string|min:12|max:72',
+        ], ['email.not_regex' => 'Use a trainer email address. Student sign-in addresses are reserved.']);
+        if ($validator->fails()) {
+            return response()->json(['error' => $validator->errors()->first()], 422);
+        }
+        $data = $validator->validated();
+        $name = $data['first_name'].' '.$data['last_name'];
+        if (mb_strlen($name) > 150) {
+            return response()->json(['error' => 'The trainer’s full name must be at most 150 characters.'], 422);
+        }
+        if (strlen($data['password']) > 72 || str_contains($data['password'], "\0")) {
+            return response()->json(['error' => 'The initial password must fit within 72 bytes and contain no null characters.'], 422);
+        }
+
+        try {
+            $id = DB::table('users')->insertGetId([
+                'role' => 'trainer',
+                'status' => 'active',
+                'first_name' => $data['first_name'],
+                'last_name' => $data['last_name'],
+                'email' => $data['email'],
+                'password_hash' => password_hash($data['password'], PASSWORD_BCRYPT),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return response()->json(['error' => 'That email address is already used by another account.'], 422);
+        }
+
+        return response()->json(['trainer_user_id' => $id, 'trainer_name' => $name], 201);
+    }
+
+    /** Save trainer qualifications and maintain their approved rates. */
     public function trainerEvaluations(Request $request)
     {
         $input = $request->json()->all() ?: [];
@@ -440,52 +508,56 @@ class AdminOpsController extends Controller
         $admin = current_user();
         $pdo = getDB();
 
-        if ($action === 'evaluate') {
-            $trainerUserId = (int) ($input['trainer_user_id'] ?? 0);
-            $discipline = trim($input['discipline'] ?? '');
+        if (in_array($action, ['evaluate', 'update'], true)) {
+            $rules = ['discipline' => 'nullable|string|max:150'];
+            foreach (array_keys(ARTEMIS_TRAINER_RUBRIC_CRITERIA) as $key) {
+                $rules['score_'.$key] = 'required|integer|between:1,5';
+            }
+            $validator = Validator::make($input, $rules);
+            if ($validator->fails()) {
+                return response()->json(['error' => $validator->errors()->first()], 422);
+            }
+            $data = $validator->validated();
             $scores = [];
             foreach (array_keys(ARTEMIS_TRAINER_RUBRIC_CRITERIA) as $key) {
-                $val = (int) ($input['score_' . $key] ?? 0);
-                if ($val < 1 || $val > 5) {
-                    return response()->json(['error' => 'Each rubric criterion must be scored 1-5.'], 422);
-                }
-                $scores[$key] = $val;
+                $scores['score_'.$key] = (int) $data['score_'.$key];
             }
-            $stmt = $pdo->prepare("SELECT user_id, first_name, last_name FROM users WHERE user_id = :id AND role = 'trainer' AND status = 'active'");
-            $stmt->execute(['id' => $trainerUserId]);
-            $trainerAccount = $stmt->fetch();
-            if (!$trainerAccount) {
-                return response()->json(['error' => 'Select a valid active trainer account.'], 422);
-            }
-            $trainerName = trim($trainerAccount['first_name'] . ' ' . $trainerAccount['last_name']);
 
             $total = array_sum($scores);
             $level = compute_trainer_level($total);
-
-            $stmt = $pdo->prepare(
-                'INSERT INTO trainer_evaluations
-                    (trainer_name, trainer_user_id, discipline, score_experience, score_recognition, score_contributions, score_skills, score_credentials,
-                     total_score, recommended_level, recommended_salary_grade, evaluated_by)
-                 VALUES (:name, :trainer_user_id, :discipline, :experience, :recognition, :contributions, :skills, :credentials, :total, :level, :grade, :evaluator)'
-            );
-            $stmt->execute([
-                'name' => $trainerName,
-                'trainer_user_id' => $trainerUserId,
-                'discipline' => $discipline !== '' ? $discipline : null,
-                'experience' => $scores['experience'],
-                'recognition' => $scores['recognition'],
-                'contributions' => $scores['contributions'],
-                'skills' => $scores['skills'],
-                'credentials' => $scores['credentials'],
-                'total' => $total,
-                'level' => $level['name'],
-                'grade' => $level['salary_grade'],
-                'evaluator' => $admin['user_id'],
-            ]);
+            $record = $scores + [
+                'discipline' => $data['discipline'] ?? null,
+                'total_score' => $total,
+                'recommended_level' => $level['name'],
+                'recommended_salary_grade' => $level['salary_grade'],
+                'evaluated_by' => $admin['user_id'],
+            ];
+            if ($action === 'update') {
+                $evaluationId = filter_var($input['evaluation_id'] ?? null, FILTER_VALIDATE_INT);
+                $evaluation = DB::table('trainer_evaluations')->where('evaluation_id', $evaluationId ?: 0);
+                $trainer = $evaluation->first(['trainer_user_id', 'trainer_name']);
+                if (!$trainer || ($evaluation->update($record) === 0 && !$evaluation->exists())) {
+                    return response()->json(['error' => 'Evaluation record not found.'], 404);
+                }
+                $trainerUserId = $trainer->trainer_user_id === null ? null : (int) $trainer->trainer_user_id;
+                $trainerName = $trainer->trainer_name;
+            } else {
+                $trainerUserId = filter_var($input['trainer_user_id'] ?? null, FILTER_VALIDATE_INT);
+                $trainer = DB::table('users')->where('user_id', $trainerUserId ?: 0)
+                    ->where('role', 'trainer')->where('status', 'active')->first(['first_name', 'last_name']);
+                if (!$trainer) {
+                    return response()->json(['error' => 'Select a valid active trainer account.'], 422);
+                }
+                $trainerName = mb_substr(trim($trainer->first_name.' '.$trainer->last_name), 0, 150);
+                $evaluationId = DB::table('trainer_evaluations')->insertGetId($record + [
+                    'trainer_name' => $trainerName,
+                    'trainer_user_id' => $trainerUserId,
+                ]);
+            }
 
             return response()->json([
                 'success' => true,
-                'evaluation_id' => (int) $pdo->lastInsertId(),
+                'evaluation_id' => $evaluationId,
                 'total_score' => $total,
                 'trainer_user_id' => $trainerUserId,
                 'trainer_name' => $trainerName,
@@ -694,6 +766,22 @@ class AdminOpsController extends Controller
         $pdo = getDB();
 
         if ($action === 'save') {
+            $validation = Validator::make($input, [
+                'name' => 'required|string|max:200',
+                'contact_person' => 'nullable|string|max:150',
+                'contact_email' => 'nullable|string|max:150',
+                'contact_phone' => 'nullable|string|max:30',
+                'approval_reference' => 'nullable|string|max:150',
+                'evaluation_reference' => 'nullable|string|max:150',
+            ], [], [
+                'name' => 'organization name',
+                'approval_reference' => 'OCA decision reference',
+                'evaluation_reference' => 'joint evaluation report reference',
+            ]);
+            if ($validation->fails()) {
+                return response()->json(['error' => $validation->errors()->first()], 422);
+            }
+
             $id = (int) ($input['partner_id'] ?? 0);
             $name = trim($input['name'] ?? '');
             $orgType = $input['org_type'] ?? 'Other';
@@ -730,7 +818,7 @@ class AdminOpsController extends Controller
                 return response()->json(['error' => 'Record the Section 51 proposal summary before moving beyond the prospective survey stage.'], 422);
             }
             if (in_array($status, ['Approved', 'Active MOA', 'Completed'], true) && $approvalReference === '') {
-                return response()->json(['error' => 'Record the Chancellor/President approval reference for an approved partnership.'], 422);
+                return response()->json(['error' => 'Record the OCA decision reference for an approved partnership.'], 422);
             }
             if (in_array($status, ['Active MOA', 'Completed'], true) && ($moaSignedDate === '' || $collaborationScope === '')) {
                 return response()->json(['error' => 'An active or completed formal partnership requires its signed date and collaboration/MOA scope.'], 422);
@@ -1088,7 +1176,6 @@ class AdminOpsController extends Controller
             if (!$parsedDecisionDate || $parsedDecisionDate->format('Y-m-d') !== $decisionDate || $decisionDate > date('Y-m-d')) {
                 return response()->json(['error' => 'Record a valid OCA decision date that is not in the future.'], 422);
             }
-
             $newStatus = $action === 'approve' ? 'Approved' : 'Rejected';
 
             $ownsTransaction = !$pdo->inTransaction();
@@ -1100,7 +1187,7 @@ class AdminOpsController extends Controller
                          oca_decision_reference = :decision_reference,
                          oca_decision_date = :decision_date,
                          oca_decided_by = :decision_actor, decided_at = NOW()
-                     WHERE appeal_id = :id'
+                     WHERE appeal_id = :id AND status = \'For OCA Decision\''
                 );
                 $stmt->execute([
                     'status' => $newStatus, 'reviewer' => $admin['user_id'],
@@ -1110,6 +1197,10 @@ class AdminOpsController extends Controller
                     'decision_actor' => $admin['user_id'],
                     'id' => $id,
                 ]);
+                if (!$stmt->rowCount()) {
+                    if ($ownsTransaction) $pdo->rollBack();
+                    return response()->json(['error' => 'The appeal has already moved to another stage.'], 409);
+                }
                 record_admission_appeal_history(
                     $pdo,
                     $id,
@@ -1288,9 +1379,8 @@ class AdminOpsController extends Controller
             $catchupPlan = trim((string) ($input['catchup_plan'] ?? ''));
 
             if ($studentUserId <= 0 || !strtotime($noticeDate) || !strtotime($competitionDate)
-                || $communicationReference === '' || $vcaaReference === '' || $chancellorReference === ''
-                || $deanReference === '' || $catchupPlan === '') {
-                return response()->json(['error' => 'Student, dates, VCAA/Chancellor authority, Dean transmittal, and catch-up plan are required.'], 422);
+                || $communicationReference === '' || $catchupPlan === '') {
+                return response()->json(['error' => 'Student, dates, the OCA notice reference, and the catch-up plan are required.'], 422);
             }
             $leadDays = (int) floor((strtotime($competitionDate) - strtotime($noticeDate)) / 86400);
             if ($leadDays < 5) {
@@ -1307,7 +1397,7 @@ class AdminOpsController extends Controller
 
             try {
                 $stmt = $pdo->prepare('INSERT INTO academic_accommodations (student_user_id,event_id,communication_reference,notice_date,competition_date,vcaa_reference,chancellor_reference,dean_transmittal_reference,excuse_status,catchup_plan,recorded_by) VALUES (:student,:event,:communication,:notice_date,:competition_date,:vcaa,:chancellor,:dean,:status,:catchup,:recorded_by)');
-                $stmt->execute(['student' => $studentUserId, 'event' => $eventId, 'communication' => $communicationReference, 'notice_date' => date('Y-m-d', strtotime($noticeDate)), 'competition_date' => date('Y-m-d', strtotime($competitionDate)), 'vcaa' => $vcaaReference, 'chancellor' => $chancellorReference, 'dean' => $deanReference, 'status' => 'For Transmittal', 'catchup' => $catchupPlan, 'recorded_by' => $admin['user_id']]);
+                $stmt->execute(['student' => $studentUserId, 'event' => $eventId, 'communication' => $communicationReference, 'notice_date' => date('Y-m-d', strtotime($noticeDate)), 'competition_date' => date('Y-m-d', strtotime($competitionDate)), 'vcaa' => $vcaaReference ?: null, 'chancellor' => $chancellorReference, 'dean' => $deanReference, 'status' => 'For Transmittal', 'catchup' => $catchupPlan, 'recorded_by' => $admin['user_id']]);
             } catch (\PDOException $e) {
                 if ((string) $e->getCode() === '23000') return response()->json(['error' => 'That student/competition notice is already recorded.'], 409);
                 throw $e;
@@ -1371,8 +1461,8 @@ class AdminOpsController extends Controller
             $allowedReasons = ['Voluntary Request', 'Failing Grade', 'Appeal Admission Recruit'];
 
             if ($studentUserId <= 0 || $mentorName === '' || !in_array($reason, $allowedReasons, true)
-                || $ocaTransmittal === '' || $deanAssignment === '' || $supportPlan === '' || !strtotime($targetDate)) {
-                return response()->json(['error' => 'Student, reason, OCA transmittal, College Dean assignment, support plan, mentor, and target date are required.'], 422);
+                || $ocaTransmittal === '' || $supportPlan === '' || !strtotime($targetDate)) {
+                return response()->json(['error' => 'Student, reason, OCA assignment reference, support plan, mentor, and target date are required.'], 422);
             }
             $stmt = $pdo->prepare(
                 "SELECT u.user_id, COALESCE(p.probation_status, 'None') probation_status
@@ -1401,7 +1491,7 @@ class AdminOpsController extends Controller
             );
             $stmt->execute([
                 'uid' => $studentUserId, 'mentor' => $mentorName, 'reason' => $reason,
-                'oca' => $ocaTransmittal, 'dean' => $deanAssignment, 'support_plan' => $supportPlan,
+                'oca' => $ocaTransmittal, 'dean' => $deanAssignment ?: null, 'support_plan' => $supportPlan,
                 'target_date' => date('Y-m-d', strtotime($targetDate)), 'assigned_by' => $admin['user_id'],
             ]);
             return response()->json(['success' => true, 'mentorship_id' => (int) $pdo->lastInsertId()]);
@@ -1414,12 +1504,26 @@ class AdminOpsController extends Controller
                 return response()->json(['error' => 'Completion evidence is required.'], 422);
             }
             $stmt = $pdo->prepare(
-                "UPDATE student_mentorships SET status = 'Completed', completion_evidence = :evidence,
-                 completed_by = :completed_by, completed_at = NOW()
-                 WHERE mentorship_id = :id AND status = 'Active'"
+                "UPDATE student_mentorships m
+                 LEFT JOIN performer_profiles p ON p.user_id = m.student_user_id
+                 SET m.status = 'Completed', m.completion_evidence = :evidence,
+                     m.completed_by = :completed_by, m.completed_at = NOW()
+                 WHERE m.mentorship_id = :id AND m.status = 'Active'
+                   AND (m.reason <> 'Failing Grade' OR COALESCE(p.probation_status, 'None') <> 'Probation')"
             );
             $stmt->execute(['evidence' => $completionEvidence, 'completed_by' => $admin['user_id'], 'id' => $id]);
-            if ($stmt->rowCount() === 0) return response()->json(['error' => 'Active mentorship not found.'], 404);
+            if ($stmt->rowCount() === 0) {
+                $stmt = $pdo->prepare(
+                    "SELECT 1 FROM student_mentorships m JOIN performer_profiles p ON p.user_id = m.student_user_id
+                     WHERE m.mentorship_id = :id AND m.status = 'Active'
+                       AND m.reason = 'Failing Grade' AND p.probation_status = 'Probation'"
+                );
+                $stmt->execute(['id' => $id]);
+                if ($stmt->fetchColumn()) {
+                    return response()->json(['error' => 'Clear academic probation to complete this mentorship.'], 422);
+                }
+                return response()->json(['error' => 'Active mentorship not found.'], 404);
+            }
             return response()->json(['success' => true]);
         }
 
@@ -1502,27 +1606,37 @@ class AdminOpsController extends Controller
     public function settings(Request $request)
     {
         $input = $request->json()->all() ?: [];
+        $validator = Validator::make($input, [
+            'systemName' => 'required|string|max:255',
+            'institution' => 'required|string|max:255',
+            'office' => 'nullable|string|max:255',
+            'academicYear' => 'nullable|string|max:30',
+            'adminName' => 'required|string|max:201',
+            'email' => 'required|string|email|max:150',
+        ], [
+            'required' => 'Please fill in all required fields.',
+            'email.email' => 'Please enter a valid email address.',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['error' => $validator->errors()->first()], 422);
+        }
+
         $admin = current_user();
         $pdo = getDB();
-
-        $systemName = trim($input['systemName'] ?? '');
-        $institution = trim($input['institution'] ?? '');
-        $office = trim($input['office'] ?? '');
-        $academicYear = trim($input['academicYear'] ?? '');
-        $adminName = trim($input['adminName'] ?? '');
-        $email = trim($input['email'] ?? '');
+        $email = trim($input['email']);
+        // The first word and the remaining name are stored in separate varchar(100) columns.
+        $parts = preg_split('/\s+/u', trim($input['adminName']), 2);
+        $firstName = $parts[0];
+        $lastName = $parts[1] ?? '';
+        if (mb_strlen($firstName) > 100 || mb_strlen($lastName) > 100) {
+            return response()->json(['error' => 'First name and remaining name must each be at most 100 characters.'], 422);
+        }
         // Older dashboard clients do not send service-target fields. Preserve the
         // current values for those clients instead of rejecting an otherwise valid save.
         $slaPendingDays = filter_var($input['slaPendingDays'] ?? get_setting($pdo, 'application_sla_pending_days', '2'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 90]]);
         $slaUnderReviewDays = filter_var($input['slaUnderReviewDays'] ?? get_setting($pdo, 'application_sla_under_review_days', '3'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 90]]);
         $slaEvaluationDays = filter_var($input['slaEvaluationDays'] ?? get_setting($pdo, 'application_sla_evaluation_days', '5'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 90]]);
 
-        if ($systemName === '' || $institution === '' || $adminName === '' || $email === '') {
-            return response()->json(['error' => 'Please fill in all required fields.'], 422);
-        }
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return response()->json(['error' => 'Please enter a valid email address.'], 422);
-        }
         $duplicate = $pdo->prepare('SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER(:email) AND user_id <> :id');
         $duplicate->execute(['email' => $email, 'id' => $admin['user_id']]);
         if ((int) $duplicate->fetchColumn() > 0) {
@@ -1532,24 +1646,28 @@ class AdminOpsController extends Controller
             return response()->json(['error' => 'Application service targets must be whole days from 1 to 90.'], 422);
         }
 
-        set_setting($pdo, 'system_name', $systemName);
-        set_setting($pdo, 'institution', $institution);
-        set_setting($pdo, 'office', $office);
-        set_setting($pdo, 'academic_year', $academicYear);
-        set_setting($pdo, 'application_sla_pending_days', (string) $slaPendingDays);
-        set_setting($pdo, 'application_sla_under_review_days', (string) $slaUnderReviewDays);
-        set_setting($pdo, 'application_sla_evaluation_days', (string) $slaEvaluationDays);
+        $settings = [
+            'system_name' => trim($input['systemName']),
+            'institution' => trim($input['institution']),
+            'office' => trim($input['office'] ?? ''),
+            'academic_year' => trim($input['academicYear'] ?? ''),
+            'application_sla_pending_days' => (string) $slaPendingDays,
+            'application_sla_under_review_days' => (string) $slaUnderReviewDays,
+            'application_sla_evaluation_days' => (string) $slaEvaluationDays,
+        ];
+        $profile = ['first_name' => $firstName, 'last_name' => $lastName, 'email' => $email];
+        try {
+            DB::transaction(function () use ($pdo, $settings, $admin, $profile): void {
+                foreach ($settings as $key => $value) {
+                    set_setting($pdo, $key, $value);
+                }
+                DB::table('users')->where('user_id', $admin['user_id'])->update($profile);
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            return response()->json(['error' => 'That email address is already used by another account.'], 422);
+        }
 
-        // "Administrator Name" is a single field in the UI but two columns in `users`.
-        $parts = preg_split('/\s+/', $adminName, 2);
-        $firstName = $parts[0];
-        $lastName = $parts[1] ?? '';
-
-        $stmt = $pdo->prepare('UPDATE users SET first_name = :first, last_name = :last, email = :email WHERE user_id = :id');
-        $stmt->execute(['first' => $firstName, 'last' => $lastName, 'email' => $email, 'id' => $admin['user_id']]);
-
-        // Keep the session copy in sync so the header/sidebar reflect the change immediately.
-        session(['user' => array_merge($admin, ['first_name' => $firstName, 'last_name' => $lastName, 'email' => $email])]);
+        session(['user' => array_replace($admin, $profile)]);
 
         return response()->json(['success' => true]);
     }
@@ -1557,6 +1675,10 @@ class AdminOpsController extends Controller
     /** Evidence-backed inputs for QEO objectives that ARTEMIS cannot derive from workflow rows. */
     public function qeoMeasurements(Request $request)
     {
+        if (!qeo_evidence_verification_available()) {
+            return response()->json(['error' => 'Apply the QEO evidence verification migration to record evidence.'], 503);
+        }
+
         $validator = Validator::make($request->all(), [
             'objective_number' => 'required|integer|in:9,10,11,12,13',
             'measurement_date' => 'required|date_format:Y-m-d|before_or_equal:'.now('Asia/Manila')->toDateString(),
@@ -1609,7 +1731,28 @@ class AdminOpsController extends Controller
             throw $e;
         }
 
-        return response()->json(['success' => true, 'measurement_id' => (int) $pdo->lastInsertId()]);
+        return response()->json(['success' => true, 'measurement_id' => (int) $pdo->lastInsertId(), 'verification_status' => 'Pending']);
+    }
+
+    public function verifyQeoMeasurement(int $measurementId)
+    {
+        if (!qeo_evidence_verification_available()) {
+            return response()->json(['error' => 'Apply the QEO evidence verification migration to verify evidence.'], 503);
+        }
+
+        $measurement = DB::table('qeo_measurements')->where('measurement_id', $measurementId);
+        $updated = (clone $measurement)->where('verification_status', 'Pending')->update([
+            'verification_status' => 'Verified',
+            'verified_by' => current_user()['user_id'],
+            'verified_at' => now(),
+        ]);
+        if (!$updated) {
+            return $measurement->exists()
+                ? response()->json(['error' => 'Only evidence pending verification can be verified.'], 409)
+                : response()->json(['error' => 'QEO evidence record not found.'], 404);
+        }
+
+        return response()->json(['success' => true, 'measurement_id' => $measurementId, 'verification_status' => 'Verified']);
     }
 
     /**
@@ -1627,6 +1770,17 @@ class AdminOpsController extends Controller
         $pdo = getDB();
 
         if ($action === 'save') {
+            $validation = Validator::make($input, [
+                'item_name' => 'required|string|max:200',
+                'property_number' => 'required|string|max:100',
+                'custodian_name' => 'nullable|string|max:150',
+                'location' => 'nullable|string|max:150',
+                'acquisition_cost' => 'nullable|numeric|min:0|max:99999999.99',
+            ], [], ['property_number' => 'property / inventory number']);
+            if ($validation->fails()) {
+                return response()->json(['error' => $validation->errors()->first()], 422);
+            }
+
             $id = (int) ($input['equipment_id'] ?? 0);
             $itemName = trim($input['item_name'] ?? '');
             $propertyNumber = trim($input['property_number'] ?? '');
@@ -1710,14 +1864,15 @@ class AdminOpsController extends Controller
             $stmt = $pdo->prepare(
                 'SELECT source_request_id,
                     (SELECT COUNT(*) FROM equipment_maintenance_records WHERE equipment_id=:maintenance_id) maintenance_count,
+                    (SELECT COUNT(*) FROM equipment_loans WHERE equipment_id=:loan_id) loan_count,
                     (SELECT COUNT(*) FROM resource_share_requests WHERE equipment_id=:share_id) share_count,
                     (SELECT COUNT(*) FROM equipment_loss_reports WHERE equipment_id=:loss_id) loss_count
                  FROM equipment_items WHERE equipment_id=:item_id'
             );
-            $stmt->execute(['maintenance_id' => $id, 'share_id' => $id, 'loss_id' => $id, 'item_id' => $id]);
+            $stmt->execute(['maintenance_id' => $id, 'loan_id' => $id, 'share_id' => $id, 'loss_id' => $id, 'item_id' => $id]);
             $history = $stmt->fetch();
             if (!$history) return response()->json(['error' => 'Equipment item not found.'], 404);
-            if ($history['source_request_id'] || (int) $history['maintenance_count'] || (int) $history['share_count'] || (int) $history['loss_count']) {
+            if ($history['source_request_id'] || (int) $history['maintenance_count'] || (int) $history['loan_count'] || (int) $history['share_count'] || (int) $history['loss_count']) {
                 return response()->json(['error' => 'This asset has procurement or operational history and must be retained for audit.'], 409);
             }
             $stmt = $pdo->prepare('DELETE FROM equipment_items WHERE equipment_id = :id');
@@ -1830,7 +1985,7 @@ class AdminOpsController extends Controller
                 return response()->json(['error' => 'A Purchase Request reference is required at the PR Prepared stage.'], 422);
             }
             if ($status !== 'Cancelled' && $stageIndex >= array_search('Approved', ARTEMIS_PROCUREMENT_STATUSES, true) && $approvalReference === '') {
-                return response()->json(['error' => 'The President/Chancellor approval reference is required before approval.'], 422);
+                return response()->json(['error' => 'The OCA decision reference is required before approval.'], 422);
             }
             if ($status === 'Delivered' && $deliveryReference === '') {
                 return response()->json(['error' => 'A delivery or acceptance reference is required before marking this request Delivered.'], 422);
@@ -1955,13 +2110,11 @@ class AdminOpsController extends Controller
                 return response()->json(['error' => 'A new sharing record must begin as Requested.'], 409);
             }
 
-            if (in_array($status, ['Approved', 'In Transit'], true)) {
-                if ($itemCondition !== 'Good' || $conditionOnRelease !== 'Good') {
+            $reservesItem = in_array($status, ['Approved', 'In Transit'], true);
+            if ($reservesItem) {
+                if ($conditionOnRelease !== 'Good') {
                     return response()->json(['error' => 'Only equipment verified as Good may be approved or dispatched for sharing.'], 422);
                 }
-                $stmt = $pdo->prepare("SELECT COUNT(*) FROM resource_share_requests WHERE equipment_id=:equipment AND share_id<>:share AND status IN ('Approved','In Transit')");
-                $stmt->execute(['equipment' => $equipmentId, 'share' => $id]);
-                if ((int) $stmt->fetchColumn()) return response()->json(['error' => 'This item already has an active approved or in-transit sharing record.'], 409);
             }
             if ($status === 'Declined' && $notes === '') return response()->json(['error' => 'Record the reason before declining a sharing request.'], 422);
             if ($status === 'Returned' && $conditionOnReturn === null) return response()->json(['error' => 'Record the inspected condition before closing the request as Returned.'], 422);
@@ -1983,6 +2136,26 @@ class AdminOpsController extends Controller
             $ownsTransaction = !$pdo->inTransaction();
             if ($ownsTransaction) $pdo->beginTransaction();
             try {
+                if ($reservesItem) {
+                    $stmt = $pdo->prepare('SELECT condition_status FROM equipment_items WHERE equipment_id=:id FOR UPDATE');
+                    $stmt->execute(['id' => $equipmentId]);
+                    if ($stmt->fetchColumn() !== 'Good') {
+                        if ($ownsTransaction) $pdo->rollBack();
+                        return response()->json(['error' => 'Only equipment verified as Good may be approved or dispatched for sharing.'], 422);
+                    }
+                    $stmt = $pdo->prepare('SELECT loan_id FROM equipment_loans WHERE equipment_id=:id AND returned_at IS NULL LIMIT 1 FOR UPDATE');
+                    $stmt->execute(['id' => $equipmentId]);
+                    if ($stmt->fetchColumn()) {
+                        if ($ownsTransaction) $pdo->rollBack();
+                        return response()->json(['error' => 'This item is currently checked out. Record its return before transferring it.'], 409);
+                    }
+                    $stmt = $pdo->prepare("SELECT share_id FROM resource_share_requests WHERE equipment_id=:equipment AND share_id<>:share AND status IN ('Approved','In Transit') LIMIT 1 FOR UPDATE");
+                    $stmt->execute(['equipment' => $equipmentId, 'share' => $id]);
+                    if ($stmt->fetchColumn()) {
+                        if ($ownsTransaction) $pdo->rollBack();
+                        return response()->json(['error' => 'This item already has an active approved or in-transit sharing record.'], 409);
+                    }
+                }
                 if ($id > 0) {
                     $stmt = $pdo->prepare(
                         'UPDATE resource_share_requests SET equipment_id=:equipment_id,from_campus=:from_campus,to_campus=:to_campus,purpose=:purpose,

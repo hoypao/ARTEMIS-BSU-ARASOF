@@ -10,6 +10,8 @@ const ARTEMIS_EQUIPMENT_CATEGORIES = ['Music', 'Dance', 'Theater', 'Film', 'Visu
 
 const ARTEMIS_EQUIPMENT_CONDITIONS = ['Good', 'Needs Repair', 'Damaged', 'Lost'];
 
+const ARTEMIS_DEFENSE_EQUIPMENT_PREFIX = 'DEMO-ARASOF-EQ-';
+
 const ARTEMIS_PROCUREMENT_STATUSES = ['Draft', 'PPMP Submitted', 'PR Prepared', 'Approved', 'Delivered', 'Cancelled'];
 
 // Phase 2 (Sec. 20-C — cross-campus resource sharing; RLSDDP loss/damage reporting).

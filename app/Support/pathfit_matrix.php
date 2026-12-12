@@ -40,11 +40,11 @@ function generate_pathfit_justification(string $studentName, ?string $discipline
     $lines[] = '';
     $verdict = $eligibility['verdict'] ?? (($eligibility['eligible'] ?? false) ? 'Eligible' : 'Needs Verification');
     if ($verdict === 'Eligible') {
-        $lines[] = 'Review position: The required evidence set is complete. The assigned PATHFit Faculty must still verify that the documented activities align with the applicable PATHFit health and fitness objectives before granting the exemption and recording the prescribed grade.';
+        $lines[] = 'Review position: The required evidence set is complete. OCA verifies alignment with the applicable PATHFit objectives before deciding on the exemption and recording the prescribed grade.';
     } elseif ($verdict === 'Not Eligible') {
         $lines[] = 'Review position: Do not grant the exemption yet. Required evidence is missing or a recorded requirement is not met.';
     } else {
-        $lines[] = 'Review position: No automated recommendation. Evidence is incomplete or still requires human verification by the assigned PATHFit Faculty, with OCA consultation when needed.';
+        $lines[] = 'Review position: Evidence is incomplete or still requires OCA verification.';
     }
     return implode("\n", $lines);
 }

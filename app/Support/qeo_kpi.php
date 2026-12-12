@@ -1,12 +1,20 @@
 <?php
 
+use Illuminate\Support\Facades\Schema;
+
+function qeo_evidence_verification_available(): bool
+{
+    return Schema::hasColumns('qeo_measurements', ['verification_status', 'verified_by', 'verified_at']);
+}
+
 /**
  * Live QEO tracker for all 13 objectives in BatStateU-QEO-OCA-03.
  * System-owned records are calculated directly. Objectives 9-13 require an
  * evidence record so missing surveys/incident logs never appear as good zeros.
  */
-function compute_qeo_kpis(PDO $pdo): array
+function compute_qeo_kpis(PDO $pdo, ?bool $verificationAvailable = null): array
 {
+    $verificationAvailable ??= qeo_evidence_verification_available();
     $asOf = now('Asia/Manila')->toImmutable();
     $year = $asOf->year;
     $paceFraction = $asOf->dayOfYear / $asOf->daysInYear;
@@ -99,10 +107,14 @@ function compute_qeo_kpis(PDO $pdo): array
             $hasEvidence = $raw !== false && $raw !== null;
             $actual = $hasEvidence ? (float) $raw : null;
         } else {
-            $stmt = $pdo->prepare('SELECT COUNT(*) evidence_count, SUM(numerator) numerator, SUM(denominator) denominator,
+            $evidenceQuery = 'SELECT COUNT(*) evidence_count, SUM(numerator) numerator, SUM(denominator) denominator,
                 GROUP_CONCAT(DISTINCT CASE WHEN measurement_date<:month_start AND measurement_date=LAST_DAY(measurement_date)
                     THEN MONTH(measurement_date) END) documented_months
-                FROM qeo_measurements WHERE objective_number=:objective AND measurement_date>=:start AND measurement_date<:end');
+                FROM qeo_measurements WHERE objective_number=:objective AND measurement_date>=:start AND measurement_date<:end';
+            if ($verificationAvailable) {
+                $evidenceQuery .= " AND verification_status IN ('Verified', 'Legacy')";
+            }
+            $stmt = $pdo->prepare($evidenceQuery);
             $stmt->execute($period + ['objective' => $def['objective'], 'month_start' => $monthStart]);
             $record = $stmt->fetch();
             if ($def['mode'] === 'evidence_zero') {

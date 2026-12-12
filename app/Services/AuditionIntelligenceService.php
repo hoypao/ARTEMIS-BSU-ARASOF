@@ -18,6 +18,8 @@ final class AuditionIntelligenceService
     public const MINIMUM_VIDEO_SECONDS = 0;
 
     private const DANCE_RUBRIC = ['timing', 'technique', 'coordination', 'musicality', 'stage_presence'];
+    private const SAMPLED_DANCE_CRITERIA = ['technique', 'coordination', 'stage_presence'];
+    private const SAMPLED_DANCE_ENGINE = 'ollama-vision-sampled-frames-v9';
 
     public static function performanceRubric(bool $music): array
     {
@@ -28,24 +30,46 @@ final class AuditionIntelligenceService
     /** Older assessments can contain scores without timestamped video evidence. */
     public static function supportedRubricSuggestions(array $findings, ?float $duration): array
     {
+        if (in_array($findings['aiScoringStatus'] ?? null, ['Pending', 'Unavailable', 'Not Configured'], true)) return [];
         $scores = $findings['rubricScores'] ?? null;
         $observations = $findings['observations'] ?? null;
-        if (!is_array($scores) || !is_array($observations) || $duration === null || $duration <= 0) return [];
+        if (!is_array($scores) || !is_array($observations) || $duration === null || !is_finite($duration) || $duration <= 0) return [];
 
-        $suggestions = [];
+        $music = !empty($findings['discipline']) && $findings['discipline'] !== 'Dance';
+        $criteria = self::performanceRubric($music);
+        $local = ($findings['provider'] ?? '') === 'ollama'
+            || str_starts_with($findings['engine'] ?? '', 'ollama-vision-sampled-frames');
+        if ($local) {
+            $criteria = $music ? [] : array_intersect_key($criteria, array_flip(self::SAMPLED_DANCE_CRITERIA));
+            if (!$music && in_array($findings['danceRhythm']['method'] ?? null, DanceRhythmEvidence::SUPPORTED_METHODS, true)) {
+                foreach (['timing', 'musicality'] as $criterion) {
+                    $measured = $findings['danceRhythm']['scores'][$criterion] ?? null;
+                    if (is_numeric($measured) && (float) $measured === (float) ($scores[$criterion] ?? -1)) {
+                        $criteria[$criterion] = $criterion;
+                    }
+                }
+            }
+        }
+        $evidenceByCriterion = [];
         foreach ($observations as $observation) {
+            if (!is_array($observation)) continue;
             $criterion = $observation['criterion'] ?? null;
             $seconds = $observation['timestampSeconds'] ?? null;
             $evidence = $observation['evidence'] ?? null;
-            if (!is_string($criterion) || !is_numeric($seconds) || $seconds < 0 || $seconds > $duration
+            if (!is_string($criterion) || !isset($criteria[$criterion]) || !is_numeric($seconds) || !is_finite((float) $seconds) || $seconds < 0 || $seconds > $duration
                 || !is_string($evidence) || trim($evidence) === '') continue;
-            $score = $scores[$criterion] ?? null;
-            if (is_numeric($score) && $score >= 0 && $score <= 20) {
-                $suggestions[$criterion] = round((float) $score, 2);
-            }
+            $evidenceByCriterion[$criterion][(string) round((float) $seconds, 3)] = true;
         }
-        $music = !empty($findings['discipline']) && $findings['discipline'] !== 'Dance';
-        return array_intersect_key($suggestions, self::performanceRubric($music));
+        $suggestions = [];
+        foreach ($evidenceByCriterion as $criterion => $timestamps) {
+            $score = $scores[$criterion] ?? null;
+            if (in_array($findings['engine'] ?? '', ['ollama-vision-sampled-frames-v5', 'ollama-vision-sampled-frames-v6', 'ollama-vision-sampled-frames-v7', 'ollama-vision-sampled-frames-v8', self::SAMPLED_DANCE_ENGINE], true)
+                && count($timestamps) < 2) {
+                continue;
+            }
+            if (is_numeric($score) && $score >= 0 && $score <= 20) $suggestions[$criterion] = round((float) $score, 2);
+        }
+        return $suggestions;
     }
 
     public function analyzeResume(string $path, array $categories, string $portfolioNote = ''): array
@@ -115,7 +139,7 @@ final class AuditionIntelligenceService
         ];
     }
 
-    public function inspectDanceVideo(string $path, bool $includeAiScore = true, string $discipline = 'Dance', string $criteria = ''): array
+    public function inspectDanceVideo(string $path, bool $includeAiScore = true, string $discipline = 'Dance', string $criteria = '', ?float $verifiedPerformanceStart = null): array
     {
         $duration = $this->videoDurationSeconds($path);
         if ($duration === null || $duration <= 0) {
@@ -129,23 +153,59 @@ final class AuditionIntelligenceService
             ];
         }
 
-        $cloudSelected = (bool) config('artemis.audition_intelligence.video_ai_enabled', false)
+        if ($verifiedPerformanceStart !== null
+            && ($discipline !== 'Dance' || !is_finite($verifiedPerformanceStart) || $verifiedPerformanceStart < 0 || $verifiedPerformanceStart >= $duration)) {
+            throw new \InvalidArgumentException('The verified performance start must fall within the dance video.');
+        }
+
+        $cloudSelected = $verifiedPerformanceStart === null && (bool) config('artemis.audition_intelligence.video_ai_enabled', false)
             && config('artemis.audition_intelligence.video_ai_provider', 'ollama') === 'gemini';
         $gemini = app(GeminiDanceVideoAnalyzer::class);
         $aiScore = $includeAiScore && $cloudSelected ? $gemini->analyze($path, $duration, $discipline, $criteria) : null;
         if ($discipline === 'Dance' && $includeAiScore && $aiScore === null && $this->videoAiConfigured()) {
-            $aiScore = $this->analyzeDanceVideoWithLocalModel($path, $duration);
+            $aiScore = $this->analyzeDanceVideoWithLocalModel($path, $duration, $verifiedPerformanceStart ?? 0.0);
         }
         $isCloud = ($aiScore['engine'] ?? '') === 'gemini-video-audio-v1';
+        $provider = $isCloud ? 'gemini' : ($aiScore !== null ? 'ollama' : null);
+        $rhythm = null;
+        if ($provider === 'ollama' && $discipline === 'Dance' && !empty($aiScore['observations'])) {
+            $rhythm = app(DanceRhythmEvidence::class)->inspect($path, $duration, $aiScore['observations'], $verifiedPerformanceStart);
+            if (isset($aiScore['rubricScores']['coordination'])) {
+                unset($rhythm['scores']['coordination']);
+                $rhythm['observations'] = array_values(array_filter(
+                    $rhythm['observations'], fn ($item) => $item['criterion'] !== 'coordination'
+                ));
+            } elseif (isset($rhythm['scores']['coordination'])) {
+                $aiScore['observations'] = array_values(array_filter(
+                    $aiScore['observations'], fn ($item) => $item['criterion'] !== 'coordination'
+                ));
+            }
+            $aiScore['rubricScores'] = array_replace($aiScore['rubricScores'], $rhythm['scores']);
+            $aiScore['observations'] = array_merge($aiScore['observations'], $rhythm['observations']);
+            unset($rhythm['observations']);
+        }
+        $suggestions = self::supportedRubricSuggestions(array_replace($aiScore ?? [], [
+            'discipline' => $discipline, 'provider' => $provider, 'danceRhythm' => $rhythm,
+        ]), $duration);
+        $completeRubric = count($suggestions) === count(self::performanceRubric($discipline !== 'Dance'));
         $aiConfigured = ($discipline === 'Dance' && $this->videoAiConfigured()) || $gemini->configured();
+        $scoringStatus = match (true) {
+            $completeRubric => 'Scored',
+            $suggestions !== [] => 'Partial',
+            $aiScore !== null => 'Insufficient Evidence',
+            $aiConfigured => 'Unavailable',
+            default => 'Not Configured',
+        };
         $signals = [
             ['level' => 'pass', 'message' => 'The uploaded performance video is readable. ARTEMIS does not impose a performance-duration minimum.'],
             ['level' => 'info', 'message' => 'The trainer must confirm the applicable performance criteria before OCA records a final decision.'],
         ];
-        if ($includeAiScore && $aiScore !== null) {
+        if ($includeAiScore && $aiScore !== null && !$suggestions) {
+            $signals[] = ['level' => 'unknown', 'message' => 'The analysis did not capture enough usable performance evidence for a score. The trainer can assess the full performance.'];
+        } elseif ($includeAiScore && $aiScore !== null) {
             $signals[] = ['level' => 'info', 'message' => $isCloud
                 ? 'Gemini analyzed video and audio and produced provisional scores with timestamped evidence for trainer review.'
-                : 'The local reviewer assessed visible evidence. Listen to the soundtrack before rating timing and musicality.'];
+                : 'Movement samples support the visual rubric. Where measurable, motion and soundtrack comparisons support Coordination, Timing, and Musicality. A trainer confirms all scores.'];
         } elseif ($includeAiScore) {
             $signals[] = ['level' => 'unknown', 'message' => $aiConfigured
                 ? 'AI scoring could not be completed. The video remains available for trainer evaluation.'
@@ -160,17 +220,22 @@ final class AuditionIntelligenceService
         }
 
         return [
-            'status' => $aiScore !== null ? 'AI Scored - Human Confirmation Required' : 'Video Verified - Human Evaluation Required',
+            'status' => match ($scoringStatus) {
+                'Scored' => 'AI Scored - Human Confirmation Required',
+                'Partial' => 'Partial AI Suggestions - Trainer Evaluation Required',
+                default => 'Video Verified - Human Evaluation Required',
+            },
             'duration' => round($duration, 2),
             'findings' => [
                 'signals' => $signals,
                 'discipline' => $discipline,
                 'callCriteria' => $criteria,
                 'audioEvidence' => $includeAiScore ? app(PerformanceAudioEvidence::class)->inspect($path, $duration, $discipline === 'Dance' ? '' : $criteria) : null,
+                'danceRhythm' => $rhythm,
                 'routineChecks' => $includeAiScore && $discipline === 'Dance' ? $this->compareRoutineCues($path, $duration, $criteria) : [],
-                'aiScoringStatus' => $aiScore !== null ? 'Scored' : ($aiConfigured ? 'Unavailable' : 'Not Configured'),
-                'aiScore' => $aiScore['score'] ?? null,
-                'rubricScores' => $aiScore['rubricScores'] ?? null,
+                'aiScoringStatus' => $scoringStatus,
+                'aiScore' => $completeRubric ? round(array_sum($suggestions), 1) : null,
+                'rubricScores' => $aiScore === null ? null : $suggestions,
                 'summary' => $aiScore['summary'] ?? null,
                 'strengths' => $aiScore['strengths'] ?? [],
                 'improvements' => $aiScore['improvements'] ?? [],
@@ -178,152 +243,220 @@ final class AuditionIntelligenceService
                 'engine' => $aiScore['engine'] ?? null,
                 'modelVersion' => $aiScore['modelVersion'] ?? null,
                 'frameCount' => $isCloud ? null : ($aiScore['frameCount'] ?? 0),
+                'samplingMode' => $aiScore['samplingMode'] ?? null,
+                'verifiedPerformanceStartSeconds' => $provider === 'ollama' ? $verifiedPerformanceStart : null,
                 'observations' => $aiScore['observations'] ?? [],
-                'provider' => $isCloud ? 'gemini' : ($aiScore !== null ? 'ollama' : null),
+                'provider' => $provider,
                 'limitations' => $isCloud
                     ? 'Video/audio AI scores and timestamps require trainer confirmation. Fast motion may be missed by video sampling; confidence is not calibrated accuracy.'
-                    : ($discipline === 'Dance' ? 'Still frames show selected poses. The trainer checks movement between samples and musical timing.'
+                    : ($discipline === 'Dance' ? 'Local analysis estimates beat alignment, response to accents, and coordination between upper and lower motion. The trainer checks intentional offbeats, isolations, phrasing, and camera movement.'
                         : 'Audio markers identify changes in volume. The trainer checks rhythm, pitch and ensemble balance by ear.'),
             ],
         ];
     }
 
     /**
-     * Score chronological video frames with a locally hosted vision model.
+     * Score short chronological movement samples with a locally hosted vision model.
      * The result is advisory evidence only and is never written as a trainer rating.
      */
-    public function scoreDanceFrames(array $framePaths, float $duration): ?array
+    public function scoreDanceFrames(array $framePaths, float $duration, float $start = 0.0): ?array
     {
         if (!$this->videoAiConfigured()) return null;
 
+        $samplePaths = array_slice(array_values($framePaths), 0, 12);
+        $seenFrames = [];
         $images = [];
-        foreach (array_slice($framePaths, 0, 12) as $framePath) {
+        $timestamps = [];
+        foreach ($samplePaths as $index => $framePath) {
+            if ($framePath === null) continue;
             $bytes = is_string($framePath) && is_file($framePath) ? @file_get_contents($framePath) : false;
             if ($bytes === false || $bytes === '') return null;
+            $fingerprint = hash('sha256', $bytes);
+            if (isset($seenFrames[$fingerprint])) continue;
+            $seenFrames[$fingerprint] = true;
             $images[] = base64_encode($bytes);
+            $timestamps[] = round($start + ($index + .5) * $duration / count($samplePaths), 3);
         }
-        if (!$images) return null;
+        if (count($images) < 2) {
+            return !$samplePaths ? null : [
+                'engine' => self::SAMPLED_DANCE_ENGINE,
+                'frameCount' => count($images),
+                'samplingMode' => 'motion-strip',
+                'summary' => 'Too few distinct samples show the performance.',
+            ];
+        }
 
-        $visualCriteria = ['technique', 'coordination', 'stage_presence'];
+        $visualCriteria = self::SAMPLED_DANCE_CRITERIA;
+        $levelScores = ['limited' => 5, 'developing' => 9, 'competent' => 13, 'strong' => 17, 'exceptional' => 20];
         $schema = [
             'type' => 'object',
             'properties' => [
-                'summary' => ['type' => 'string', 'minLength' => 40, 'maxLength' => 500],
-                'strengths' => ['type' => 'array', 'maxItems' => 3, 'items' => ['type' => 'string', 'minLength' => 10, 'maxLength' => 180]],
-                'improvements' => ['type' => 'array', 'maxItems' => 3, 'items' => ['type' => 'string', 'minLength' => 10, 'maxLength' => 180]],
-                'confidence' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 100],
-                'rubricScores' => [
-                    'type' => 'object',
-                    'properties' => array_fill_keys($visualCriteria, ['type' => ['number','null'], 'minimum' => 0, 'maximum' => 20]),
-                    'required' => $visualCriteria,
-                ],
-                'observations' => ['type' => 'array', 'maxItems' => count($images), 'items' => [
+                'dance' => ['type' => 'boolean'],
+                'observations' => ['type' => 'array', 'maxItems' => count($visualCriteria), 'items' => [
                     'type' => 'object', 'properties' => [
-                        'frame' => ['type' => 'integer', 'minimum' => 1, 'maximum' => count($images)],
                         'criterion' => ['type' => 'string', 'enum' => $visualCriteria],
+                        'level' => ['type' => 'string', 'enum' => array_keys($levelScores)],
                         'evidence' => ['type' => 'string'],
-                    ], 'required' => ['frame','criterion','evidence'],
+                    ], 'required' => ['criterion', 'level', 'evidence'],
                 ]],
             ],
-            'required' => ['observations', 'summary', 'strengths', 'improvements', 'confidence', 'rubricScores'],
+            'required' => ['dance', 'observations'],
         ];
-        $prompt = 'Review these chronological sampled frames from a dance audition video lasting '.round($duration, 2).' seconds. '
-            .'Score only visible technique, coordination and stage_presence (0-20 each). Use null for insufficient evidence. For every scored criterion give the image number (first image is 1) and describe exactly where the arms, hands, feet or torso are in that picture. '
-            .'Reserve 20 for exceptional evidence and use varied scores when the observed qualities differ. '
-            .'Express confidence as a whole-number percentage from 0 to 100. '
-            .'Judge only observable movement execution, control, consistency, use of space, and performance presentation. '
-            .'Do not identify the performer or infer age, gender, health, disability, ethnicity, attractiveness, personality, or emotion. '
-            .'The frames have no audio or reference choreography. Avoid claims about timing, rhythm, beat alignment, transitions or matching a routine. '
-            .'Write exactly one concise descriptive English sentence for the summary and 1-3 short meaningful English phrases for strengths and improvements. Never repeat sentences, return blank text, or use bare numbers as feedback. '
-            .'Do not issue Pass/Fail, admission, eligibility, or final-grade decisions. A human trainer must confirm every score.';
+        $prompt = 'This image shows a short sample from a dance video, from left to right. '
+            .'Set dance=true only if the panels show a deliberate dance movement. If there is no identifiable dance action, set dance=false and leave observations empty. '
+            .'Evaluate the main performer and disregard bystanders. For technique, use observable alignment, balance, control and weight transfer through a transition. A simple step with precise execution can be strong. An airborne position alone is neither a flaw nor evidence of control. '
+            .'For coordination, describe how two or more body parts work together through the step, including intentional offsets. For stage presence, use purposeful changes in projection, reach or facing. A forward-facing pose alone does not demonstrate strong projection. '
+            .'Use one brief observation per supported criterion. Describe the specific step or body action and what shows its execution. A pose with extended arms alone does not show execution. '
+            .'Use these levels for each criterion: limited for clearly weak execution, developing for an obvious lapse, competent for clear and steady movement, strong for sustained precision, and exceptional for unusually precise and expressive execution. '
+            .'Judge the motion shown, without audio, personal traits, costume quality, or a pass/fail decision.';
 
-        try {
-            $response = Http::timeout(max(15, (int) config('artemis.audition_intelligence.video_ai_timeout_seconds', 120)))
-                ->post(rtrim((string) config('artemis.audition_intelligence.ollama_url', 'http://127.0.0.1:11434'), '/').'/api/generate', [
-                    'model' => trim((string) config('artemis.audition_intelligence.video_ai_model', '')),
-                    'prompt' => $prompt,
-                    'images' => $images,
-                    'stream' => false,
-                    'format' => $schema,
-                    'options' => ['temperature' => 0, 'num_ctx' => 8192, 'num_predict' => 600],
-                ]);
-            if (!$response->successful()) return null;
-            $parsed = json_decode((string) $response->json('response'), true);
-            if (!is_array($parsed) || !is_array($parsed['rubricScores'] ?? null)) return null;
-
-            $rubricScores = [];
-            $observations = [];
-            $unsupported = '/\b(rhythm\w*|timing|musicality|tempo|beat\w*|soundtrack|sync\w*|transitions?)\b/i';
-            foreach (($parsed['observations'] ?? []) as $item) {
-                $index = $item['frame'] ?? null;
-                $criterion = $item['criterion'] ?? '';
-                $evidence = $item['evidence'] ?? '';
-                if (!is_int($index) || $index < 1 || $index > count($images) || !in_array($criterion, $visualCriteria, true)
-                    || !is_string($evidence) || !$this->hasMeaningfulAiText($evidence, 3)
-                    || preg_match($unsupported, $evidence)) continue;
-                $observations[] = ['criterion' => $criterion, 'timestampSeconds' => round(($index - .5) * $duration / count($images), 3), 'evidence' => trim($evidence)];
-                $value = $parsed['rubricScores'][$criterion] ?? null;
-                if (is_numeric($value) && $value >= 0 && $value <= 20) $rubricScores[$criterion] = round((float) $value, 1);
+        $endpoint = rtrim((string) config('artemis.audition_intelligence.ollama_url', 'http://127.0.0.1:11434'), '/').'/api/generate';
+        $model = trim((string) config('artemis.audition_intelligence.video_ai_model', ''));
+        $deadline = microtime(true) + max(15, (int) config('artemis.audition_intelligence.video_ai_timeout_seconds', 120));
+        $observations = [];
+        $scoresByCriterion = [];
+        $seenEvidence = [];
+        $responses = 0;
+        $unsupported = '/\b(rhythm\w*|timing|musicality|tempo|beat\w*|soundtrack|sync\w*)\b/i';
+        $idle = '/\b(standing still|standing at rest|neutral (pose|stance)|idle pose|moment of preparation|no clear dance action|action is not clearly defined|not clearly (?:visible|evident|shown))\b/i';
+        foreach ($images as $index => $image) {
+            $remaining = $deadline - microtime(true);
+            if ($remaining <= 0) break;
+            $opening = $start === 0.0 && $timestamps[$index] <= $duration / count($samplePaths);
+            try {
+                $response = Http::connectTimeout(min(5, $remaining))->timeout(min(45, $remaining))
+                    ->post($endpoint, [
+                        'model' => $model,
+                        'prompt' => $prompt.($opening
+                            ? ' This is the opening sample. Holding clothing or getting into position is preparation. Require a visible dance transition before assigning a score.'
+                            : ''),
+                        'images' => [$image],
+                        'stream' => false,
+                        'format' => $schema,
+                        'options' => ['temperature' => 0, 'seed' => 42, 'num_ctx' => 4096, 'num_predict' => 500],
+                    ]);
+                if (!$response->successful() || $response->json('done_reason') === 'length') continue;
+                $parsed = json_decode((string) $response->json('response'), true);
+            } catch (\Throwable) {
+                continue;
             }
-            if (!$rubricScores) return null;
-
-            $summary = $this->normalizeAiSummary((string) ($parsed['summary'] ?? ''));
-            $strengths = $this->cleanAiList($parsed['strengths'] ?? []);
-            $improvements = $this->cleanAiList($parsed['improvements'] ?? []);
-            $confidence = $parsed['confidence'] ?? null;
-            if (!is_int($confidence) || $confidence < 10 || $confidence > 100
-                || !$this->hasMeaningfulAiText($summary, 5) || !$strengths || !$improvements) return null;
-            if (preg_match($unsupported, $summary)) $summary = 'See the timestamped visual observations for trainer verification.';
-            $strengths = array_values(array_filter($strengths, fn ($text) => !preg_match($unsupported, $text)));
-            $improvements = array_values(array_filter($improvements, fn ($text) => !preg_match($unsupported, $text)));
-
-            return [
-                'score' => null,
-                'observations' => $observations,
-                'rubricScores' => $rubricScores,
-                'summary' => $summary,
-                'strengths' => $strengths,
-                'improvements' => $improvements,
-                'confidence' => $confidence,
-                'engine' => 'ollama-vision-sampled-frames-v2',
-                'modelVersion' => trim((string) config('artemis.audition_intelligence.video_ai_model', '')),
-                'frameCount' => count($images),
-            ];
-        } catch (\Throwable) {
-            return null;
+            if (!is_bool($parsed['dance'] ?? null) || !is_array($parsed['observations'] ?? null)) continue;
+            $responses++;
+            if (!$parsed['dance']) continue;
+            foreach ($parsed['observations'] as $item) {
+                $evidence = $item['evidence'] ?? null;
+                if (is_string($evidence) && self::isNonPerformanceAction($evidence, $opening)) continue 2;
+            }
+            foreach ($parsed['observations'] as $item) {
+                $criterion = $item['criterion'] ?? '';
+                $level = $item['level'] ?? '';
+                $evidence = $item['evidence'] ?? '';
+                if (!in_array($criterion, $visualCriteria, true) || !is_string($level) || !isset($levelScores[$level])
+                    || isset($scoresByCriterion[$criterion][$index])
+                    || !is_string($evidence) || !$this->hasMeaningfulAiText($evidence, 5)
+                    || preg_match($unsupported, $evidence) || preg_match($idle, $evidence)
+                    || !preg_match('/\b(arms?|legs?|feet|foot|hands?|wrists?|knees?|torso|hips?|shoulders?|spine|elbows?|ankles?|body|chest)\b/i', $evidence)) continue;
+                // Count a distinct observation only once even if the model repeats its conclusion.
+                $bodyDescription = preg_split('/(?<=[.!?])\s+/u', $evidence, 2)[0] ?? $evidence;
+                $evidenceKey = trim(preg_replace('/[\p{P}\s]+/u', ' ', mb_strtolower($bodyDescription)) ?? '');
+                if (isset($seenEvidence[$criterion][$evidenceKey])) continue;
+                $seenEvidence[$criterion][$evidenceKey] = true;
+                $scoresByCriterion[$criterion][$index] = $levelScores[$level];
+                $observations[] = ['criterion' => $criterion, 'timestampSeconds' => $timestamps[$index], 'evidence' => trim($evidence)];
+            }
         }
+
+        if ($responses === 0) return null;
+
+        $rubricScores = [];
+        foreach ($scoresByCriterion as $criterion => $scores) {
+            $sampleCount = count($scores);
+            if ($sampleCount < 2) continue;
+            $score = array_sum($scores) / $sampleCount;
+            $strongSamples = count(array_filter($scores, fn ($value) => $value >= $levelScores['strong']));
+            $limitedSamples = count(array_keys($scores, $levelScores['limited'], true));
+            if (($score >= 16 && $strongSamples < 3) || $limitedSamples >= 2) {
+                $score = min($score, $levelScores['competent']);
+            }
+            $rubricScores[$criterion] = round($score, 1);
+        }
+
+        return [
+            'score' => null,
+            'observations' => $observations,
+            'rubricScores' => $rubricScores,
+            'summary' => $rubricScores
+                ? 'Scores are based on separate movement samples with timestamped evidence.'
+                : 'Too few independent movement samples support a score.',
+            'engine' => self::SAMPLED_DANCE_ENGINE,
+            'modelVersion' => $model,
+            'frameCount' => $responses,
+            'samplingMode' => 'motion-strip',
+        ];
     }
 
-    private function analyzeDanceVideoWithLocalModel(string $path, float $duration): ?array
+    private static function isNonPerformanceAction(string $evidence, bool $opening): bool
+    {
+        if ($opening && preg_match(
+            '~\b(?:hands?|fingers?)\s+(?:(?:are|is|rest(?:s|ing)?|placed)\s+){0,2}'
+            .'(?:on|against|gripping|holding)\s+(?:(?:his|her|their|the|a|an)\s+){0,2}'
+            .'(?:jacket|coat|hoodie|collar|lapels?|tie)\b~iu',
+            $evidence
+        )) return true;
+
+        return (bool) preg_match(
+            '~\b(?:adjust\w*|fix\w*|straighten\w*|zip\w*|button\w*|tug\w*|arrang\w*|put(?:s|ting)?\s+on|tak(?:es?|ing)\s+off)'
+            .'\s+(?:(?:at|on|his|her|their|the|a|an|own|outer|black|grey|gray)\s+){0,5}'
+            .'(?:jacket|coat|hoodie|shirt|clothing|costume|collar|lapels?|sleeves?|tie)\b'
+            .'|\b(?:jacket|costume|clothing)\s+adjustment\b'
+            .'|\b(?:setting up the camera|adjusting the camera|approach\w* the camera'
+            .'|(?:walk|mov|step)\w* (?:back )?into (?:filming )?position'
+            .'|(?:back|step)\w* (?:back |away )?from the camera'
+            .'|reach\w* (?:toward|for) the camera|end screen|outro)\b~iu',
+            $evidence
+        );
+    }
+
+    private function analyzeDanceVideoWithLocalModel(string $path, float $duration, float $performanceStart): ?array
     {
         if (!$this->videoAiConfigured()) return null;
         $temporaryDirectory = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'artemis-dance-ai-'.bin2hex(random_bytes(8));
         if (!@mkdir($temporaryDirectory, 0700, true) && !is_dir($temporaryDirectory)) return null;
 
         try {
-            $frames = $this->extractDanceFrames($path, $duration, $temporaryDirectory);
-            return $this->scoreDanceFrames($frames, $duration);
+            $performanceDuration = $duration - $performanceStart;
+            $frames = $this->extractDanceFrames($path, $performanceDuration, $temporaryDirectory, $performanceStart);
+            return $this->scoreDanceFrames($frames, $performanceDuration, $performanceStart);
         } finally {
             foreach (glob($temporaryDirectory.DIRECTORY_SEPARATOR.'frame-*.jpg') ?: [] as $frame) @unlink($frame);
             @rmdir($temporaryDirectory);
         }
     }
 
-    private function extractDanceFrames(string $path, float $duration, string $temporaryDirectory): array
+    private function extractDanceFrames(string $path, float $duration, string $temporaryDirectory, float $performanceStart): array
     {
         $ffmpeg = trim((string) config('artemis.audition_intelligence.ffmpeg_path', ''));
         if ($ffmpeg === '') $ffmpeg = 'ffmpeg';
         $frameCount = max(4, min(12, (int) config('artemis.audition_intelligence.video_ai_frame_count', 8)));
+        $spacing = min(.25, $duration / ($frameCount * 3));
+        $rate = number_format(1 / $spacing, 4, '.', '');
+        $filter = 'fps='.$rate.',scale=256:256:force_original_aspect_ratio=decrease:force_divisible_by=2,tile=3x1:nb_frames=3'
+            .',signalstats,metadata=mode=print:key=lavfi.signalstats.YHIGH:file=-';
         $frames = [];
         try {
             for ($i = 0; $i < $frameCount; $i++) {
                 $output = $temporaryDirectory.DIRECTORY_SEPARATOR."frame-$i.jpg";
-                $at = number_format(($i + .5) * $duration / $frameCount, 3, '.', '');
-                $process = new Process([$ffmpeg, '-v','error','-ss',$at,'-i',$path,'-vf','scale=640:-2:force_original_aspect_ratio=decrease','-frames:v','1',$output]);
+                $sampleStart = $performanceStart + ($i + .5) * $duration / $frameCount - $spacing;
+                $at = number_format($sampleStart, 3, '.', '');
+                $process = new Process([$ffmpeg, '-nostdin', '-v', 'error', '-ss', $at, '-i', $path,
+                    '-vf', $filter, '-frames:v', '1', $output]);
                 $process->setTimeout(20);
                 $process->run();
                 if (!$process->isSuccessful() || !is_file($output)) return [];
-                $frames[] = $output;
+                // Skip nearly black samples while retaining their positions on the timeline.
+                $lowVisibility = preg_match('/lavfi\.signalstats\.YHIGH=(\d+)/', $process->getOutput(), $luminance)
+                    && (int) $luminance[1] <= 35;
+                $frames[] = $lowVisibility ? null : $output;
             }
         } catch (\Throwable) {
             return [];
@@ -380,29 +513,10 @@ final class AuditionIntelligenceService
             && trim((string) config('artemis.audition_intelligence.video_ai_model', '')) !== '';
     }
 
-    private function cleanAiList(mixed $items): array
-    {
-        if (!is_array($items)) return [];
-        $clean = [];
-        foreach (array_slice($items, 0, 3) as $item) {
-            $value = mb_substr(trim((string) $item), 0, 300);
-            if ($this->hasMeaningfulAiText($value, 2)) $clean[] = $value;
-        }
-        return $clean;
-    }
-
     private function hasMeaningfulAiText(string $value, int $minimumWords): bool
     {
         preg_match_all('/\p{L}{2,}/u', $value, $matches);
         return count($matches[0] ?? []) >= $minimumWords;
-    }
-
-    private function normalizeAiSummary(string $value): string
-    {
-        $value = mb_substr(trim($value), 0, 1000);
-        if ($value === '' || preg_match('/[.!?]\s*$/u', $value)) return $value;
-        if (preg_match('/^(.+[.!?])(?:\s+[^.!?]*)?$/us', $value, $match)) return trim($match[1]);
-        return $value.'.';
     }
 
     public function videoDurationSeconds(string $path): ?float

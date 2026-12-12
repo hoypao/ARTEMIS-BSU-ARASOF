@@ -53,7 +53,7 @@ class AuditionVideoNotifications
     public static function forStudent(int $studentId): array
     {
         $stmt = getDB()->prepare(
-            "SELECT h.application_id, h.history_id, h.changed_at, h.event_code, a.application_code
+            "SELECT h.application_id, h.history_id, h.changed_at, h.event_code, a.application_code, a.status
              FROM application_status_history h
              JOIN applications a ON a.application_id = h.application_id
              LEFT JOIN application_decision_records d ON d.application_id = a.application_id
@@ -76,15 +76,16 @@ class AuditionVideoNotifications
         return array_map(static function (array $row): array {
             $released = $row['event_code'] === ARTEMIS_AUDITION_RESULT_RELEASED;
             $target = $released ? 'audition_result' : 'video_correction';
+            $message = $released
+                ? 'OCA released the final audition result for ' . $row['application_code'] . '.'
+                : 'OCA requested a new audition video for ' . $row['application_code'] . '.';
             return [
                 'id' => 'application-history-' . (int) $row['history_id'],
                 'href' => route('student.dashboard', ['tab' => 'applications', $target => $row['application_id']], absolute: false),
                 'category' => $released ? 'Audition result released' : 'Video correction',
                 'icon' => $released ? 'clipboard-check' : 'video',
                 'color' => $released ? '#2563EB' : '#B45309',
-                'msg' => $released
-                    ? 'OCA released the final audition result for ' . $row['application_code'] . '.'
-                    : 'OCA requested a new audition video for ' . $row['application_code'] . '.',
+                'msg' => $message,
                 'time' => time_ago($row['changed_at']),
             ];
         }, $stmt->fetchAll());

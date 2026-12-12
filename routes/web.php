@@ -11,6 +11,7 @@ use App\Http\Controllers\EventsController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SpartanController;
 use App\Http\Controllers\StudentDashboardController;
+use App\Http\Controllers\StudentArchiveController;
 use App\Http\Controllers\TrackController;
 use App\Http\Controllers\AdmissionAppealController;
 use App\Http\Controllers\FacultyComplianceController;
@@ -122,6 +123,8 @@ Route::get('/notifications/audition-videos', AuditionVideoNotificationController
 // ---------------- Admin ----------------
 Route::middleware('role:admin')->group(function () {
     Route::get('/admin/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+    Route::post('/admin/student-archive', [StudentArchiveController::class, 'update'])->name('admin.student-archive.update');
+    Route::get('/admin/events', [AdminDashboardController::class, 'index'])->name('admin.events.index');
     Route::get('/admin/dashboard/attention', [AdminDashboardController::class, 'attention'])->name('admin.dashboard.attention');
     Route::get('/admin/applications/directory', [AdminDashboardController::class, 'applicationDirectory'])->name('admin.applications.directory');
     Route::get('/admin/reports/export', [AdminReportController::class, 'export'])->name('admin.reports.export');
@@ -136,8 +139,11 @@ Route::middleware('role:admin')->group(function () {
     Route::post('/admin/events/save', [AdminOpsController::class, 'events'])->name('admin.events.save');
     Route::post('/admin/events/attendance', [AdminOpsController::class, 'attendance'])->name('admin.events.attendance');
     Route::post('/admin/events/checkin', [AdminOpsController::class, 'checkin'])->name('admin.events.checkin');
+    Route::get('/admin/events/{eventId}/practice-rsvps', [AdminOpsController::class, 'eventPracticeRoster'])
+        ->whereNumber('eventId')->name('admin.events.practice-rsvps');
     Route::post('/admin/announcements', [AdminOpsController::class, 'announcements'])->name('admin.announcements');
     Route::post('/admin/faculty-complaints', [FacultyComplianceController::class, 'update'])->name('admin.faculty-complaints');
+    Route::post('/admin/trainer-accounts', [AdminOpsController::class, 'createTrainerAccount'])->name('admin.trainer-accounts');
     Route::post('/admin/trainer-evaluations', [AdminOpsController::class, 'trainerEvaluations'])->name('admin.trainer-evaluations');
     Route::post('/admin/trainer-engagements', [AdminOpsController::class, 'trainerEngagements'])->name('admin.trainer-engagements');
     Route::post('/admin/honoraria', [AdminOpsController::class, 'honoraria'])->name('admin.honoraria');
@@ -154,6 +160,9 @@ Route::middleware('role:admin')->group(function () {
     Route::post('/admin/bantog-evaluators', [AdminOpsController::class, 'bantogEvaluators'])->name('admin.bantog-evaluators');
     Route::post('/admin/partnerships', [AdminOpsController::class, 'partnerships'])->name('admin.partnerships');
     Route::post('/admin/equipment', [AdminOpsController::class, 'equipmentItems'])->name('admin.equipment');
+    Route::post('/admin/equipment-loans', [\App\Http\Controllers\EquipmentLoanController::class, 'store'])->name('admin.equipment-loans.store');
+    Route::post('/admin/equipment-loans/{loanId}/return', [\App\Http\Controllers\EquipmentLoanController::class, 'receive'])
+        ->whereNumber('loanId')->name('admin.equipment-loans.receive');
     Route::post('/admin/equipment-maintenance', [AdminOpsController::class, 'equipmentMaintenance'])->name('admin.equipment-maintenance');
     Route::post('/admin/procurement', [AdminOpsController::class, 'procurementRequests'])->name('admin.procurement');
     Route::post('/admin/resource-sharing', [AdminOpsController::class, 'resourceShareRequests'])->name('admin.resource-sharing');
@@ -164,6 +173,16 @@ Route::middleware('role:admin')->group(function () {
     Route::post('/admin/landing-gallery', [\App\Http\Controllers\LandingGalleryController::class, 'store'])->name('admin.landing-gallery.store');
     Route::post('/admin/landing-gallery/manage', [\App\Http\Controllers\LandingGalleryController::class, 'update'])->name('admin.landing-gallery.manage');
     Route::post('/admin/qeo-measurements', [AdminOpsController::class, 'qeoMeasurements'])->name('admin.qeo-measurements');
+    Route::post('/admin/qeo-measurements/{measurementId}/verify', [AdminOpsController::class, 'verifyQeoMeasurement'])
+        ->whereNumber('measurementId')->name('admin.qeo-measurements.verify');
+    Route::post('/admin/rpag-members', [RpagMemberController::class, 'storeMember'])->name('admin.rpag-members.store');
+    Route::get('/admin/rpag-members/onboarding/{applicationId}', [AuditionOnboardingController::class, 'show'])
+        ->whereNumber('applicationId')->name('admin.rpag-members.onboarding.show');
+    Route::post('/admin/rpag-members/onboarding/{applicationId}', [AuditionOnboardingController::class, 'store'])
+        ->whereNumber('applicationId')->name('admin.rpag-members.onboarding.store');
+    Route::get('/admin/rpag-members/onboarding-queue', [RpagMemberController::class, 'onboardingQueue'])->name('admin.rpag-members.onboarding-queue');
+    Route::post('/admin/rpag-members/student-search', [RpagMemberController::class, 'searchStudents'])->name('admin.rpag-members.student-search');
+    Route::post('/admin/rpag-members/recommendation', [RpagMemberController::class, 'recommendMember'])->name('admin.rpag-members.recommendation');
     Route::post('/admin/rpag-members/profile', [RpagMemberController::class, 'updateProfile'])->name('admin.rpag-members.profile');
     Route::post('/admin/rpag-members/participation', [RpagMemberController::class, 'storeParticipation'])->name('admin.rpag-members.participation');
     Route::post('/admin/rpag-members/reviews', [RpagMemberController::class, 'storeReview'])->name('admin.rpag-members.reviews');

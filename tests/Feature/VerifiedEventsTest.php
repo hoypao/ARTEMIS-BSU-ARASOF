@@ -23,8 +23,24 @@ class VerifiedEventsTest extends TestCase
         $keys=array_column(VerifiedUniversityEvents::all(),'source_key');
         $this->assertSame(count($keys),DB::table('events')->whereIn('source_key',$keys)->count());
         foreach ($before as $table=>$count) $this->assertSame($count,DB::table($table)->count(),$table.' must not change');
-        $this->assertSame(0,DB::table('events')->whereNotNull('source_key')->whereNotNull('event_time')->count());
-        $this->assertSame(0,DB::table('events')->whereNotNull('source_key')->whereNotNull('expected_attendees')->count());
+        $this->assertSame(0,DB::table('events')->whereIn('source_key',$keys)->whereNotNull('event_time')->count());
+        $this->assertSame(0,DB::table('events')->whereIn('source_key',$keys)->whereNotNull('expected_attendees')->count());
+    }
+
+    public function test_events_display_a_clean_pdf_url_for_previously_imported_sources(): void
+    {
+        $this->artisan('artemis:import-verified-events', ['--apply' => true])->assertExitCode(0);
+        $sourceKey = EventRegistration::PRACTICE_SOURCE_KEY;
+        $event = DB::table('events')->where('source_key', $sourceKey)->first();
+        $cleanUrl = $event->source_url . '?download=1';
+        $savedUrl = $cleanUrl . '#page=3';
+        DB::table('events')->where('event_id', $event->event_id)->update(['source_url' => $savedUrl]);
+
+        $this->get('/events')->assertOk()->assertViewHas('eventsData', function ($events) use ($event, $cleanUrl) {
+            $displayedEvent = collect($events)->firstWhere('id', (int) $event->event_id);
+            return $displayedEvent['sourceUrl'] === $cleanUrl;
+        });
+        $this->assertDatabaseHas('events', ['event_id' => $event->event_id, 'source_url' => $savedUrl]);
     }
 
     public function test_closed_source_registration_cannot_be_bypassed_with_a_direct_request(): void
@@ -46,22 +62,49 @@ class VerifiedEventsTest extends TestCase
         $this->artisan('artemis:import-verified-events', ['--apply' => true])->assertExitCode(0);
         $event = DB::table('events')->where('source_key', EventRegistration::PRACTICE_SOURCE_KEY)->first();
         $defenseEvent = DB::table('events')->where('source_key', EventRegistration::DEFENSE_FEATURED_SOURCE)->first();
-        $newArchiveEvent = DB::table('events')->where('source_key', '123rd-charter-day-pb-2026')->first();
-        $otherId = DB::table('events')->where('source_key', 'pssfns3-2026')->value('event_id');
+        $newArchiveEvent = DB::table('events')->where('source_key', 'paskong-red-spartans-pb-2019')->first();
+        $strasucSource = 'strasuc-caf-closing-pb-2022';
+        $strasucEvent = DB::table('events')->where('source_key', $strasucSource)->first();
+        $this->assertSame('2019-12-06', $newArchiveEvent->event_date);
+        $this->assertSame('Completed', $newArchiveEvent->status);
+        $this->assertSame('2022-11-18', $strasucEvent->event_date);
+        $this->assertSame('Completed', $strasucEvent->status);
+        DB::table('event_practice_rsvps')->where('event_id', $defenseEvent->event_id)->delete();
+        $additionalPastIds = DB::table('events')->whereIn('source_key', [
+            'pssfns3-2026', 'nbdb-book-nook-visit-nasugbu-2026', 'steam-library-book-fair-pb-2026', '58th-commencement-nasugbu-2026',
+        ])->pluck('event_id');
         $student = (array) DB::table('users')->where('role', 'student')->first();
         $token = bin2hex(random_bytes(20));
         $request = ['event_id' => $event->event_id, 'action' => 'register', 'practice' => true, 'csrf_token' => $token];
         $sessionKey = 'event_rsvp_practice.' . $student['user_id'];
-        $practiceIds = [$event->event_id, $defenseEvent->event_id, $newArchiveEvent->event_id];
+        $practiceIds = [$event->event_id, $defenseEvent->event_id, $newArchiveEvent->event_id, $strasucEvent->event_id, ...$additionalPastIds];
         $attendanceBefore = DB::table('event_attendance')->whereIn('event_id', $practiceIds)->count();
 
+        $this->get('/events')->assertOk()->assertViewHas('eventsData', function ($events) use ($strasucSource) {
+            $row = collect($events)->firstWhere('practiceSource', $strasucSource);
+            return $row && $row['practiceOpen'] && !$row['practiceAvailable'];
+        });
+        $loginUrl = route('login', ['practice' => $strasucSource]);
+        $this->get($loginUrl)->assertOk()->assertSee('action="' . $loginUrl . '"', false);
+        $this->withSession(['_token' => $token])->post($loginUrl, ['_token' => $token])->assertRedirect($loginUrl);
         $this->withSession(['_token' => $token])->postJson('/events/rsvp', $request)->assertRedirect('/login');
+        DB::table('performer_profiles')->updateOrInsert(['user_id' => $student['user_id']], ['active_member' => 0]);
         $this->withSession(['user' => $student, '_token' => $token])->get('/student/dashboard')->assertSeeText('Practice RSVP');
+        $this->get('/events')->assertOk()->assertViewHas('eventsData', function ($events) use ($defenseEvent) {
+            $row = collect($events)->firstWhere('id', (int) $defenseEvent->event_id);
+            return $row['practiceRpagOnly'] && !$row['practiceAvailable'];
+        });
+        $this->postJson('/events/rsvp', ['event_id' => $defenseEvent->event_id] + $request)->assertForbidden();
+        DB::table('performer_profiles')->where('user_id', $student['user_id'])->update(['active_member' => 1]);
         $this->postJson('/events/rsvp', ['practice' => false] + $request)->assertStatus(409);
-        $this->postJson('/events/rsvp', ['event_id' => $otherId] + $request)->assertNotFound();
+        $this->assertCount(4, $additionalPastIds);
+        foreach ($additionalPastIds as $eventId) {
+            $this->postJson('/events/rsvp', ['event_id' => $eventId, 'practice' => false] + $request)->assertStatus(409);
+            $this->postJson('/events/rsvp', ['event_id' => $eventId] + $request)->assertOk()->assertJsonPath('registered', true);
+        }
         $this->postJson('/events/rsvp', $request)->assertOk()->assertJsonPath('registered', true)
             ->assertSessionHas($sessionKey, true);
-        $this->get('/events?practice=1')->assertOk()->assertSeeText('December 10, 2026')
+        $this->get('/events?practice=1')->assertOk()->assertSeeText('December 12, 2026')
             ->assertViewHas('eventsData', function ($events) use ($event, $defenseEvent) {
                 $rows = collect($events)->keyBy('id');
                 return $rows[$event->event_id]['practiceRegistered']
@@ -70,24 +113,84 @@ class VerifiedEventsTest extends TestCase
             });
         $this->postJson('/events/rsvp', ['event_id' => $defenseEvent->event_id] + $request)->assertOk()->assertJsonPath('registered', true);
         $this->postJson('/events/rsvp', ['event_id' => $newArchiveEvent->event_id] + $request)->assertOk()->assertJsonPath('registered', true);
+        $this->get($loginUrl)->assertRedirect(route('events', ['practice' => $strasucSource]));
+        $this->postJson('/events/rsvp', ['event_id' => $strasucEvent->event_id] + $request)->assertOk()->assertJsonPath('registered', true);
         $this->postJson('/events/rsvp', ['action' => 'cancel'] + $request)->assertOk()->assertJsonPath('registered', false)
             ->assertSessionMissing($sessionKey);
         $this->get('/events')->assertOk()
             ->assertViewHas('eventsData', fn ($events) => collect($events)->firstWhere('id', (int) $defenseEvent->event_id)['practiceRegistered']);
 
+        $rosterUrl = route('admin.events.practice-rsvps', $defenseEvent->event_id);
+        $bantogRequest = ['event_id' => $defenseEvent->event_id] + $request;
+        $this->getJson($rosterUrl)->assertRedirect(route('student.dashboard'));
+        $this->postJson('/events/rsvp', $bantogRequest)->assertOk()->assertJsonPath('registered', true);
+        $admin = (array) DB::table('users')->where('role', 'admin')->first();
+        $this->withSession(['user' => $admin])->getJson($rosterUrl)->assertOk()
+            ->assertJsonCount(1, 'participants')
+            ->assertJsonPath('participants.0.name', trim($student['first_name'] . ' ' . $student['last_name']));
+        $this->getJson(route('admin.events.practice-rsvps', $newArchiveEvent->event_id))->assertNotFound();
+        $this->withSession(['user' => $student])->postJson('/events/rsvp', ['action' => 'cancel'] + $bantogRequest)
+            ->assertOk()->assertJsonPath('registered', false);
+        $this->withSession(['user' => $admin])->getJson($rosterUrl)->assertOk()->assertJsonCount(0, 'participants');
+        $this->withSession(['user' => $student]);
+
         $this->assertSame($attendanceBefore, DB::table('event_attendance')->whereIn('event_id', $practiceIds)->count());
         $this->assertDatabaseHas('events', ['event_id' => $event->event_id, 'status' => 'Completed', 'registration_mode' => 'closed']);
 
-        $this->travelTo(Carbon::parse('2026-12-10 23:59:59', 'Asia/Manila'));
+        $this->travelTo(Carbon::parse('2026-12-12 23:59:59', 'Asia/Manila'));
         $this->postJson('/events/rsvp', $request)->assertOk()->assertJsonPath('registered', true);
-        $this->travelTo(Carbon::parse('2026-12-11 00:00:00', 'Asia/Manila'));
+        $this->travelTo(Carbon::parse('2026-12-13 00:00:00', 'Asia/Manila'));
         $this->get('/student/dashboard')->assertDontSeeText('Practice RSVP');
         $this->postJson('/events/rsvp', $request)->assertNotFound();
+        foreach ($additionalPastIds as $eventId) {
+            $this->postJson('/events/rsvp', ['event_id' => $eventId] + $request)->assertNotFound();
+        }
 
         $this->travelTo(Carbon::parse('2026-12-09 10:00:00', 'Asia/Manila'));
         $this->app->instance('env', 'production');
         $this->get('/student/dashboard')->assertDontSeeText('Practice RSVP');
         $this->postJson('/events/rsvp', $request)->assertNotFound();
+    }
+
+    public function test_local_defense_samples_show_both_statuses_and_close_after_december_12(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-12 23:59:59', 'Asia/Manila'));
+        $this->app->instance('env', 'local');
+        $student = (array) DB::table('users')->where('role', 'student')->first();
+        $token = bin2hex(random_bytes(20));
+        $this->withSession(['user' => $student, '_token' => $token]);
+
+        $samples = [];
+        $statuses = ['Ongoing', 'Upcoming', 'Ongoing', 'Upcoming'];
+        foreach (array_combine(EventRegistration::DEFENSE_SAMPLE_SOURCES, $statuses) as $source => $status) {
+            $eventId = DB::table('events')->insertGetId([
+                'title' => '[Sample] '.strtolower($status).' defense event',
+                'source_key' => $source,
+                'status' => $status,
+                'event_date' => $status === 'Ongoing' ? '2026-12-08' : '2026-12-12',
+                'event_end_date' => '2026-12-12',
+                'registration_mode' => 'closed',
+            ]);
+            $samples[$eventId] = $status;
+            $request = ['event_id' => $eventId, 'action' => 'register', 'csrf_token' => $token];
+            $this->postJson('/events/rsvp', $request)->assertStatus(409);
+            $this->postJson('/events/rsvp', $request + ['practice' => true])->assertOk()->assertJsonPath('registered', true);
+            $this->assertDatabaseMissing('event_attendance', ['event_id' => $eventId]);
+        }
+
+        $this->get('/events')->assertOk()->assertViewHas('eventsData', function ($events) use ($samples) {
+            $rows = collect($events)->keyBy('id');
+            foreach ($samples as $id => $status) {
+                if (!$rows->has($id) || $rows[$id]['status'] !== $status || !$rows[$id]['practiceRegistered']) return false;
+            }
+            return true;
+        });
+        $this->app->instance('env', 'production');
+        $this->get('/events')->assertOk()->assertDontSee('[Sample] ongoing defense event')->assertDontSee('[Sample] upcoming defense event');
+        $this->app->instance('env', 'local');
+        $this->travelTo(Carbon::parse('2026-12-13 00:00:00', 'Asia/Manila'));
+        $this->get('/events')->assertOk()->assertDontSee('[Sample] ongoing defense event')->assertDontSee('[Sample] upcoming defense event');
+        $this->postJson('/events/rsvp', $request + ['practice' => true])->assertNotFound();
     }
 
     public function test_import_catalogue_is_limited_to_verified_nasugbu_or_pablo_borbon_events(): void
@@ -128,7 +231,7 @@ class VerifiedEventsTest extends TestCase
         foreach (['benefit_records','event_attendance','qeo_measurements'] as $table) $counts[$table]=DB::table($table)->count();
         $competitionCount=DB::table('events')->where('status','Completed')->where('event_type','like','%Competition%')->count();
         $this->artisan('artemis:import-verified-events',['--apply'=>true])->assertExitCode(0);
-        $historical=array_filter(VerifiedUniversityEvents::all(),fn($event)=>$event['event_end_date']<'2026-10-21');
+        $historical=array_filter(VerifiedUniversityEvents::all(),fn($event)=>$event['event_date']>='2026-01-01' && $event['event_end_date']<'2026-10-21');
         $this->assertGreaterThanOrEqual(5,count($historical));
         foreach ($historical as $event) {
             $this->assertStringStartsWith('2026-',$event['event_date']);

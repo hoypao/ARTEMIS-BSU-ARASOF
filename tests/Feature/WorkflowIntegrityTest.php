@@ -23,6 +23,7 @@ class WorkflowIntegrityTest extends TestCase
 
         $this->assertNotNull($event, 'The connected rehearsal event must exist.');
         $this->assertNotNull($student, 'The existing Student Artist account must exist.');
+        $this->travelTo(\Illuminate\Support\Carbon::parse($event->event_end_date ?? $event->event_date, 'Asia/Manila')->setTime(12, 0));
 
         DB::table('event_attendance')->updateOrInsert(
             ['event_id' => $event->event_id, 'user_id' => $student->user_id],
@@ -61,6 +62,10 @@ class WorkflowIntegrityTest extends TestCase
         $this->postJson('/admin/events/checkin', $payload)
             ->assertStatus(409)
             ->assertJson(['error' => 'This student is already checked in.']);
+
+        $this->travel(1)->days();
+        $this->postJson('/admin/events/checkin', $payload)
+            ->assertConflict()->assertJsonPath('error', 'This event is no longer open for check-in.');
 
         $this->assertDatabaseHas('event_checkin_attempts', [
             'event_id' => $event->event_id,
@@ -264,7 +269,7 @@ class WorkflowIntegrityTest extends TestCase
         $this->post('/login', ['email' => 'jerico.mendoza@batstate-u.edu.ph', 'password' => 'trainer123']);
         $this->get('/trainer/dashboard?tab=auditions')
             ->assertOk()
-            ->assertSee('Assigned Applicant Reviews')
+            ->assertSee('Assigned applicant reviews')
             ->assertSee('MY ACTION QUEUE')
             ->assertSee('Application progress')
             ->assertSee('Stage 2 of 5')
@@ -830,6 +835,22 @@ class WorkflowIntegrityTest extends TestCase
         ]);
     }
 
+    public function test_pathfit_intake_accepts_requests_for_oca_review_without_faculty_accounts(): void
+    {
+        DB::table('users')->where('role', 'pathfit_faculty')->update(['status' => 'inactive']);
+        $type = DB::table('application_types')->where('code', 'pathfit_exemption')->first();
+
+        $this->post('/login', ['email' => 'maria.santos@g.batstate-u.edu.ph', 'password' => 'student123'])
+            ->assertRedirect('/student/dashboard');
+        $this->get('/student/dashboard?tab=applications')
+            ->assertOk()
+            ->assertSee('Submit your requirements for OCA review.')
+            ->assertDontSee('Contact OCA for new requests.');
+        $this->postJson('/applications/apply', ['type_id' => $type->type_id])
+            ->assertStatus(422)
+            ->assertSee('Written PATHFit Exemption Request');
+    }
+
     public function test_existing_pathfit_record_has_both_evidence_phases_and_transmits_grade_once(): void
     {
         $application = DB::table('applications')->where('application_code', 'APP-2026-020')->first();
@@ -861,48 +882,47 @@ class WorkflowIntegrityTest extends TestCase
 
     public function test_event_rsvp_acknowledgments_manual_attendance_and_qr_prerequisites(): void
     {
-        $competition = DB::table('events')->whereIn('title', ['Culture and Arts Competition Participation', 'Inter-Campus Cultural Arts Competition 2026'])->first();
-        $juanId = DB::table('users')->where('email', '23-75900@g.batstate-u.edu.ph')->value('user_id');
-        $this->assertNotNull($competition);
-        // Exercise an open RSVP window, independent of the old fixture's calendar date.
-        DB::table('events')->where('event_id', $competition->event_id)->update([
-            'status'=>'Upcoming', 'event_date'=>now()->addWeek()->toDateString(), 'registration_mode'=>'internal',
+        $student = (array) DB::table('users')->where('role', 'student')->where('status', 'active')
+            ->whereNull('graduation_archived_at')->first();
+        unset($student['password_hash'], $student['qr_token']);
+        $eventId = DB::table('events')->insertGetId([
+            'title' => 'Intercampus Arts Competition',
+            'event_type' => 'Competition',
+            'status' => 'Upcoming',
+            'event_date' => now()->addWeek()->toDateString(),
+            'registration_mode' => 'internal',
+            'requires_travel' => true,
         ]);
 
-        $this->post('/login', ['email' => '23-75900@g.batstate-u.edu.ph', 'password' => 'student123']);
-        $this->postJson('/events/rsvp', ['event_id' => $competition->event_id, 'action' => 'cancel'])->assertOk();
-        $this->postJson('/events/rsvp', ['event_id' => $competition->event_id, 'action' => 'register'])
+        $this->withSession(['user' => $student]);
+        $this->postJson('/events/rsvp', ['event_id' => $eventId, 'action' => 'cancel'])->assertConflict();
+        $this->postJson('/events/rsvp', ['event_id' => $eventId, 'action' => 'register'])
             ->assertStatus(409)->assertJsonPath('requires_travel', true);
         $this->postJson('/events/rsvp', [
-            'event_id' => $competition->event_id,
+            'event_id' => $eventId,
             'action' => 'register',
             'travel_acknowledged' => true,
         ])->assertStatus(409)->assertJsonPath('requires_conduct', true);
         $this->postJson('/events/rsvp', [
-            'event_id' => $competition->event_id,
+            'event_id' => $eventId,
             'action' => 'register',
             'travel_acknowledged' => true,
             'conduct_acknowledged' => true,
         ])->assertOk();
-        $attendance = DB::table('event_attendance')->where('event_id', $competition->event_id)->where('user_id', $juanId)->first();
+        $attendance = DB::table('event_attendance')->where('event_id', $eventId)->where('user_id', $student['user_id'])->first();
         $this->assertSame('Registered', $attendance->status);
         $this->assertNotNull($attendance->travel_acknowledged_at);
         $this->assertNotNull($attendance->conduct_acknowledged_at);
 
         $this->get('/logout');
-        $rehearsalAttendance = DB::table('event_attendance')
-            ->join('events', 'events.event_id', '=', 'event_attendance.event_id')
-            ->whereIn('events.title', ['RPAG Special Training: Rehearsal', 'RPAG General Rehearsal and Attendance Validation'])
-            ->where('event_attendance.status', 'Registered')
-            ->select('event_attendance.*')->first();
         $this->post('/login', ['email' => 'admin@batstate-u.edu.ph', 'password' => 'admin123']);
         $this->postJson('/admin/events/attendance', [
-            'attendance_id' => $rehearsalAttendance->attendance_id,
+            'attendance_id' => $attendance->attendance_id,
             'status' => 'Absent',
             'notes' => 'Absence recorded with an operational attendance note.',
         ])->assertOk();
         $this->assertDatabaseHas('event_attendance', [
-            'attendance_id' => $rehearsalAttendance->attendance_id,
+            'attendance_id' => $attendance->attendance_id,
             'status' => 'Absent',
             'notes' => 'Absence recorded with an operational attendance note.',
         ]);
@@ -966,7 +986,7 @@ class WorkflowIntegrityTest extends TestCase
         ]);
     }
 
-    public function test_existing_repeated_faculty_case_retains_its_oca_endorsement(): void
+    public function test_oca_can_close_an_endorsed_faculty_case_without_erasing_the_old_reference(): void
     {
         $complaintId = 4;
         $this->assertDatabaseHas('faculty_noncompliance_complaints', [
@@ -975,23 +995,25 @@ class WorkflowIntegrityTest extends TestCase
             'escalation_level' => 'Repeated Violation',
         ]);
 
-        $this->post('/login', ['email' => 'admin@batstate-u.edu.ph', 'password' => 'admin123']);
-        $this->postJson('/admin/faculty-complaints', [
-            'action' => 'start_review',
-            'complaint_id' => $complaintId,
-            'oca_review_notes' => 'Formal complaint, evidence reference, and prior offense record verified by OCA.',
-        ])->assertOk()->assertJsonPath('status', 'OCA Review');
-        $this->postJson('/admin/faculty-complaints', [
-            'action' => 'endorse',
-            'complaint_id' => $complaintId,
-            'endorsement_reference' => 'BatStateU-EN-04-2026-004',
-        ])->assertOk()->assertJsonPath('status', 'Endorsed to Dean');
-
-        $this->assertDatabaseHas('faculty_noncompliance_complaints', [
-            'complaint_id' => $complaintId,
+        DB::table('faculty_noncompliance_complaints')->where('complaint_id', $complaintId)->update([
             'status' => 'Endorsed to Dean',
             'endorsement_reference' => 'BatStateU-EN-04-2026-004',
         ]);
-        $this->assertSame(2, DB::table('faculty_noncompliance_history')->where('complaint_id', $complaintId)->count());
+        $this->post('/login', ['email' => 'admin@batstate-u.edu.ph', 'password' => 'admin123']);
+        $this->postJson('/admin/faculty-complaints', [
+            'action' => 'decide',
+            'complaint_id' => $complaintId,
+            'outcome' => 'Resolved',
+            'decision_basis' => 'OCA verified the prior records and documented case closure.',
+        ])->assertOk()->assertJsonPath('status', 'Resolved');
+
+        $this->assertDatabaseHas('faculty_noncompliance_complaints', [
+            'complaint_id' => $complaintId,
+            'status' => 'Resolved',
+            'endorsement_reference' => 'BatStateU-EN-04-2026-004',
+        ]);
+        $this->assertDatabaseHas('faculty_noncompliance_history', [
+            'complaint_id' => $complaintId, 'from_status' => 'Endorsed to Dean', 'to_status' => 'Resolved',
+        ]);
     }
 }

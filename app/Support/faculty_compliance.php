@@ -8,12 +8,19 @@
  * manually tally prior complaints against the same faculty member.
  */
 
-function determine_escalation_level(PDO $pdo, string $facultyName): string
+function determine_escalation_level(PDO $pdo, string $facultyName, ?string $college = null): string
 {
-    // Any earlier complaint on file for this faculty member (regardless of how it
-    // was resolved) is enough to treat the new one as a repeat offense.
-    $stmt = $pdo->prepare('SELECT COUNT(*) FROM faculty_noncompliance_complaints WHERE LOWER(TRIM(faculty_name)) = LOWER(TRIM(:name))');
-    $stmt->execute(['name' => $facultyName]);
+    $sql = "SELECT COUNT(*) FROM faculty_noncompliance_complaints
+            WHERE LOWER(TRIM(faculty_name)) = LOWER(TRIM(:name))
+              AND status <> 'Invalid - Closed'
+              AND COALESCE(validity_decision, 'Pending') <> 'Invalid'";
+    $params = ['name' => $facultyName];
+    if ($college !== null) {
+        $sql .= ' AND LOWER(TRIM(college)) = LOWER(TRIM(:college))';
+        $params['college'] = $college;
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
     $priorCount = (int) $stmt->fetchColumn();
     return $priorCount >= 1 ? 'Repeated Violation' : 'First Violation';
 }

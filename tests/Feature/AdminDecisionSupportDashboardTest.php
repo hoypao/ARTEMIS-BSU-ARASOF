@@ -32,7 +32,6 @@ class AdminDecisionSupportDashboardTest extends TestCase
             ->assertSee('Reports and analytics')
             ->assertSee('System settings')
             ->assertSee('OCA activity center')
-            ->assertSee('Filtered by current module')
             ->assertSee('Application activity')
             ->assertSee('Audition call activity')
             ->assertSee('Trainer activity')

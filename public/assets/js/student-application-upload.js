@@ -110,7 +110,7 @@
         request.addEventListener('load', () => {
             const response = request.response;
             if (request.status === 201 && response?.submitted === true) {
-                showProgress('Application submitted. Opening your dashboard…', 100);
+                showProgress('Application submitted. Opening My Applications…', 100);
                 window.location.assign(form.dataset.uploadCompleteUrl);
                 return;
             }

@@ -73,7 +73,7 @@ class PanelStudentJourneyTest extends TestCase
             ->assertSeeText('New or first-year student?')->assertSeeText('Audition calls')
             ->assertDontSeeText('Culture and Arts Development Manual · WI-OCA-03, WI-OCA-04, WI-OCA-05 and WI-OCA-10')
             ->assertSeeText('Membership alone does not automatically grant a financial benefit.')
-            ->assertSeeText('Event date · Soonest first')->assertSeeText('Latest from OCA')
+            ->assertSeeText('Event date · Soonest first')->assertSeeText('Announcements')
             ->assertSeeText('PATHFit')->assertDontSee('data-open-progress-stage', false);
     }
 

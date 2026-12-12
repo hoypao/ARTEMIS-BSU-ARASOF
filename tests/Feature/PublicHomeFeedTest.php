@@ -22,7 +22,7 @@ class PublicHomeFeedTest extends TestCase
         $this->withSession(['user'=>$student])->get('/')->assertOk()->assertViewHas('isStudent',true)
             ->assertSeeText('Your student space, all in one place.')->assertSeeText('Go to Dashboard')
             ->assertSeeText('Your ARTEMIS updates, in one view.')->assertSeeText('Explore auditions')
-            ->assertSee('student/dashboard?tab=applications#audition-calls', false)
+            ->assertSee('href="'.e(route('student.dashboard', ['tab' => 'applications', 'focus' => 'audition-calls'])).'"', false)
             ->assertSeeText('Open my workspace')->assertSeeText('View my application updates')
             ->assertSee('href="'.e(route('student.dashboard', ['tab'=>'applications'])).'"', false)
             ->assertSee('student/dashboard?tab=profile', false)
@@ -72,7 +72,7 @@ class PublicHomeFeedTest extends TestCase
                 ['title'=>'Incorrect future completion','status'=>'Completed','event_date'=>'2026-12-08','event_end_date'=>'2026-12-08','location'=>'Pablo Borbon','event_type'=>'Performance','registration_mode'=>'closed','source_url'=>'https://example.org/future'],
             ]);
             $before=DB::table('event_attendance')->count();
-            $this->get('/')->assertOk()->assertSeeText('October 21–23, 2026')->assertSeeText('Recent campus activities')
+            $this->get('/')->assertOk()->assertSeeText('October 21–23, 2026')->assertSeeText('Latest News & Updates')
                 ->assertSeeText('Concluded dance performance')->assertDontSeeText('Incorrect future completion')
                 ->assertViewHas('upcomingEvents',fn($events)=>count($events)===1)
                 ->assertViewHas('recentEvents',fn($events)=>count($events)===1 && $events[0]['title']==='Concluded dance performance')
@@ -130,13 +130,15 @@ class PublicHomeFeedTest extends TestCase
         }
         $response = $this->get('/');
         $response->assertOk()->assertViewHas('upcomingEvents', fn ($events) => count($events) === 3 && $events[0]['title'] === 'Campus Arts Gathering')
-            ->assertSeeTextInOrder(['Ongoing and upcoming events', 'Campus Arts Gathering', 'Upcoming', 'Current campus activity 1', 'Happening now'])
+            ->assertSeeTextInOrder(['Cultural Calendar', 'Campus Arts Gathering', 'Upcoming', 'Current campus activity 1', 'Happening now'])
             ->assertDontSee('Previous Arts Gathering')->assertDontSee('Planning Arts Gathering')
             ->assertDontSee('Cancelled Arts Gathering')->assertDontSee('[VALIDATION] Arts Gathering')->assertDontSee('Sample Arts Gathering');
         $this->get('/events')->assertOk()->assertDontSee('[VALIDATION] Arts Gathering')->assertDontSee('Sample Arts Gathering');
         DB::table('events')->where('event_id', $ids[0])->update(['status' => 'Completed']);
         $this->get('/')->assertOk()
-            ->assertSeeTextInOrder(['Cultural Calendar', 'Happening now · No new dates announced yet', 'Current campus activity 1']);
+            ->assertSeeTextInOrder(['Cultural Calendar', 'Current campus activity 1', 'Happening now'])
+            ->assertSee('href="'.e(route('events', ['focus' => 'calendar'])).'"', false)
+            ->assertDontSee('#eventExplorer', false);
     }
     public function test_only_known_rescheduled_samples_can_be_displayed_with_a_sample_label(): void
     {

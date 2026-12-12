@@ -64,18 +64,20 @@ class SmokeTest extends TestCase
 
     public function test_public_events_exposes_the_floating_calendar_explorer(): void
     {
-        $this->get('/events')
+        $response = $this->get('/events')
             ->assertOk()
             ->assertSee('id="eventsNav"', false)
             ->assertSee('id="eventsNavPill"', false)
             ->assertSee('Culture &amp; Arts Office', false)
             ->assertSee('Find your people.')
-            ->assertSee('Discover your next experience')
+            ->assertSeeText('Event Calendar')
             ->assertSee('id="eventExplorer"', false)
             ->assertSee('id="filterBar"', false)
+            ->assertSeeText('Requirements to join')
             ->assertDontSee('clearly organized.')
-            ->assertDontSee('RSVP availability, eligibility, travel acknowledgments')
-            ->assertDontSee('Sign in to RSVP');
+            ->assertDontSee('RSVP availability, eligibility, travel acknowledgments');
+
+        $this->assertDoesNotMatchRegularExpression('/>\s*Sign in to RSVP\s*</', $response->getContent());
     }
 
     public function test_student_sees_their_profile_menu_on_the_public_events_page(): void

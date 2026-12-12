@@ -23,6 +23,7 @@ return [
             ['key' => 'equipment', 'label' => 'Equipment & Materials', 'icon' => 'boxes', 'purpose' => 'Inventory, procurement, sharing and care'],
         ]],
         ['label' => 'Quality & records', 'icon' => 'clipboard-check', 'items' => [
+            ['key' => 'student-archive', 'label' => 'Student Archive', 'icon' => 'archive', 'purpose' => 'Find and archive graduated students by SR code'],
             ['key' => 'compliance', 'label' => 'Faculty Compliance', 'icon' => 'shield-check', 'purpose' => 'Complaint review and Dean coordination'],
             ['key' => 'kpi', 'label' => 'QEO KPI', 'icon' => 'chart-no-axes-combined', 'purpose' => 'Quality objectives and accountable evidence'],
             ['key' => 'reports', 'label' => 'Reports', 'icon' => 'chart-bar-big', 'purpose' => 'Read-only rankings, analytics and exports'],

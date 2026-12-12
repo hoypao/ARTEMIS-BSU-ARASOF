@@ -19,3 +19,7 @@
 @media(prefers-contrast:more){.student-journey,.student-start-guide,.student-open-calls,.student-journey-stages>li{border-color:#687181}}
 
 .student-liquid #viewAppEvidenceAction.hidden{display:none!important}
+.student-post-order{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.65rem 0 .85rem;font-size:.82rem;color:#514956}
+.student-post-order select{min-height:38px;padding:.35rem .5rem;border:1px solid #e4dce1;border-radius:9px;background:#fff;color:inherit}
+.student-post-order button{min-height:38px;padding:.35rem .5rem}
+#audition-calls,#student-announcements{scroll-margin-top:100px}

@@ -60,6 +60,42 @@ class StudentWorkspaceOrganizationTest extends TestCase
             })->assertDontSee('OTHER-STUDENT-PRIVATE-NOTICE');
     }
 
+    public function test_oca_can_publish_readable_student_notices_and_limit_member_notices_to_active_members(): void
+    {
+        $student = $this->student();
+        $admin = (array) DB::table('users')->where('role', 'admin')->where('status', 'active')->first();
+        unset($admin['password_hash']);
+        DB::table('performer_profiles')->updateOrInsert(['user_id' => $student['user_id']], ['active_member' => 0]);
+        $this->withSession(['user' => $admin]);
+        $base = ['action' => 'save', 'type' => 'General'];
+        $this->postJson('/admin/announcements', $base + [
+            'title' => str_repeat('A', 201), 'content' => '', 'audience' => 'All Students',
+        ])->assertUnprocessable();
+
+        $message = 'Bring your music folder to the rehearsal.';
+        $studentNotice = $this->postJson('/admin/announcements', $base + [
+            'title' => 'Campus rehearsal update', 'content' => $message, 'audience' => 'All Students',
+        ])->assertOk()->json('announcement_id');
+        $memberMessage = 'Active performers should meet at Studio B.';
+        $memberNotice = $this->postJson('/admin/announcements', $base + [
+            'title' => 'RPAG rehearsal coordination', 'content' => $memberMessage, 'audience' => 'Active Members',
+        ])->assertOk()->json('announcement_id');
+        $this->assertDatabaseHas('announcements', ['announcement_id' => $memberNotice, 'posted_by' => $admin['user_id']]);
+
+        $this->withSession(['user' => $student])->get('/student/dashboard')->assertOk()
+            ->assertViewHas('announcements', function ($notices) use ($studentNotice, $memberNotice) {
+                $ids = array_map('intval', array_column($notices, 'announcement_id'));
+                return in_array($studentNotice, $ids, true) && !in_array($memberNotice, $ids, true);
+            })
+            ->assertSee('data-ann-id="'.$studentNotice.'"', false)
+            ->assertSee('class="student-announcement-message">'.$message, false)
+            ->assertDontSee($memberMessage);
+
+        DB::table('performer_profiles')->where('user_id', $student['user_id'])->update(['active_member' => 1]);
+        $this->get('/student/dashboard')->assertOk()
+            ->assertSee('class="student-announcement-message">'.$memberMessage, false);
+    }
+
     public function test_legacy_personal_notices_require_ownership_and_staff_notices_stay_private(): void
     {
         $notice = ['title'=>'Missing document: APP-2026-001','content'=>'Please replace the file.','tag'=>'Action Required','audience'=>'All Students'];

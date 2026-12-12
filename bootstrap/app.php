@@ -12,8 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(\App\Http\Middleware\RedirectRetiredPracticeHost::class);
+
         // Legacy-compatible CSRF check (accepts the `csrf_token` field name).
-        $middleware->web(replace: [
+        $middleware->web(append: [\App\Http\Middleware\RetireTestStudentSession::class], replace: [
             \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class => \App\Http\Middleware\VerifyCsrfToken::class,
         ]);
 

@@ -156,19 +156,25 @@ class ProspectiveAdmissionAppealWorkflowTest extends TestCase
             'oca_evaluation_reference' => 'OCA-EVAL-TEST-991',
         ])->assertOk()->assertJsonPath('status', 'For OCA Decision');
 
-        $this->postJson('/admin/admission-appeals', [
+        $approval = [
             'appeal_id' => self::SCRATCH_ID,
             'action' => 'approve',
             'remarks' => 'Approved after documented OCA screening and evaluation.',
             'decision_reference' => 'OCA-DECISION-TEST-991',
             'decision_date' => date('Y-m-d'),
-        ])->assertOk()->assertJsonPath('status', 'Approved');
+        ];
+        $this->postJson('/admin/admission-appeals', array_replace($approval, ['decision_reference' => '']))
+            ->assertUnprocessable();
+        $this->postJson('/admin/admission-appeals', $approval)->assertOk()->assertJsonPath('status', 'Approved');
 
         $this->assertDatabaseHas('admission_appeals', [
             'appeal_id' => self::SCRATCH_ID,
             'status' => 'Approved',
             'oca_evaluation_reference' => 'OCA-EVAL-TEST-991',
             'oca_decision_reference' => 'OCA-DECISION-TEST-991',
+            'vpaa_endorsement_reference' => null,
+            'president_approval_reference' => null,
+            'tao_handoff_reference' => null,
         ]);
         $this->assertDatabaseHas('admission_appeal_history', [
             'appeal_id' => self::SCRATCH_ID,
@@ -176,9 +182,22 @@ class ProspectiveAdmissionAppealWorkflowTest extends TestCase
             'to_status' => 'Approved',
             'actor_role' => 'admin',
         ]);
+
+        $this->postJson('/admin/admission-appeals', $approval)->assertConflict();
+        $this->postJson('/admin/admission-appeals', [
+            'appeal_id' => self::SCRATCH_ID,
+            'action' => 'record_tao_handoff',
+        ])->assertConflict();
+        $this->assertDatabaseMissing('admission_appeal_history', ['appeal_id' => self::SCRATCH_ID, 'action' => 'tao_handoff_recorded']);
+
+        $email = DB::table('admission_appeals')->where('appeal_id', self::SCRATCH_ID)->value('email');
+        $this->postJson('/track/lookup', [
+            'application_code' => 'APPEAL-'.str_pad((string) self::SCRATCH_ID, 5, '0', STR_PAD_LEFT),
+            'id_number' => $email,
+        ])->assertOk()->assertJsonPath('status', 'Approved');
     }
 
-    public function test_admin_workspace_explains_the_manual_authority_chain(): void
+    public function test_admin_workspace_exposes_only_oca_actions_for_active_appeals(): void
     {
         $this->loginAsOca();
 
@@ -195,6 +214,9 @@ class ProspectiveAdmissionAppealWorkflowTest extends TestCase
             'Legacy evidence gap',
         ] as $expected) {
             $this->assertStringContainsString($expected, $html);
+        }
+        foreach (['appealVpaaEndorsement', 'appealPresidentApproval', 'Record TAO handoff'] as $retiredControl) {
+            $this->assertStringNotContainsString($retiredControl, $html);
         }
     }
 

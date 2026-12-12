@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\EventRegistration;
+use App\Support\StudentSrCode;
 use Illuminate\Http\Request;
 use PDO;
 
@@ -14,17 +16,14 @@ use PDO;
  */
 class AuthController extends Controller
 {
-    private const STUDENT_CAMPUS_EMAIL_PATTERN = '/\A([0-9]{2}-[0-9]{4,10})@g\.batstate-u\.edu\.ph\z/i';
+    private const STUDENT_CAMPUS_EMAIL_PATTERN = '/\A('.StudentSrCode::PATTERN.')@g\.batstate-u\.edu\.ph\z/i';
 
     /** login.php — renders the form; redirects away if already logged in. */
     public function showLogin(Request $request)
     {
+        $signInQuery = $this->signInQuery($request);
         if (is_logged_in()) {
-            $user = current_user();
-            if ($user['role'] === 'student' && $request->query('section') === 'auditions') {
-                return redirect()->to(route('student.dashboard', ['tab' => 'applications']).'#audition-calls');
-            }
-            return redirect()->route(dashboard_route_for_role($user['role']));
+            return $this->signInDestination(current_user()['role'], $signInQuery);
         }
 
         $pageTitle = 'Login';
@@ -33,13 +32,13 @@ class AuthController extends Controller
         $oldEmail = session()->pull('old_email', $_COOKIE['artemis_remembered_email'] ?? '');
         $rememberChecked = !empty($_COOKIE['artemis_remembered_email']);
 
-        return view('pages.login', compact('pageTitle', 'error', 'success', 'oldEmail', 'rememberChecked'));
+        return view('pages.login', compact('pageTitle', 'error', 'success', 'oldEmail', 'rememberChecked', 'signInQuery'));
     }
 
     /** actions/auth/login_action.php */
     public function login(Request $request)
     {
-        $section = $request->query('section') === 'auditions' ? ['section' => 'auditions'] : [];
+        $section = $this->signInQuery($request);
         $inputEmail = $request->input('email');
         $inputPassword = $request->input('password');
         $email = is_string($inputEmail) ? trim($inputEmail) : '';
@@ -84,6 +83,11 @@ class AuthController extends Controller
         }
 
         login_attempts_clear($pdo, $attemptEmail);
+        if (!empty($userRow['graduation_archived_at'])) {
+            flash_set('error', 'This student account is in the graduation archive. Contact OCA for access to your records.');
+            session(['old_email' => $email]);
+            return redirect()->route('login', $section);
+        }
         login_user($userRow);
 
         $cookieOptions = ['path' => '/', 'secure' => $request->secure(), 'httponly' => true, 'samesite' => 'Lax'];
@@ -111,14 +115,42 @@ class AuthController extends Controller
             );
         }
 
-        // Every authenticated role lands in its own working area. Sending only
-        // students back through the public home page made the "automatic
-        // dashboard" promise on the sign-in screen inaccurate and added an
-        // unnecessary second click before they could work.
-        if ($section && $userRow['role'] === 'student') {
-            return redirect()->to(route('student.dashboard', ['tab' => 'applications']).'#audition-calls');
+        return $this->signInDestination($userRow['role'], $section);
+    }
+
+    private function signInQuery(Request $request): array
+    {
+        $section = $request->query('section');
+        if (in_array($section, ['auditions', 'bantog-rsvp'], true)) {
+            return ['section' => $section];
         }
-        return redirect()->route(dashboard_route_for_role($userRow['role']));
+
+        $practice = $request->query('practice');
+        if (in_array($practice, EventRegistration::PRACTICE_SOURCES, true)) {
+            return ['practice' => $practice];
+        }
+
+        $event = $request->query('event');
+        return is_string($event) && preg_match('/\A[1-9][0-9]{0,9}\z/', $event) ? ['event' => $event] : [];
+    }
+
+    private function signInDestination(string $role, array $query)
+    {
+        if ($role === 'student') {
+            if (($query['section'] ?? null) === 'auditions') {
+                return redirect()->route('student.dashboard', ['tab' => 'applications', 'focus' => 'audition-calls']);
+            }
+            $practice = ($query['section'] ?? null) === 'bantog-rsvp'
+                ? EventRegistration::BANTOG_PRACTICE_SOURCE
+                : ($query['practice'] ?? null);
+            if ($practice && EventRegistration::practiceWindowIsOpen()) {
+                return redirect()->route('events', ['practice' => $practice]);
+            }
+            if (isset($query['event'])) {
+                return redirect()->route('events', ['event' => $query['event']]);
+            }
+        }
+        return redirect()->route(dashboard_route_for_role($role));
     }
 
     /** actions/auth/logout.php */

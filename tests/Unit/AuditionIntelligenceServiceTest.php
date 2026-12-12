@@ -149,32 +149,196 @@ class AuditionIntelligenceServiceTest extends TestCase
             'artemis.audition_intelligence.video_ai_model' => 'llama3.2-vision:test',
             'artemis.audition_intelligence.ollama_url' => 'http://127.0.0.1:11434',
         ]);
-        Http::fake([
-            'http://127.0.0.1:11434/api/generate' => Http::response([
-                'response' => json_encode([
-                    'rubricScores' => ['timing' => 17, 'technique' => 16, 'coordination' => 17, 'musicality' => 18, 'stage_presence' => 16],
-                    'summary' => 'Visual estimate only; audio and continuous motion require trainer review.',
-                    'observations' => [['frame' => 1, 'criterion' => 'technique', 'evidence' => 'Arms extended at shoulder height.']],
-                    'strengths' => ['Clear full-body movement', 'Consistent energy'],
-                    'improvements' => ['Refine transitions'],
-                    'confidence' => 72,
-                ]),
-            ], 200),
-        ]);
+        Http::fakeSequence('http://127.0.0.1:11434/api/generate')
+            ->push(['response' => json_encode(['dance' => true, 'observations' => [
+                ['criterion' => 'technique', 'level' => 'competent', 'evidence' => 'The arms extend evenly at shoulder height.'],
+                ['criterion' => 'technique', 'level' => 'exceptional', 'evidence' => 'Both elbows stay aligned during the reach.'],
+                ['criterion' => 'coordination', 'level' => 'strong', 'evidence' => 'The left arm counters the extended right leg.'],
+                ['criterion' => 'stage_presence', 'level' => 'exceptional', 'evidence' => 'The camera places the dancer centrally.'],
+            ]])])
+            ->push(['response' => json_encode(['dance' => true, 'observations' => [
+                ['criterion' => 'technique', 'level' => 'developing', 'evidence' => 'One knee bends inward during the landing.'],
+                ['criterion' => 'coordination', 'level' => 'strong', 'evidence' => 'Both arms align with the bent right knee.'],
+                ['criterion' => 'stage_presence', 'level' => 'competent', 'evidence' => 'The torso faces outward during the outward reach.'],
+            ]])])
+            ->push(['response' => json_encode(['dance' => true, 'observations' => [
+                ['criterion' => 'coordination', 'level' => 'exceptional', 'evidence' => 'Both arms align with the bent right knee! This suggests exceptional coordination.'],
+                ['criterion' => 'stage_presence', 'level' => 'limited', 'evidence' => 'The dancer is standing in a neutral pose with arms slightly extended.'],
+                ['criterion' => 'stage_presence', 'level' => 'exceptional', 'evidence' => 'The chest faces forward during a simple step.'],
+            ]])]);
         $frame = tempnam(sys_get_temp_dir(), 'artemis-frame-').'.jpg';
         file_put_contents($frame, base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABD/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/EB//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/EB//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/EB//2Q=='));
 
+        $second = tempnam(sys_get_temp_dir(), 'artemis-frame-');
+        $third = tempnam(sys_get_temp_dir(), 'artemis-frame-');
+        file_put_contents($second, 'second mock frame');
+        file_put_contents($third, 'third mock frame');
+
         try {
-            $result = app(AuditionIntelligenceService::class)->scoreDanceFrames([$frame], 24.17);
+            $service = app(AuditionIntelligenceService::class);
+            $static = $service->scoreDanceFrames([$frame, $frame], 24.17);
+            $this->assertSame(1, $static['frameCount']);
+            $this->assertEmpty($static['rubricScores'] ?? []);
+            $dark = $service->scoreDanceFrames([null, null], 24.17);
+            $this->assertSame(0, $dark['frameCount']);
+            $this->assertEmpty($dark['rubricScores'] ?? []);
+            Http::assertNothingSent();
+
+            $result = $service->scoreDanceFrames([$frame, $frame, $second, $third], 24.17, 1.90);
             $this->assertNotNull($result);
             $this->assertNull($result['score']);
-            $this->assertSame(['technique' => 16.0], $result['rubricScores']);
-            $this->assertSame(12.085, $result['observations'][0]['timestampSeconds']);
-            $this->assertSame('ollama-vision-sampled-frames-v2', $result['engine']);
+            $this->assertSame(['technique' => 11.0, 'coordination' => 13.0, 'stage_presence' => 13.0], $result['rubricScores']);
+            $techniqueObservations = array_filter($result['observations'], fn ($item) => $item['criterion'] === 'technique');
+            $this->assertSame([4.921, 17.006], array_column($techniqueObservations, 'timestampSeconds'));
+            $this->assertCount(6, $result['observations']);
+            $this->assertSame('ollama-vision-sampled-frames-v9', $result['engine']);
             $this->assertArrayNotHasKey('decision', $result);
-            Http::assertSent(fn ($request) => count($request['images']) === 1 && is_array($request['format']));
+            Http::assertSentCount(3);
+            Http::assertSent(fn ($request) => count($request['images']) === 1 && is_array($request['format'])
+                && ($request['options']['seed'] ?? null) === 42);
         } finally {
             @unlink($frame);
+            @unlink($second);
+            @unlink($third);
+        }
+    }
+
+    public function test_repeatable_precision_can_score_strong_technique_without_a_difficulty_bonus(): void
+    {
+        config([
+            'artemis.audition_intelligence.video_ai_enabled' => true,
+            'artemis.audition_intelligence.video_ai_model' => 'local-vision:test',
+            'artemis.audition_intelligence.ollama_url' => 'http://127.0.0.1:11434',
+        ]);
+        $responses = Http::fakeSequence('http://127.0.0.1:11434/api/generate');
+        $samples = [];
+        try {
+            foreach ([
+                'The knee stays aligned as weight settles onto the front foot.',
+                'The torso stays centered while the feet switch support in a side step.',
+                'The dancer keeps the heel grounded and lowers the supporting knee smoothly.',
+            ] as $index => $evidence) {
+                $responses->push(['response' => json_encode(['dance' => true, 'observations' => [
+                    ['criterion' => 'technique', 'level' => 'strong', 'evidence' => $evidence],
+                ]])]);
+                $sample = tempnam(sys_get_temp_dir(), 'artemis-technique-');
+                $samples[] = $sample;
+                file_put_contents($sample, 'Movement sample '.$index);
+            }
+
+            $result = app(AuditionIntelligenceService::class)->scoreDanceFrames($samples, 12);
+            $this->assertSame(['technique' => 17.0], $result['rubricScores']);
+        } finally {
+            foreach ($samples as $sample) unlink($sample);
+        }
+    }
+
+    public function test_dance_review_excludes_preparation_across_the_whole_sample(): void
+    {
+        config([
+            'artemis.audition_intelligence.video_ai_enabled' => true,
+            'artemis.audition_intelligence.video_ai_model' => 'local-vision:test',
+            'artemis.audition_intelligence.ollama_url' => 'http://127.0.0.1:11434',
+        ]);
+        Http::fakeSequence('http://127.0.0.1:11434/api/generate')
+            ->push(['response' => json_encode(['dance' => true, 'observations' => [
+                ['criterion' => 'technique', 'level' => 'limited', 'evidence' => 'The performer has his hands on his jacket and his body slightly bent.'],
+                ['criterion' => 'coordination', 'level' => 'strong', 'evidence' => 'The arms and shoulders also move together.'],
+            ]])])
+            ->push(['response' => json_encode(['dance' => true, 'observations' => [
+                ['criterion' => 'technique', 'level' => 'competent', 'evidence' => 'The dancer pivots with the supporting knee aligned and both hands on his jacket.'],
+            ]])])
+            ->push(['response' => json_encode(['dance' => true, 'observations' => [
+                ['criterion' => 'technique', 'level' => 'developing', 'evidence' => 'The supporting knee dips inward during the weight transfer.'],
+            ]])])
+            ->push(['response' => json_encode(['dance' => true, 'observations' => [
+                ['criterion' => 'technique', 'level' => 'limited', 'evidence' => 'The performer is stepping back into filming position with arms down.'],
+            ]])]);
+        $samples = [];
+        foreach (range(1, 4) as $number) {
+            $file = tempnam(sys_get_temp_dir(), 'artemis-sample-');
+            file_put_contents($file, "Motion sample {$number}");
+            $samples[] = $file;
+        }
+
+        try {
+            $result = app(AuditionIntelligenceService::class)->scoreDanceFrames($samples, 12);
+            $this->assertSame(['technique' => 11.0], $result['rubricScores']);
+            $this->assertSame([4.5, 7.5], array_column($result['observations'], 'timestampSeconds'));
+            $this->assertStringNotContainsString('adjusting', strtolower($result['summary']));
+            $this->assertSame('motion-strip', $result['samplingMode']);
+        } finally {
+            foreach ($samples as $sample) @unlink($sample);
+        }
+    }
+
+    public function test_saved_sampled_frame_scores_cannot_suggest_timing_or_musicality(): void
+    {
+        $scores = ['timing' => 18, 'technique' => 9, 'musicality' => 18];
+        $findings = [
+            'rubricScores' => $scores,
+            'engine' => 'ollama-vision-sampled-frames-v2',
+            'observations' => array_map(fn ($criterion) => [
+                'criterion' => $criterion,
+                'timestampSeconds' => 5,
+                'evidence' => 'The knee bends inward on the visible step.',
+            ], array_keys($scores)),
+        ];
+
+        $this->assertSame(['technique' => 9.0], AuditionIntelligenceService::supportedRubricSuggestions($findings, 17));
+    }
+
+    public function test_local_timing_requires_measured_audio_and_multiple_timestamps(): void
+    {
+        $findings = [
+            'engine' => 'ollama-vision-sampled-frames-v7',
+            'rubricScores' => ['timing' => 10, 'musicality' => 12],
+            'danceRhythm' => ['method' => \App\Services\DanceRhythmEvidence::METHOD, 'scores' => ['timing' => 10, 'musicality' => 9]],
+            'observations' => [
+                ['criterion' => 'timing', 'timestampSeconds' => 5, 'evidence' => 'Visible movement was tracked close to a soundtrack beat.'],
+                ['criterion' => 'timing', 'timestampSeconds' => 9, 'evidence' => 'Another movement peak is near the soundtrack beat.'],
+                ['criterion' => 'musicality', 'timestampSeconds' => 9, 'evidence' => 'Movement response to a stronger accent.'],
+            ],
+        ];
+
+        $this->assertSame(['timing' => 10.0], AuditionIntelligenceService::supportedRubricSuggestions($findings, 17));
+        array_pop($findings['observations']);
+        array_pop($findings['observations']);
+        $this->assertSame([], AuditionIntelligenceService::supportedRubricSuggestions($findings, 17));
+    }
+
+    public function test_pose_and_soundtrack_scores_are_available_when_both_have_timestamped_evidence(): void
+    {
+        $scores = ['timing' => 13.0, 'musicality' => 8.0];
+        $findings = [
+            'engine' => 'ollama-vision-sampled-frames-v8',
+            'rubricScores' => $scores,
+            'danceRhythm' => ['method' => \App\Services\DanceRhythmEvidence::TRACKED_METHOD, 'scores' => $scores],
+            'observations' => [
+                ['criterion' => 'timing', 'timestampSeconds' => 4, 'evidence' => 'A tracked step lands near a detected beat.'],
+                ['criterion' => 'timing', 'timestampSeconds' => 8, 'evidence' => 'The next step also lands near a detected beat.'],
+                ['criterion' => 'musicality', 'timestampSeconds' => 9, 'evidence' => 'The dancer responds to a strong accent.'],
+                ['criterion' => 'musicality', 'timestampSeconds' => 13, 'evidence' => 'There is no visible change at another strong accent.'],
+            ],
+        ];
+
+        $this->assertSame($scores, AuditionIntelligenceService::supportedRubricSuggestions($findings, 18));
+    }
+
+    public function test_pending_or_unavailable_assessment_does_not_offer_stale_scores(): void
+    {
+        $findings = [
+            'engine' => 'ollama-vision-sampled-frames-v8',
+            'rubricScores' => ['technique' => 15],
+            'observations' => [
+                ['criterion' => 'technique', 'timestampSeconds' => 4, 'evidence' => 'The dancer lands with a stable supporting knee.'],
+                ['criterion' => 'technique', 'timestampSeconds' => 9, 'evidence' => 'The dancer transfers weight with an upright torso.'],
+            ],
+        ];
+
+        $this->assertSame(['technique' => 15.0], AuditionIntelligenceService::supportedRubricSuggestions($findings, 12));
+        foreach (['Pending', 'Unavailable', 'Not Configured'] as $status) {
+            $this->assertSame([], AuditionIntelligenceService::supportedRubricSuggestions($findings + ['aiScoringStatus' => $status], 12));
         }
     }
 
@@ -188,7 +352,7 @@ class AuditionIntelligenceServiceTest extends TestCase
         Http::fake([
             'http://127.0.0.1:11434/api/generate' => Http::response([
                 'response' => json_encode([
-                    'rubricScores' => ['timing' => 20, 'technique' => 20, 'coordination' => 20, 'musicality' => 20, 'stage_presence' => 20],
+                    'observations' => [],
                     'summary' => ',',
                     'strengths' => ['20'],
                     'improvements' => ['15'],
@@ -196,13 +360,17 @@ class AuditionIntelligenceServiceTest extends TestCase
                 ]),
             ], 200),
         ]);
-        $frame = tempnam(sys_get_temp_dir(), 'artemis-frame-').'.jpg';
-        file_put_contents($frame, 'jpeg');
+        $frame = tempnam(sys_get_temp_dir(), 'artemis-frame-');
+        $second = tempnam(sys_get_temp_dir(), 'artemis-frame-');
+        file_put_contents($frame, 'first mock frame');
+        file_put_contents($second, 'second mock frame');
 
         try {
-            $this->assertNull(app(AuditionIntelligenceService::class)->scoreDanceFrames([$frame], 24.17));
+            $this->assertNull(app(AuditionIntelligenceService::class)->scoreDanceFrames([$frame, $second], 24.17));
+            Http::assertSentCount(2);
         } finally {
             @unlink($frame);
+            @unlink($second);
         }
     }
 }

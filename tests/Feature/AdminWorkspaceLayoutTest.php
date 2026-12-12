@@ -6,6 +6,19 @@ use Tests\TestCase;
 
 class AdminWorkspaceLayoutTest extends TestCase
 {
+    public function test_admin_events_use_a_canonical_path_and_test_routes_are_retired(): void
+    {
+        $this->get('/admin/events/test')->assertNotFound();
+
+        $this->post('/login', ['email' => 'admin@batstate-u.edu.ph', 'password' => 'admin123'])->assertRedirect();
+        $this->get('/admin/dashboard?section=events')->assertRedirect(route('admin.events.index'));
+        $this->get('/admin/events')->assertOk()->assertSee('RSVP &amp; Attendance', false);
+        $this->get('/admin/events/test')->assertNotFound();
+        $this->get('/admin/applications/practice-documents/1')->assertNotFound();
+        $this->withSession(['local_test_student' => true])->get('/admin/dashboard')
+            ->assertRedirect(route('login'))->assertSessionMissing('user');
+    }
+
     public function test_admin_features_are_grouped_without_duplicate_modules_or_misplaced_controls(): void
     {
         $this->post('/login', ['email' => 'admin@batstate-u.edu.ph', 'password' => 'admin123'])->assertRedirect();
@@ -21,8 +34,8 @@ class AdminWorkspaceLayoutTest extends TestCase
                 $this->assertSame(1, $nodes->length);
             }
         }
-        $this->assertCount(16, $keys);
-        $this->assertCount(16, array_unique($keys));
+        $this->assertCount(17, $keys);
+        $this->assertCount(17, array_unique($keys));
         $this->assertSame(1, $xpath->query('//div[@data-section="applications"]//input[@id="evaluatorNameInput"]')->length);
         $this->assertSame(0, $xpath->query('//div[@data-section="reports"]//input[@id="evaluatorNameInput"]')->length);
         $this->assertSame(1, $xpath->query('//*[@id="applicationReviewEvidence"]//video[@id="viewAppVideo" and @controls]')->length);

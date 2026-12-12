@@ -42,7 +42,7 @@
     <section class="appeal-feedback appeal-success" aria-live="polite">
       <div class="appeal-feedback-icon" aria-hidden="true"><i data-lucide="check-circle-2"></i></div>
       <h2>Appeal submitted</h2>
-      <p>OCA will review your appeal and contact you by email.</p>
+      <p>OCA will review your evidence, decide your appeal, and send the result by email. You can also check your result using your appeal reference below.</p>
       <?php if ($referenceId): ?>
         <div class="appeal-reference">
           <span>Appeal reference</span>

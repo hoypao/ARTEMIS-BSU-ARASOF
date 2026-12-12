@@ -23,7 +23,7 @@ class SpartanAssistantTest extends TestCase
             ['Paano mag apply?', 'apply', 'Submit application'],
             ['Audtion requirements po', 'audition', 'Performer Profile'],
             ['Can I get an excuse letter?', 'academic', 'five days'],
-            ['How do I file an admission appeal?', 'appeal', 'TAO'],
+            ['How do I file an admission appeal?', 'appeal', 'OCA screens and evaluates your evidence, decides the appeal'],
             ['External invitation endorsement', 'external', 'OCA coordination'],
             ['How can I upload missing documents?', 'corrections', 'correction'],
             ['Ano ibig sabihin ng Pending?', 'status_meaning', 'waiting for review'],

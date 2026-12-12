@@ -19,6 +19,7 @@
   #bsuHymnWrap iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; }
   body { font-family: 'Inter', system-ui, sans-serif; }
   h1, h2 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.01em; text-wrap: balance; }
+  :is(#watch, #about, #services, #announcements, #siteFooter) { scroll-margin-top: 84px; }
   h2 { letter-spacing: -0.02em; }
 
   /* Hero slide crossfade — only the incoming slide ever fades (0→1), stacked on
@@ -70,7 +71,7 @@
   #eventPeekBackdrop.is-open { opacity: 1; }
   #eventPeek { z-index: 91; transition: transform 0.35s var(--ease-out-soft), opacity 0.35s var(--ease-out-soft); transform: translateY(24px); opacity: 0; }
   #eventPeek.is-open { transform: translateY(0); opacity: 1; }
-  body:has(#eventPeek.is-open) { overflow: hidden; }
+  html:has(#eventPeek.is-open) { overflow: hidden; }
 
   /* Keep the hero slideshow still for visitors who prefer reduced motion. */
   @media (prefers-reduced-motion: reduce) {
@@ -192,10 +193,10 @@
         <span class="public-nav-brand-copy"><strong>ARTEMIS</strong><small>Culture &amp; Arts Office</small></span>
       </a>
       <div class="public-nav-links" aria-label="Landing page sections">
-        <button type="button" class="scroll-to-btn" data-target="about">About</button>
-        <button type="button" class="scroll-to-btn" data-target="services">Services</button>
-        <button type="button" class="scroll-to-btn" data-target="announcements">Announcements</button>
-        <button type="button" class="scroll-to-btn" data-target="events">Events</button>
+        <button type="button" class="scroll-to-btn" data-scroll-to="about">About</button>
+        <button type="button" class="scroll-to-btn" data-scroll-to="services">Services</button>
+        <button type="button" class="scroll-to-btn" data-scroll-to="announcements">Announcements</button>
+        <button type="button" class="scroll-to-btn" data-scroll-to="events">Events</button>
       </div>
 
       <?php if ($isStudent): ?>
@@ -232,7 +233,8 @@
 <!-- HERO -->
 <section data-nav-tone="dark" id="heroSection" class="relative min-h-[70vh] md:min-h-screen flex items-center pt-20 overflow-hidden">
 <div class="hero-background absolute inset-0" aria-hidden="true"><div class="hero-slide is-active"><picture><source media="(max-width:767px)" srcset="<?= APP_URL ?>/assets/images/familypic-mobile.jpg"><img src="<?= APP_URL ?>/assets/images/familypic.jpg" alt="BatStateU ARASOF-Nasugbu Culture and Arts Office investiture ceremony" class="w-full h-full object-cover" style="object-position:center 25%;" fetchpriority="high"></picture><div class="absolute inset-0 hero-overlay"></div></div>
-<div class="hero-slide"><img src="https://images.unsplash.com/photo-1763656448109-033f71551cad?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxjdWx0dXJhbCUyMGRhbmNlJTIwcGVyZm9ybWFuY2UlMjBjb2xvcmZ1bHxlbnwxfHx8fDE3NzQ4NjA4NTl8MA&ixlib=rb-4.1.0&q=80&w=1080" alt="Filipino folk dance performance" class="w-full h-full object-cover"><div class="absolute inset-0 hero-overlay"></div></div><div class="hero-slide"><img src="https://images.unsplash.com/photo-1762158008445-8355e4137bd0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxtdXNpYyUyMGNob2lyJTIwc2luZ2luZyUyMHN0dWRlbnRzfGVufDF8fHx8MTc3NDk1MjY5NXww&ixlib=rb-4.1.0&q=80&w=1080" alt="University choir performance" class="w-full h-full object-cover"><div class="absolute inset-0 hero-overlay"></div></div>
+<div class="hero-slide" style="background-color:#180a0d;"><img src="{{ asset('assets/images/events/art-exhibit.jpg') }}" alt="BatStateU students at the Dangal art exhibit during the university’s 120th founding anniversary" class="w-full h-full object-cover" style="object-position:center 42%;"><div class="absolute inset-0 hero-overlay"></div></div>
+<div class="hero-slide"><img src="https://images.unsplash.com/photo-1762158008445-8355e4137bd0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxtdXNpYyUyMGNob2lyJTIwc2luZ2luZyUyMHN0dWRlbnRzfGVufDF8fHx8MTc3NDk1MjY5NXww&ixlib=rb-4.1.0&q=80&w=1080" alt="University choir performance" class="w-full h-full object-cover"><div class="absolute inset-0 hero-overlay"></div></div>
 </div>
 <div class="grain-overlay"></div>
 <div class="hero-intro-layout relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24"><div class="max-w-3xl hero-copy"><div class="hero-copy-slides">
@@ -271,7 +273,7 @@
   <a class="hero-arts-source" href="https://batstateu.edu.ph/campus-life/" target="_blank" rel="noopener noreferrer">Explore BatStateU cultural groups<i data-lucide="arrow-up-right" aria-hidden="true"></i><span class="sr-only"> (opens in a new tab)</span></a>
 </aside>
 </div>
-<a class="hero-scroll-cue" href="{{ $isStudent ? '#announcements' : '#watch' }}">
+<a class="hero-scroll-cue" href="{{ route('home', ['focus' => $isStudent ? 'announcements' : 'watch']) }}" data-scroll-to="{{ $isStudent ? 'announcements' : 'watch' }}">
   Scroll down
 </a>
 </section>
@@ -360,9 +362,9 @@
       </div>
       <nav class="footer-navigation" aria-label="Footer navigation">
         <h2>Explore ARTEMIS</h2>
-        <a href="#about" class="scroll-to-btn" data-target="about">About ARTEMIS</a>
-        <a href="#services" class="scroll-to-btn" data-target="services">Student services</a>
-        <a href="#announcements" class="scroll-to-btn" data-target="announcements">Announcements</a>
+        <a href="{{ route('home', ['focus' => 'about']) }}" class="scroll-to-btn" data-scroll-to="about">About ARTEMIS</a>
+        <a href="{{ route('home', ['focus' => 'services']) }}" class="scroll-to-btn" data-scroll-to="services">Student services</a>
+        <a href="{{ route('home', ['focus' => 'announcements']) }}" class="scroll-to-btn" data-scroll-to="announcements">Announcements</a>
         <a href="<?= e(APP_URL) ?>/events">Cultural events</a>
         <a href="<?= e(APP_URL) ?>/track">Track an application <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
       </nav>
@@ -396,7 +398,7 @@
     <div class="footer-bottom">
       <p>&copy; <?= date('Y') ?> ARTEMIS. All rights reserved.</p>
       <span>BatStateU ARASOF-Nasugbu · Culture and Arts Office</span>
-      <a href="#heroSection" class="scroll-to-btn footer-back-top" data-target="heroSection">Back to top <i data-lucide="arrow-up" aria-hidden="true"></i></a>
+      <a href="{{ route('home', ['focus' => 'heroSection']) }}" class="scroll-to-btn footer-back-top" data-scroll-to="heroSection">Back to top <i data-lucide="arrow-up" aria-hidden="true"></i></a>
     </div>
   </div>
 </footer>
@@ -404,19 +406,19 @@
 <!-- MOBILE BOTTOM NAV -->
 <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-100" style="box-shadow: 0 -2px 12px rgba(0,0,0,0.07); padding-bottom: env(safe-area-inset-bottom);">
   <div class="flex items-stretch">
-    <button type="button" class="scroll-to-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1 bg-transparent border-0" data-target="about">
+    <button type="button" class="scroll-to-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1 bg-transparent border-0" data-scroll-to="about">
       <div class="w-10 h-7 flex items-center justify-center rounded-lg"><i data-lucide="book-open" class="w-4 h-4" style="color:#9CA3AF;"></i></div>
       <span class="text-[10px] font-medium leading-none" style="color:#9CA3AF;">About</span>
     </button>
-    <button type="button" class="scroll-to-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1 bg-transparent border-0" data-target="services">
+    <button type="button" class="scroll-to-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1 bg-transparent border-0" data-scroll-to="services">
       <div class="w-10 h-7 flex items-center justify-center rounded-lg"><i data-lucide="star" class="w-4 h-4" style="color:#9CA3AF;"></i></div>
       <span class="text-[10px] font-medium leading-none" style="color:#9CA3AF;">Services</span>
     </button>
-    <button type="button" class="scroll-to-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1 bg-transparent border-0" data-target="announcements">
+    <button type="button" class="scroll-to-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1 bg-transparent border-0" data-scroll-to="announcements">
       <div class="w-10 h-7 flex items-center justify-center rounded-lg"><i data-lucide="bell" class="w-4 h-4" style="color:#9CA3AF;"></i></div>
       <span class="text-[10px] font-medium leading-none" style="color:#9CA3AF;">Notices</span>
     </button>
-    <button type="button" class="scroll-to-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1 bg-transparent border-0" data-target="events">
+    <button type="button" class="scroll-to-btn flex-1 flex flex-col items-center justify-center py-2.5 gap-1 bg-transparent border-0" data-scroll-to="events">
       <div class="w-10 h-7 flex items-center justify-center rounded-lg"><i data-lucide="calendar" class="w-4 h-4" style="color:#9CA3AF;"></i></div>
       <span class="text-[10px] font-medium leading-none" style="color:#9CA3AF;">Events</span>
     </button>
@@ -478,8 +480,8 @@
         <span class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i> <span id="eventPeekLocation"></span></span>
       </div>
       <a id="eventPeekSource" href="<?= e(route('events')) ?>" target="_blank" rel="noopener noreferrer" hidden>View original source <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" aria-hidden="true"></i></a>
-      <a href="<?= e(APP_URL) ?>/events" id="eventPeekCta" class="w-full py-3 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition-opacity active:opacity-80">
-        View All Events <i data-lucide="chevron-right" class="w-4 h-4"></i>
+      <a href="{{ route('events', ['focus' => 'calendar']) }}" id="eventPeekCta" class="guest-calendar-link">
+        View all events <i data-lucide="arrow-right" aria-hidden="true"></i>
       </a>
     </div>
   </div>
@@ -560,14 +562,6 @@ window.addEventListener('scroll', function () {
 }, { passive: true });
 updateScrollProgress();
 
-function scrollToSection(id) {
-  var el = document.getElementById(id);
-  if (!el) return;
-  var top = el.getBoundingClientRect().top + window.scrollY - 72;
-  window.scrollTo({ top: top, behavior: 'smooth' });
-}
-document.querySelectorAll('.scroll-to-btn').forEach(function (btn) { btn.addEventListener('click', function () { scrollToSection(btn.dataset.target); }); });
-
 function bindHomeProfileMenu(buttonId) {
   const button = document.getElementById(buttonId);
   if (!button) return;
@@ -613,7 +607,6 @@ function openEventPeek(idx) {
   var hasEventSource = ev.sourceUrl && /^https?:\/\//i.test(ev.sourceUrl);
   eventSource.hidden = !hasEventSource;
   eventSource.href = hasEventSource ? ev.sourceUrl : APP_URL + '/events';
-  document.getElementById('eventPeekCta').style.background = ev.color;
   eventPeek.classList.remove('hidden');
   eventPeekBackdrop.classList.remove('hidden');
   document.getElementById('eventPeekCloseBtn').focus({ preventScroll: true });
@@ -789,6 +782,7 @@ document.querySelectorAll('.event-register-btn').forEach(function (btn) {
 
 </script>
 <script src="<?= APP_URL ?>/assets/js/modern.js"></script>
+@include('partials.section_navigation')
 
 <script src="<?= APP_URL ?>/assets/js/landing-gallery.js?v=<?= filemtime(public_path('assets/js/landing-gallery.js')) ?>"></script>
 <script src="<?= APP_URL ?>/assets/js/home-polish.js?v=<?= filemtime(public_path('assets/js/home-polish.js')) ?>"></script>

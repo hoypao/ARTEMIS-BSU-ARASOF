@@ -18,7 +18,7 @@ class CulturalProgramController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['error' => $validator->errors()->first(), 'errors' => $validator->errors()], 422);
             }
-            return redirect(route('events').'#programExplorer')->withErrors($validator);
+            return redirect()->route('events', ['focus' => 'programs'])->withErrors($validator);
         }
         $input = $validator->validated();
         $program = DB::table('cultural_programs')->where('program_id', $input['program_id'])->first();
@@ -38,6 +38,6 @@ class CulturalProgramController extends Controller
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'message' => $message]);
         }
-        return redirect(route('events').'#programExplorer')->with('program_status', $message);
+        return redirect()->route('events', ['focus' => 'programs'])->with('program_status', $message);
     }
 }

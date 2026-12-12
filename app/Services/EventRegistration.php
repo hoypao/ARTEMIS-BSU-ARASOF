@@ -5,28 +5,59 @@ namespace App\Services;
 final class EventRegistration
 {
     public const PRACTICE_SOURCE_KEY = 'cegt-daegu-nasugbu-2026';
-    public const DEFENSE_FEATURED_SOURCE = 'bantog-pista-sa-nayon-pb-2026';
-    public const PRACTICE_END_DATE = '2026-12-10';
+    public const BANTOG_PRACTICE_SOURCE = 'bantog-pista-sa-nayon-pb-2026';
+    public const DEFENSE_FEATURED_SOURCE = self::BANTOG_PRACTICE_SOURCE;
+    public const PRACTICE_END_DATE = '2026-12-12';
+    public const DEFENSE_SAMPLE_SOURCES = [
+        'artemis-defense-visual-arts-gallery-2026',
+        'artemis-defense-stage-workshop-2026',
+        'artemis-defense-vocal-practice-2026',
+        'artemis-defense-folk-dance-workshop-2026',
+    ];
     public const PRACTICE_SOURCES = [
         self::PRACTICE_SOURCE_KEY,
         self::DEFENSE_FEATURED_SOURCE,
         'reel-or-real-ddt-pb-2026',
         'wikamalayan-ddt-pb-2026',
         'isvsp-ddt-cultural-performance-pb-2026',
-        'nbdb-book-nook-visit-nasugbu-2026',
         'tuloy-be-a-borbonian-2026',
+        '123rd-charter-day-pb-2026',
+        'paskong-red-spartans-pb-2019',
+        'strasuc-caf-closing-pb-2022',
+        'pssfns3-2026',
+        'nbdb-book-nook-visit-nasugbu-2026',
         'steam-library-book-fair-pb-2026',
         '58th-commencement-nasugbu-2026',
-        '123rd-charter-day-pb-2026',
+        ...self::DEFENSE_SAMPLE_SOURCES,
     ];
 
-    public static function canPractice(array $event): bool
+    public static function practiceWindowIsOpen(): bool
     {
         return app()->isLocal()
-            && now('Asia/Manila')->toDateString() <= self::PRACTICE_END_DATE
+            && now('Asia/Manila')->toDateString() <= self::PRACTICE_END_DATE;
+    }
+
+    public static function isDefenseSample(array $event): bool
+    {
+        return in_array($event['source_key'] ?? null, self::DEFENSE_SAMPLE_SOURCES, true);
+    }
+
+    public static function practiceRequiresRpag(array $event): bool
+    {
+        return ($event['source_key'] ?? null) === self::BANTOG_PRACTICE_SOURCE;
+    }
+
+    public static function canPractice(array $event, bool $hasActiveRpagMembership = false): bool
+    {
+        $status = $event['status'] ?? '';
+        $eligibleStatus = $status === 'Completed'
+            || (self::isDefenseSample($event) && in_array($status, ['Upcoming', 'Ongoing'], true));
+
+        return self::practiceWindowIsOpen()
             && in_array($event['source_key'] ?? null, self::PRACTICE_SOURCES, true)
-            && $event['status'] === 'Completed'
-            && $event['registration_mode'] === 'closed'
+            && $eligibleStatus
+            && ($event['registration_mode'] ?? null) === 'closed'
+            && (!self::practiceRequiresRpag($event) || $hasActiveRpagMembership)
             && PublicFeedVisibility::event($event);
     }
 
@@ -64,9 +95,22 @@ final class EventRegistration
             && ($event['event_end_date'] ?? $event['event_date']) < $today;
     }
 
+    public static function sourceUrl(array $event): ?string
+    {
+        $url = $event['source_url'] ?? null;
+        if ($url === null || !preg_match('~^https?://~i', $url)) {
+            return $url;
+        }
+
+        $path = parse_url($url, PHP_URL_PATH);
+        return is_string($path) && str_ends_with(strtolower($path), '.pdf')
+            ? explode('#', $url, 2)[0]
+            : $url;
+    }
+
     public static function externalJoinUrl(array $event, string $today): ?string
     {
-        $url = $event['source_url'] ?? '';
+        $url = self::sourceUrl($event) ?? '';
         if (($event['registration_mode'] ?? null) !== 'external'
             || !in_array($event['status'], ['Upcoming', 'Ongoing'], true)
             || $event['event_date'] > $today

@@ -18,7 +18,6 @@
   body { font-family: 'Inter', system-ui, sans-serif; }
   html { scroll-behavior:smooth; }
   body.events-public { overflow-x:clip; color:#252734; background:linear-gradient(180deg,#f8f6f4 0%,#f4f2ef 100%) !important; }
-  #eventExplorer { overflow:visible; scroll-margin-top:90px; }
   .events-hero { min-height:530px; background:#1d0a0f; }
   .events-hero-image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 32%; filter:saturate(.82) contrast(1.04); }
   .events-hero-overlay { position:absolute; inset:0; background:linear-gradient(90deg,rgba(34,5,11,.95) 0%,rgba(67,7,18,.9) 48%,rgba(89,10,25,.66) 100%),linear-gradient(180deg,rgba(10,5,7,.12),rgba(10,5,7,.55)); }
@@ -49,13 +48,6 @@
   .event-card .view-details-arrow { transition: transform 0.25s var(--ease-out-soft, ease-out); }
   .event-card:hover .view-details-arrow { transform: translateX(3px); }
 
-  /* Persistent task toolbar: event search and filters remain available while browsing. */
-  #filterBar { position:relative; top:auto; z-index:auto; }
-  .events-filter-shell { border-color:rgba(91,76,80,.1) !important; border-radius:18px !important; background:rgba(255,255,255,.88) !important; box-shadow:0 18px 35px -31px rgba(31,25,26,.65) !important; backdrop-filter:blur(22px) saturate(145%); -webkit-backdrop-filter:blur(22px) saturate(145%); }
-  .events-section-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin:2rem 0 1rem; }
-  .events-section-heading span { color:#a21125; font-size:.62rem; font-weight:800; letter-spacing:.08em; }
-  .events-section-heading h2 { margin-top:.2rem; color:#242633; font-size:1.4rem; font-weight:750; letter-spacing:-.025em; }
-  .events-section-heading p { margin-top:.25rem; color:#747c89; font-size:.7rem; }
   .event-card-modern { position:relative; border:1px solid rgba(91,76,80,.1) !important; border-radius:18px !important; background:#fff; box-shadow:0 16px 34px -30px rgba(30,22,24,.72) !important; transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s ease,border-color .25s ease; }
   .event-card-modern:hover { transform:translateY(-4px); border-color:rgba(177,18,38,.18) !important; box-shadow:0 24px 44px -30px rgba(80,20,31,.5) !important; }
   .event-card-media { position:relative; height:176px; overflow:hidden; background:#ece7e5; }
@@ -143,14 +135,10 @@
     .events-hero-content { grid-template-columns:minmax(0,1fr); gap:1.5rem; padding-top:8.25rem; padding-bottom:3.25rem; }
     .events-hero-panel { max-width:560px; }
   }
-  @media (min-width:768px) {
-    .events-filter-shell { display:grid !important; grid-template-columns:minmax(280px,1fr) auto; align-items:center; gap:.75rem !important; }
-  }
   @media (max-width:639px) {
     .events-hero-copy h1 { font-size:2.55rem; }
     .events-hero-copy p { font-size:.78rem; }
     .events-hero-stats > div { padding:.72rem .5rem; }
-    .events-section-heading { align-items:flex-start; flex-direction:column; }
     #eventModal .event-detail-dialog { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(190px,.72fr) minmax(0,1.28fr); gap:.55rem; width:100%; height:94dvh; max-height:94dvh; padding:.55rem; border-radius:24px 24px 0 0 !important; background:rgba(245,241,242,.94); }
     .event-detail-visual { border-radius:19px; }
     .event-detail-heading { padding:1rem; }
@@ -210,6 +198,10 @@
   #eventModal .event-detail-footer { padding:.85rem 1.25rem; background:#fff; justify-content:space-between; flex-wrap:wrap; }
   .event-detail-support-link { color:#8d1425; font-size:.75rem; font-weight:650; }
   #eventModal .event-detail-footer .event-detail-primary { min-width:0; font-size:.78rem; }
+  .event-join-requirements { margin-top:1rem; padding:.85rem 1rem; border:1px solid #eadbdf; border-radius:12px; background:#faf5f6; }
+  .event-join-requirements h3 { color:#382329; font-size:.9rem; font-weight:750; }
+  .event-join-requirements ul { margin-top:.45rem; padding-inline-start:1.15rem; list-style:disc; color:#51444a; font-size:.8rem; line-height:1.5; }
+  .event-join-requirements li + li { margin-top:.28rem; }
   .event-rsvp-practice { margin:1rem 0; padding:.9rem 1rem; border:1px solid #eadbdf; border-radius:12px; background:#faf5f6; }
   .event-rsvp-practice h3 { color:#382329; font-size:.92rem; font-weight:750; }
   .event-rsvp-practice p { margin-top:.3rem; color:#51444a; font-size:.82rem; line-height:1.45; }
@@ -229,6 +221,7 @@
   }
 </style>
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/events-editorial.css?v=<?= filemtime(public_path('assets/css/events-editorial.css')) ?>">
+@include('partials.section_navigation')
 <link rel="stylesheet" href="<?= e(APP_URL) ?>/assets/css/cultural-programs.css?v=<?= filemtime(public_path('assets/css/cultural-programs.css')) ?>">
 </head>
 <body class="events-public min-h-screen">
@@ -271,8 +264,8 @@
       <h1>Find your people.<br><span>Take the stage.</span></h1>
       <p>Discover verified events and creative activities for BatStateU ARASOF–Nasugbu and Pablo Borbon.</p>
       <div class="events-hero-actions">
-        <a class="events-primary-action" href="#eventExplorer">Explore events <i data-lucide="arrow-down" aria-hidden="true"></i></a>
-        <a class="events-benefits-action" href="#studentBenefits">Discover the benefits <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <a class="events-primary-action" href="{{ route('events', ['focus' => 'calendar']) }}" data-scroll-to="calendar">Explore events <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+        <a class="events-benefits-action" href="{{ route('events', ['focus' => 'benefits']) }}" data-scroll-to="benefits">Discover the benefits <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
       </div>
       <div class="events-live-summary"><span><?= count(array_filter($eventsData, fn($e) => $e['status'] === 'Ongoing')) ?> ongoing</span><span><?= count(array_filter($eventsData, fn($e) => $e['status'] === 'Upcoming')) ?> upcoming</span><span>ARASOF–Nasugbu · Pablo Borbon</span></div>
     </div>
@@ -286,67 +279,70 @@
   </div>
 </section>
 
-<div id="eventExplorer" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9">
+<div id="eventExplorer" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-  <div class="events-section-heading"><div><span>EVENT CALENDAR</span><h2>Discover your next experience</h2><p>Find an activity that fits your interests. Open an event to see its schedule, benefits, and joining requirements.</p></div><p><strong id="resultCountTop"><?= count($eventsData) ?></strong> event(s) listed</p></div>
+  <h2 class="events-calendar-title">Event Calendar</h2>
 
-  <label class="events-schedule-order" for="eventSortOrder">Sort by
-    <select id="eventSortOrder" class="ev-input rounded-lg border px-2 py-1.5 ml-1">
-      <option value="schedule">Event schedule · Ongoing, upcoming, then past</option>
-      <option value="newest">Newest post first</option>
-      <option value="oldest">Oldest post first</option>
-    </select>
-  </label>
-
-  <div id="filterBar" class="events-filter-shell bg-white rounded-2xl p-3 sm:p-4 border border-gray-100 flex flex-col gap-3">
+  <div id="filterBar" class="events-filter-shell">
     <div class="relative">
       <label for="searchInput" class="sr-only">Search events by name or venue</label>
-      <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-600"></i>
-      <input id="searchInput" placeholder="Search events by name or venue&hellip;" class="ev-input modern-input w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none transition-colors">
+      <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-600" aria-hidden="true"></i>
+      <input id="searchInput" placeholder="Search events&hellip;" class="ev-input modern-input w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none transition-colors">
     </div>
 
-    <div class="flex items-center gap-2">
-      <div class="relative flex-1" id="typeDropdownWrap">
-        <button type="button" id="typeDropdownBtn" class="filter-dropdown-btn modern-btn w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-all" style="background:#F9FAFB; border-color:#E5E7EB; color:#374151;">
-          <span class="truncate">Type</span><i data-lucide="chevron-down" class="w-3 h-3 flex-shrink-0" style="color:#9CA3AF;"></i>
-        </button>
-        <div id="typeDropdown" class="hidden absolute top-full mt-2 left-0 z-50 bg-white rounded-2xl border border-gray-100 py-1.5 min-w-[140px]" style="box-shadow: 0 8px 32px rgba(0,0,0,0.12);">
-          <button type="button" class="filter-opt is-active w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="type" data-value="All">All<i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button>
-          <?php foreach ($eventTypes as $t): ?><button type="button" class="filter-opt w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="type" data-value="<?= e($t) ?>"><?= e($t) ?><i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button><?php endforeach; ?>
+    <div class="events-toolbar-controls">
+      <div class="events-toolbar-filters">
+        <div class="relative flex-1" id="typeDropdownWrap">
+          <button type="button" id="typeDropdownBtn" class="filter-dropdown-btn modern-btn w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-all" style="background:#F9FAFB; border-color:#E5E7EB; color:#374151;">
+            <span class="truncate">Type</span><i data-lucide="chevron-down" class="w-3 h-3 flex-shrink-0" style="color:#9CA3AF;"></i>
+          </button>
+          <div id="typeDropdown" class="hidden absolute top-full mt-2 left-0 z-50 bg-white rounded-2xl border border-gray-100 py-1.5 min-w-[140px]" style="box-shadow: 0 8px 32px rgba(0,0,0,0.12);">
+            <button type="button" class="filter-opt is-active w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="type" data-value="All">All<i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button>
+            <?php foreach ($eventTypes as $t): ?><button type="button" class="filter-opt w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="type" data-value="<?= e($t) ?>"><?= e($t) ?><i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button><?php endforeach; ?>
+          </div>
+        </div>
+        <div class="relative flex-1" id="monthDropdownWrap">
+          <button type="button" id="monthDropdownBtn" class="filter-dropdown-btn modern-btn w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-all" style="background:#F9FAFB; border-color:#E5E7EB; color:#374151;">
+            <span class="truncate">Month</span><i data-lucide="chevron-down" class="w-3 h-3 flex-shrink-0" style="color:#9CA3AF;"></i>
+          </button>
+          <div id="monthDropdown" class="hidden absolute top-full mt-2 left-0 z-50 bg-white rounded-2xl border border-gray-100 py-1.5 min-w-[140px]" style="box-shadow: 0 8px 32px rgba(0,0,0,0.12);">
+            <button type="button" class="filter-opt is-active w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="month" data-value="All Months">All Months<i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button>
+            <?php foreach ($months as $m): ?><button type="button" class="filter-opt w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="month" data-value="<?= e($m) ?>"><?= e($m) ?><i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button><?php endforeach; ?>
+          </div>
+        </div>
+        <div class="relative flex-1" id="statusDropdownWrap">
+          <button type="button" id="statusDropdownBtn" class="filter-dropdown-btn modern-btn w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-all" style="background:#F9FAFB; border-color:#E5E7EB; color:#374151;">
+            <span class="truncate">Status</span><i data-lucide="chevron-down" class="w-3 h-3 flex-shrink-0" style="color:#9CA3AF;"></i>
+          </button>
+          <div id="statusDropdown" class="hidden absolute top-full mt-2 left-0 z-50 bg-white rounded-2xl border border-gray-100 py-1.5 min-w-[140px]" style="box-shadow: 0 8px 32px rgba(0,0,0,0.12);">
+            <?php foreach (['All','Upcoming','Planning','Ongoing','Completed','Cancelled'] as $s): ?><button type="button" class="filter-opt<?= $s === 'All' ? ' is-active' : '' ?> w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="status" data-value="<?= e($s) ?>"><?= e($s) ?><i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button><?php endforeach; ?>
+          </div>
         </div>
       </div>
-      <div class="relative flex-1" id="monthDropdownWrap">
-        <button type="button" id="monthDropdownBtn" class="filter-dropdown-btn modern-btn w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-all" style="background:#F9FAFB; border-color:#E5E7EB; color:#374151;">
-          <span class="truncate">Month</span><i data-lucide="chevron-down" class="w-3 h-3 flex-shrink-0" style="color:#9CA3AF;"></i>
-        </button>
-        <div id="monthDropdown" class="hidden absolute top-full mt-2 left-0 z-50 bg-white rounded-2xl border border-gray-100 py-1.5 min-w-[140px]" style="box-shadow: 0 8px 32px rgba(0,0,0,0.12);">
-          <button type="button" class="filter-opt is-active w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="month" data-value="All Months">All Months<i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button>
-          <?php foreach ($months as $m): ?><button type="button" class="filter-opt w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="month" data-value="<?= e($m) ?>"><?= e($m) ?><i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button><?php endforeach; ?>
+      <div class="events-toolbar-view">
+        <label class="events-toolbar-sort" for="eventSortOrder">
+          <span>Sort</span>
+          <select id="eventSortOrder" class="ev-input">
+            <option value="schedule">Event schedule</option>
+            <option value="newest">Newest event date</option>
+            <option value="oldest">Oldest event date</option>
+          </select>
+          <i data-lucide="chevron-down" aria-hidden="true"></i>
+        </label>
+        <div id="viewToggleWrap" class="flex items-center gap-0.5 bg-gray-100 rounded-xl p-1 flex-shrink-0">
+          <button type="button" id="gridViewBtn" class="modern-btn w-9 h-9 rounded-lg flex items-center justify-center transition-all" style="background:#B11226; color:#fff;" aria-label="Grid view" aria-pressed="true">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.5"></rect><rect x="9" y="1" width="6" height="6" rx="1.5"></rect><rect x="1" y="9" width="6" height="6" rx="1.5"></rect><rect x="9" y="9" width="6" height="6" rx="1.5"></rect></svg>
+          </button>
+          <button type="button" id="listViewBtn" class="modern-btn w-9 h-9 rounded-lg flex items-center justify-center transition-all" style="color:#6B7280;" aria-label="List view" aria-pressed="false">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="2.5" rx="1.25"></rect><rect x="1" y="6.75" width="14" height="2.5" rx="1.25"></rect><rect x="1" y="11.5" width="14" height="2.5" rx="1.25"></rect></svg>
+          </button>
         </div>
-      </div>
-      <div class="relative flex-1" id="statusDropdownWrap">
-        <button type="button" id="statusDropdownBtn" class="filter-dropdown-btn modern-btn w-full flex items-center justify-between gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-all" style="background:#F9FAFB; border-color:#E5E7EB; color:#374151;">
-          <span class="truncate">Status</span><i data-lucide="chevron-down" class="w-3 h-3 flex-shrink-0" style="color:#9CA3AF;"></i>
-        </button>
-        <div id="statusDropdown" class="hidden absolute top-full mt-2 left-0 z-50 bg-white rounded-2xl border border-gray-100 py-1.5 min-w-[140px]" style="box-shadow: 0 8px 32px rgba(0,0,0,0.12);">
-          <?php foreach (['All','Upcoming','Planning','Ongoing','Completed','Cancelled'] as $s): ?><button type="button" class="filter-opt<?= $s === 'All' ? ' is-active' : '' ?> w-full text-left px-4 py-2.5 text-xs flex items-center justify-between gap-2" data-group="status" data-value="<?= e($s) ?>"><?= e($s) ?><i data-lucide="check" class="filter-opt-check w-3 h-3 flex-shrink-0"></i></button><?php endforeach; ?>
-        </div>
-      </div>
-
-      <button type="button" id="clearFiltersBtn" class="hidden modern-btn w-10 h-10 items-center justify-center rounded-xl border border-red-200 hover:bg-red-50 transition-colors flex-shrink-0" style="color:#B11226;" aria-label="Clear filters"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-      <div id="viewToggleWrap" class="flex items-center gap-0.5 bg-gray-100 rounded-xl p-1 flex-shrink-0">
-        <button type="button" id="gridViewBtn" class="modern-btn w-9 h-9 rounded-lg flex items-center justify-center transition-all" style="background:#B11226; color:#fff;" aria-label="Grid view" aria-pressed="true">
-          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.5"></rect><rect x="9" y="1" width="6" height="6" rx="1.5"></rect><rect x="1" y="9" width="6" height="6" rx="1.5"></rect><rect x="9" y="9" width="6" height="6" rx="1.5"></rect></svg>
-        </button>
-        <button type="button" id="listViewBtn" class="modern-btn w-9 h-9 rounded-lg flex items-center justify-center transition-all" style="color:#6B7280;" aria-label="List view" aria-pressed="false">
-          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="2.5" rx="1.25"></rect><rect x="1" y="6.75" width="14" height="2.5" rx="1.25"></rect><rect x="1" y="11.5" width="14" height="2.5" rx="1.25"></rect></svg>
-        </button>
       </div>
     </div>
   </div>
 
-  <div class="mt-4 mb-5 flex items-center justify-between">
-    <p class="text-xs text-gray-600"><span class="font-semibold" id="resultCount" style="color:#1a1a2e;"><?= count($eventsData) ?></span> of <?= count($eventsData) ?> events</p>
+  <div class="events-results">
+    <p role="status" aria-atomic="true"><strong id="resultCount"><?= count($eventsData) ?></strong> of <?= count($eventsData) ?> events</p>
     <button type="button" id="clearFiltersLink" class="hidden text-xs font-medium hover:opacity-70 transition-opacity" style="color:#B11226;">Clear filters</button>
   </div>
 
@@ -364,7 +360,7 @@
   <section id="studentBenefits" class="events-benefits-overview" aria-labelledby="student-benefits-title">
     <div class="events-benefits-intro"><div><span>MORE THAN A PERFORMANCE</span><h2 id="student-benefits-title">Your talent can take you further.</h2></div><p>Explore the support available to qualified RPAG members. Event registration does not automatically grant a benefit.</p></div>
     <div class="events-benefit-options">
-      <article><i data-lucide="activity" aria-hidden="true"></i><h3>PATHFit exemption</h3><p>Qualifying RPAG training may support an exemption request. Active membership, complete evidence, and faculty review are required.</p></article>
+      <article><i data-lucide="activity" aria-hidden="true"></i><h3>PATHFit exemption</h3><p>Qualifying RPAG training may support an exemption request. Active membership, complete evidence, and OCA review are required.</p></article>
       <article><i data-lucide="wallet" aria-hidden="true"></i><h3>Student stipend</h3><p>Support for qualifying training and performances. Requires two consecutive active RPAG semesters, academic eligibility, approval, and available funds.</p></article>
       <article><i data-lucide="award" aria-hidden="true"></i><h3>BANTOG recognition</h3><p>Put your artistic achievements forward for evaluation. University residency, RPAG participation, academic standing, and documented achievements apply.</p></article>
     </div>
@@ -407,10 +403,14 @@
             <div id="modalOfficialSource" class="event-official-source hidden"><a id="modalOfficialSourceLink" target="_blank" rel="noopener noreferrer">View official source <i data-lucide="arrow-up-right" aria-hidden="true"></i></a><p id="modalOfficialSourceNote"></p></div>
             <p id="modalRegistrationReason" class="event-registration-note hidden"></p>
           </section>
+          <section id="eventJoinRequirements" class="event-join-requirements" aria-labelledby="eventJoinRequirementsTitle" hidden>
+            <h3 id="eventJoinRequirementsTitle">Requirements to join</h3>
+            <ul id="eventJoinRequirementsList"></ul>
+          </section>
           @if ($isStudent && app()->isLocal())
             <section id="modalRsvpPractice" class="event-rsvp-practice hidden" aria-labelledby="modalRsvpPracticeTitle">
               <h3 id="modalRsvpPracticeTitle">RSVP practice</h3>
-              <p>Available for the ARTEMIS defense through {{ format_date(\App\Services\EventRegistration::PRACTICE_END_DATE, 'F j, Y') }} (Philippine time). Your practice RSVP stays in this session.</p>
+              <p>Practice RSVP closes {{ format_date(\App\Services\EventRegistration::PRACTICE_END_DATE, 'F j, Y') }} at 11:59 PM (Philippine time).</p>
               <p id="modalPracticeStatus" role="status"></p>
             </section>
           @endif
@@ -421,7 +421,7 @@
             <details class="event-benefits-more">
               <summary>Explore student benefits <i data-lucide="chevron-down"></i></summary>
               <dl>
-                <div><dt>PATHFit exemption</dt><dd>For active RPAG members in good standing, with equivalent training and complete evidence. Apply for faculty review.</dd></div>
+                <div><dt>PATHFit exemption</dt><dd>For active RPAG members in good standing, with equivalent training and complete evidence. Apply for OCA review.</dd></div>
                 <div><dt>Stipend · ₱60/hour</dt><dd>Requires two consecutive active RPAG semesters, qualifying performances and no failing grades in those semesters. Subject to approval and funds; starts the school year after application.</dd></div>
                 <div><dt>BANTOG recognition</dt><dd>Recognition for qualified student artists with at least two years of university residency, RPAG participation, no failing grades and documented achievements. Subject to evaluation.</dd></div>
                 <div><dt>Academic mentoring</dt><dd>Need help balancing classes and performances? Request academic guidance through OCA.</dd></div>
@@ -435,6 +435,9 @@
         </div>
         <footer class="event-detail-footer">
           <a class="event-detail-support-link" href="<?= e($isStudent ? route('student.dashboard', ['tab' => 'support']) : route('login')) ?>">View my benefits</a>
+          @if ($isStudent)
+            <a id="modalCheckinQrLink" class="event-detail-support-link hidden" href="{{ route('student.dashboard', ['tab' => 'rpag', 'focus' => 'event-check-in']) }}">Show check-in QR</a>
+          @endif
           <button type="button" id="modalCtaBtn" class="event-detail-primary"><i data-lucide="calendar"></i><span id="modalCtaLabel">Add to calendar</span></button>
         </footer>
     </section>
@@ -516,6 +519,8 @@ var CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;
 var APP_URL = <?= json_encode(APP_URL) ?>;
 var IS_STUDENT = <?= $user && $user['role'] === 'student' ? 'true' : 'false' ?>;
 var IS_LOGGED_IN = <?= $user ? 'true' : 'false' ?>;
+var BANTOG_PRACTICE_LOGIN_URL = @json(route('login', ['section' => 'bantog-rsvp']));
+var EVENT_LOGIN_URL = @json(route('login'));
 var STATUS_COLORS = { Upcoming: { bg: '#DBEAFE', text: '#1D4ED8' }, Planning: { bg: '#FEF9C3', text: '#92400E' }, Ongoing: { bg: '#DCFCE7', text: '#15803D' }, Completed: { bg: '#F3F4F6', text: '#6B7280' }, Cancelled: { bg: '#F3F4F6', text: '#6B7280' } };
 
 lucide.createIcons();
@@ -542,7 +547,10 @@ function filteredEvents() {
   if (order !== 'schedule') {
     var direction = order === 'oldest' ? 1 : -1;
     matches.sort(function (a, b) {
-      return direction * (a.postedAt.localeCompare(b.postedAt) || a.id - b.id);
+      var dateOrder = a.startDate.localeCompare(b.startDate);
+      if (dateOrder) return direction * dateOrder;
+      if (Boolean(a.startTime) !== Boolean(b.startTime)) return a.startTime ? -1 : 1;
+      return direction * (a.startTime.localeCompare(b.startTime) || a.id - b.id);
     });
   }
   return matches;
@@ -550,34 +558,55 @@ function filteredEvents() {
 document.getElementById('eventSortOrder').addEventListener('change', render);
 
 function statusExtraBadge(ev) {
-  if (ev.practiceAvailable) return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:#FCE8ED;color:#8A132A;">' + (ev.practiceRegistered ? 'Practice RSVP confirmed' : 'Practice RSVP') + '</span>';
+  if (ev.practiceAvailable) return '';
   var registered = ev.myStatus === 'Registered' || ev.myStatus === 'Attended';
   if (registered) return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:#BBF7D0;color:#166534;"><i data-lucide="check" class="w-2.5 h-2.5"></i> Registered</span>';
   if (ev.closingSoon) return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:#FEF3C7;color:#92400E;"><i data-lucide="alarm-clock" class="w-2.5 h-2.5"></i> Closing soon</span>';
   return '';
+}
+function eventRegistrationSummary(ev, separator) {
+  if (ev.practiceAvailable) return ev.practiceRegistered ? 'Practice RSVP confirmed' : 'Practice RSVP open';
+  if (ev.practiceRpagOnly) return 'Practice RSVP open to active RPAG';
+  if (ev.practiceOpen && !IS_LOGGED_IN) return 'Practice RSVP open';
+  if (ev.externalJoinUrl) return 'Join on organizer’s site';
+  if (ev.registrationReason) return 'Registration closed';
+  return ev.registered + (ev.expectedAttendees ? separator + ev.expectedAttendees : '') + ' registered';
+}
+function eventCardAction(ev) {
+  if (ev.practiceAvailable) return ev.practiceRegistered ? 'Manage practice RSVP' : 'Join practice RSVP';
+  if (ev.practiceRpagOnly && !IS_LOGGED_IN) return 'Sign in to RSVP';
+  if (ev.practiceOpen && !IS_LOGGED_IN) return 'View practice RSVP';
+  if (!ev.registrationReason && ev.status === 'Upcoming') {
+    if (!IS_LOGGED_IN) return 'View registration';
+    if (IS_STUDENT && ev.myStatus === 'Registered') return 'Manage RSVP';
+    if (IS_STUDENT && ev.eligible && ev.myStatus !== 'Attended' && ev.myStatus !== 'Absent') return 'Join event';
+  }
+  return 'View details';
 }
 function eventCardHtml(ev, idx) {
   var sc = STATUS_COLORS[ev.status] || STATUS_COLORS.Upcoming;
   var delay = Math.min(idx, 8) * 0.05;
   var title = escapeHtml(ev.title), type = escapeHtml(ev.type + (ev.isSampleSchedule ? ' · Sample schedule' : '')), date = escapeHtml(ev.date + (ev.endDate ? ' – ' + ev.endDate : '')), time = escapeHtml(ev.time), location = escapeHtml(ev.location), status = escapeHtml(ev.status === 'Completed' && ev.sourceUrl ? 'Past event' : ev.status);
   var cover = ev.image
-    ? '<img src="' + escapeHtml(ev.image) + '" alt="' + escapeHtml(ev.imageAlt || ev.title) + '" loading="lazy">'
+    ? '<img src="' + escapeHtml(ev.image) + '" alt="' + escapeHtml(ev.imageAlt || ev.title) + '" decoding="async" loading="' + (idx < 24 ? 'eager' : 'lazy') + '">'
     : '<div class="event-cover-placeholder" aria-hidden="true"><i data-lucide="calendar-days"></i></div>';
   var flags = (ev.requiresTravel ? '<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold" style="background:#FEF3C7;color:#92400E;"><i data-lucide="plane" class="w-2.5 h-2.5"></i> Travel notice</span>' : '')
     + (ev.requiresTypeName ? '<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold" style="background:#EDE9FE;color:#6D28D9;"><i data-lucide="shield-check" class="w-2.5 h-2.5"></i> Eligibility required</span>' : '');
-  return '<article class="event-card event-card-modern overflow-hidden cursor-pointer group" tabindex="0" role="button" aria-label="View details for ' + title + '" style="animation-delay:' + delay + 's;" data-id="' + ev.id + '">'
+  var action = eventCardAction(ev);
+  return '<article class="event-card event-card-modern overflow-hidden cursor-pointer group" tabindex="0" role="button" aria-label="' + action + ' for ' + title + '" style="animation-delay:' + delay + 's;" data-id="' + ev.id + '">'
     + '<div class="event-card-media' + (ev.imageIsPoster ? ' event-card-media-poster' : '') + '">' + cover + '<div class="event-date-tile"><strong>' + escapeHtml(ev.day) + '</strong><small>' + escapeHtml(ev.month.slice(0, 3).toUpperCase()) + '</small></div><span class="event-status-pill" style="background:' + sc.bg + ';color:' + sc.text + ';"><span class="w-1.5 h-1.5 rounded-full" style="background:' + sc.text + ';"></span>' + status + '</span></div>'
     + '<div class="event-card-body"><div class="event-card-kicker"><span>' + type + '</span>' + statusExtraBadge(ev) + '</div><h3>' + title + '</h3>'
     + '<div class="event-card-meta"><div><i data-lucide="calendar-clock"></i><span>' + date + (time ? ' &middot; ' + time : '') + '</span></div><div><i data-lucide="map-pin"></i><span>' + (location || (ev.sourceUrl ? 'Venue not published' : 'Venue to be announced')) + '</span></div></div>'
     + '<p class="event-card-invitation">' + escapeHtml(ev.invitation) + '</p>'
     + (flags ? '<div class="event-card-flags">' + flags + '</div>' : '')
-    + '<footer class="event-card-footer"><small>' + (ev.externalJoinUrl ? 'Join on organizer’s site' : (ev.registrationReason ? 'Registration closed' : ev.registered + (ev.expectedAttendees ? ' of ' + ev.expectedAttendees : '') + ' registered')) + '</small><strong>View details <i data-lucide="arrow-up-right" class="view-details-arrow"></i></strong></footer></div></article>';
+    + '<footer class="event-card-footer"><small>' + eventRegistrationSummary(ev, ' of ') + '</small><strong>' + action + ' <i data-lucide="arrow-up-right" class="view-details-arrow" aria-hidden="true"></i></strong></footer></div></article>';
 }
 function eventListItemHtml(ev, idx) {
   var sc = STATUS_COLORS[ev.status] || STATUS_COLORS.Upcoming;
   var delay = Math.min(idx, 8) * 0.05;
   var title = escapeHtml(ev.title), type = escapeHtml(ev.type + (ev.isSampleSchedule ? ' · Sample schedule' : '')), time = escapeHtml(ev.time), location = escapeHtml(ev.location), status = escapeHtml(ev.status === 'Completed' && ev.sourceUrl ? 'Past event' : ev.status);
-  return '<article class="event-card event-list-modern bg-white overflow-hidden cursor-pointer group" tabindex="0" role="button" aria-label="View details for ' + title + '" style="animation-delay:' + delay + 's;" data-id="' + ev.id + '">'
+  var action = eventCardAction(ev);
+  return '<article class="event-card event-list-modern bg-white overflow-hidden cursor-pointer group" tabindex="0" role="button" aria-label="' + action + ' for ' + title + '" style="animation-delay:' + delay + 's;" data-id="' + ev.id + '">'
     + '<div class="flex items-stretch"><div class="w-1 flex-shrink-0" style="background:' + ev.color + ';"></div>'
     + '<div class="w-16 sm:w-20 flex flex-col items-center justify-center py-4 flex-shrink-0 border-r border-gray-50" style="background:#fff7f8;"><span class="text-xl sm:text-2xl font-bold leading-none" style="color:#a21125;">' + escapeHtml(ev.day) + '</span><span class="text-[10px] uppercase tracking-wide text-gray-600 mt-1">' + escapeHtml(ev.month.slice(0, 3)) + '</span></div>'
     + '<div class="flex-1 p-3 sm:p-4 flex flex-col gap-2 min-w-0"><div class="flex items-start justify-between gap-2"><div class="min-w-0 flex-1"><h3 class="font-bold text-sm group-hover:text-red-700 transition-colors truncate" style="color:#1a1a2e;">' + title + '</h3>'
@@ -585,19 +614,29 @@ function eventListItemHtml(ev, idx) {
     + statusExtraBadge(ev)
     + (ev.requiresTravel ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:#FEF3C7;color:#92400E;"><i data-lucide="plane" class="w-2.5 h-2.5"></i> Off-campus</span>' : '')
     + (ev.requiresTypeName ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background:#EDE9FE;color:#6D28D9;"><i data-lucide="shield-check" class="w-2.5 h-2.5"></i> Restricted</span>' : '') + '</div></div>'
-    + '<span class="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold flex-shrink-0" style="background:#fff0f2;color:#a21125;"><span class="hidden sm:inline">View</span><i data-lucide="arrow-up-right" class="view-details-arrow w-3.5 h-3.5"></i></span></div>'
-    + '<div class="flex flex-col sm:flex-row sm:flex-wrap gap-y-1 sm:gap-x-4"><span class="flex items-center gap-1 text-xs text-gray-500"><i data-lucide="clock" class="w-3 h-3 flex-shrink-0"></i>' + (time || 'Time not published') + '</span><span class="flex items-center gap-1 text-xs text-gray-500 truncate"><i data-lucide="map-pin" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">' + (location || 'Venue not published') + '</span></span><span class="flex items-center gap-1 text-xs text-gray-500"><i data-lucide="users" class="w-3 h-3 flex-shrink-0"></i>' + (ev.externalJoinUrl ? 'Join on organizer’s site' : (ev.registrationReason ? 'Registration closed' : ev.registered + (ev.expectedAttendees ? '/' + ev.expectedAttendees : '') + ' registered')) + '</span></div></div></div></article>';
+    + '<span class="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold flex-shrink-0" style="background:#fff0f2;color:#a21125;"><span class="hidden sm:inline">' + (action === 'View details' ? 'View' : action) + '</span><i data-lucide="arrow-up-right" class="view-details-arrow w-3.5 h-3.5" aria-hidden="true"></i></span></div>'
+    + '<div class="flex flex-col sm:flex-row sm:flex-wrap gap-y-1 sm:gap-x-4"><span class="flex items-center gap-1 text-xs text-gray-500"><i data-lucide="clock" class="w-3 h-3 flex-shrink-0"></i>' + (time || 'Time not published') + '</span><span class="flex items-center gap-1 text-xs text-gray-500 truncate"><i data-lucide="map-pin" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">' + (location || 'Venue not published') + '</span></span><span class="flex items-center gap-1 text-xs text-gray-500"><i data-lucide="users" class="w-3 h-3 flex-shrink-0"></i>' + eventRegistrationSummary(ev, '/') + '</span></div></div></div></article>';
+}
+
+function activateEventCard(id) {
+  var event = EVENTS.find(function (item) { return item.id === id; });
+  if (!IS_LOGGED_IN && event?.practiceRpagOnly) {
+    window.location.assign(BANTOG_PRACTICE_LOGIN_URL);
+    return;
+  }
+  openEventModal(id);
+}
+
+function signInForEvent(eventId) {
+  var loginUrl = new URL(EVENT_LOGIN_URL, window.location.href);
+  loginUrl.searchParams.set('event', eventId);
+  window.location.assign(loginUrl);
 }
 
 function render() {
   var list = filteredEvents();
   document.getElementById('resultCount').textContent = list.length;
-  document.getElementById('resultCountTop').textContent = list.length;
-  var showClear = hasFilters();
-  document.getElementById('clearFiltersBtn').classList.toggle('hidden', !showClear);
-  document.getElementById('clearFiltersBtn').classList.toggle('flex', showClear);
-  document.getElementById('viewToggleWrap').classList.toggle('hidden', showClear);
-  document.getElementById('clearFiltersLink').classList.toggle('hidden', !showClear);
+  document.getElementById('clearFiltersLink').classList.toggle('hidden', !hasFilters());
 
   var gridView = document.getElementById('gridView');
   var listView = document.getElementById('listView');
@@ -617,9 +656,9 @@ function render() {
   }
   lucide.createIcons();
   document.querySelectorAll('.event-card').forEach(function (card) {
-    card.addEventListener('click', function () { openEventModal(parseInt(card.dataset.id, 10)); });
+    card.addEventListener('click', function () { activateEventCard(parseInt(card.dataset.id, 10)); });
     card.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEventModal(parseInt(card.dataset.id, 10)); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activateEventCard(parseInt(card.dataset.id, 10)); }
     });
   });
 }
@@ -677,7 +716,6 @@ function clearFilters() {
   });
   render();
 }
-document.getElementById('clearFiltersBtn').addEventListener('click', clearFilters);
 document.getElementById('clearFiltersLink').addEventListener('click', clearFilters);
 document.getElementById('clearFiltersEmptyBtn').addEventListener('click', clearFilters);
 
@@ -723,7 +761,8 @@ function openEventModal(id) {
   }
   var photoCredit = document.getElementById('modalPhotoCredit');
   photoCredit.textContent = ev.imageCredit || '';
-  photoCredit.href = ev.imageSource || '#';
+  if (ev.imageSource) photoCredit.href = ev.imageSource;
+  else photoCredit.removeAttribute('href');
   photoCredit.hidden = !ev.imageCredit;
   document.getElementById('modalTitle').textContent = ev.title;
   document.getElementById('modalStatusBadge').innerHTML = '<span class="w-1.5 h-1.5 rounded-full inline-block mr-1.5" style="background:' + sc.text + ';"></span>' + (ev.status === 'Completed' && ev.sourceUrl ? 'Past event' : ev.status);
@@ -741,10 +780,13 @@ function openEventModal(id) {
   var officialSource = document.getElementById('modalOfficialSource');
   var hasOfficialSource = !!ev.sourceUrl && /^https?:\/\//i.test(ev.sourceUrl);
   officialSource.classList.toggle('hidden', !hasOfficialSource);
-  document.getElementById('modalOfficialSourceLink').href = hasOfficialSource ? ev.sourceUrl : '#';
+  var officialSourceLink = document.getElementById('modalOfficialSourceLink');
+  if (hasOfficialSource) officialSourceLink.href = ev.sourceUrl;
+  else officialSourceLink.removeAttribute('href');
   document.getElementById('modalOfficialSourceNote').textContent = ev.sourceNote || '';
-  document.getElementById('modalRegistrationReason').textContent = ev.registrationReason || '';
-  document.getElementById('modalRegistrationReason').classList.toggle('hidden', !ev.registrationReason);
+  var registrationNote = document.getElementById('modalRegistrationReason');
+  registrationNote.textContent = ev.practiceOpen ? '' : ev.registrationReason || '';
+  registrationNote.classList.toggle('hidden', !registrationNote.textContent);
   document.querySelector('.event-benefits-more').open = false;
   document.querySelector('.event-detail-benefits').open = false;
   document.getElementById('modalStudentSupport').innerHTML = (ev.studentSupport || []).map(function (item) {
@@ -781,16 +823,56 @@ function closeEventModal() {
   eventModal.classList.remove('is-open');
   setTimeout(function () { eventModal.classList.add('hidden'); eventModal.classList.remove('flex'); document.body.style.overflow = eventModalPreviousOverflow; document.body.classList.remove("event-dialog-open"); if(eventModalReturnFocus && eventModalReturnFocus.isConnected) eventModalReturnFocus.focus({preventScroll:true}); }, 300);
 }
+function updateJoinRequirements(ev, rsvpOpen) {
+  var requirements = [];
+  if (ev.practiceOpen) {
+    requirements.push('Use your student account for Practice RSVP.');
+    if (ev.practiceRpagOnly) requirements.push('Have an active RPAG membership for BANTOG Practice RSVP.');
+  } else if (ev.externalJoinUrl) {
+    requirements.push('Follow the registration requirements on the organizer’s site.');
+  } else if (rsvpOpen) {
+    requirements.push('Sign in with an active student account.');
+    if (ev.requiresTypeName) requirements.push('Have an approved ' + ev.requiresTypeName + ' application.');
+    if (ev.isCompetition) requirements.push('Acknowledge the Representation Guidelines and Code of Conduct.');
+    if (ev.requiresTravel) requirements.push('Confirm the off-campus travel acknowledgment.');
+  }
+
+  var items = requirements.map(function (requirement) {
+    var item = document.createElement('li');
+    item.textContent = requirement;
+    return item;
+  });
+  document.getElementById('eventJoinRequirementsList').replaceChildren(...items);
+  document.getElementById('eventJoinRequirements').hidden = items.length === 0;
+}
 function updateModalCta(ev) {
   var btn = document.getElementById('modalCtaBtn');
   var label = document.getElementById('modalCtaLabel');
   var rsvpOpen = ev.status === 'Upcoming' && !ev.registrationReason;
+  updateJoinRequirements(ev, rsvpOpen);
+  var qrLink = document.getElementById('modalCheckinQrLink');
+  if (qrLink) {
+    var checkinOpen = ev.status === 'Upcoming' || ev.status === 'Ongoing';
+    qrLink.classList.toggle('hidden', !checkinOpen || ev.myStatus !== 'Registered');
+  }
   btn.disabled = false;
   btn.style.opacity = '1';
   btn.onclick = null;
   if (ev.practiceAvailable) {
     label.textContent = ev.practiceRegistered ? 'Cancel practice RSVP' : 'Join practice RSVP';
     btn.onclick = function () { doRsvp(ev.id, ev.practiceRegistered ? 'cancel' : 'register', false, false, true); };
+  } else if (ev.practiceRpagOnly) {
+    label.textContent = IS_LOGGED_IN ? 'Active RPAG members only' : 'Sign in for RPAG practice';
+    btn.disabled = IS_LOGGED_IN;
+    btn.style.opacity = IS_LOGGED_IN ? '0.65' : '1';
+    if (!IS_LOGGED_IN) btn.onclick = function () { window.location.assign(BANTOG_PRACTICE_LOGIN_URL); };
+  } else if (ev.practiceOpen && !IS_LOGGED_IN) {
+    label.textContent = 'Sign in for Practice RSVP';
+    btn.onclick = function () {
+      var loginUrl = new URL(EVENT_LOGIN_URL, window.location.href);
+      loginUrl.searchParams.set('practice', ev.practiceSource);
+      window.location.assign(loginUrl);
+    };
   } else if (ev.externalJoinUrl) {
     label.textContent = 'Join on organizer’s site';
     btn.onclick = function () { window.open(ev.externalJoinUrl, '_blank', 'noopener,noreferrer'); };
@@ -798,11 +880,11 @@ function updateModalCta(ev) {
     label.textContent = ev.status === 'Planning' ? 'RSVP Not Yet Open' : 'Registration closed';
     btn.disabled = true; btn.style.opacity = '0.65';
   } else if (!IS_LOGGED_IN) {
-    label.textContent = 'Sign in to join';
-    btn.onclick = function () { window.location.href = APP_URL + '/login'; };
+    label.textContent = 'Sign in to RSVP';
+    btn.onclick = function () { signInForEvent(ev.id); };
   } else if (!IS_STUDENT) {
     label.textContent = 'Add to calendar';
-  } else if (ev.myStatus === 'Attended') {
+  } else if (ev.myStatus === 'Attended' || ev.myStatus === 'Absent') {
     label.textContent = 'Attendance Finalized';
     btn.disabled = true; btn.style.opacity = '0.5';
   } else if (ev.myStatus === 'Registered' && rsvpOpen) {
@@ -1030,14 +1112,18 @@ if (eventsNavProfileBtn && eventsNavProfileDropdown) {
 }
 
 render();
-var practiceSource = new URLSearchParams(window.location.search).get('practice');
+var eventQuery = new URLSearchParams(window.location.search);
+var practiceSource = eventQuery.get('practice');
 if (practiceSource) {
   var featuredPracticeSource = @json(\App\Services\EventRegistration::DEFENSE_FEATURED_SOURCE);
   var practiceEvent = practiceSource === '1'
-    ? EVENTS.find(function (event) { return event.practiceSource === featuredPracticeSource; })
+    ? EVENTS.find(function (event) { return event.practiceAvailable && event.practiceSource === featuredPracticeSource; })
       || EVENTS.find(function (event) { return event.practiceAvailable; })
     : EVENTS.find(function (event) { return event.practiceSource === practiceSource; });
   if (practiceEvent) openEventModal(practiceEvent.id);
+} else if (eventQuery.has('event')) {
+  var linkedEvent = EVENTS.find(function (event) { return String(event.id) === eventQuery.get('event'); });
+  if (linkedEvent) openEventModal(linkedEvent.id);
 }
 </script>
 

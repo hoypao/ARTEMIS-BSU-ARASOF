@@ -178,6 +178,52 @@ class AcademicSupportWorkflowTest extends TestCase
         }
     }
 
+    public function test_student_copy_autofills_course_table_and_flags_inconsistent_totals_for_oca(): void
+    {
+        $studentId = $this->loginStudent();
+        $student = $this->sessionUser($studentId);
+        $reportLines = [
+            'BATANGAS STATE UNIVERSITY', 'ARASOF-Nasugbu Campus', "Student's Copy of Grades",
+            'Fullname: '.$student['last_name'].', '.$student['first_name'].'    SRCODE: '.$student['id_number'],
+            'Academic Year: 2092-2093', 'Semester: FIRST',
+            'Course Code | Course Title | Units | Grade | Section',
+            '1 | IT 300 | Human Computer Interaction | 3 | 1.50 | IT 3-A',
+            '2 | IT 301 | Web Systems | 2 | 2.00 | IT 3-A',
+            'NOTHING FOLLOWS', 'Total no of Course 2', 'Total no of Units 5',
+            'General Weighted Average (GWA) 1.7000',
+        ];
+        $this->post('/academic/report/preview', ['grade_document' => $this->gradePdf($reportLines)])
+            ->assertOk()
+            ->assertJsonPath('status', 'BatStateU format matched')
+            ->assertJsonPath('periods.0.academicYear', '2092-2093')->assertJsonPath('periods.0.semester', '1st')
+            ->assertJsonPath('periods.0.gwa', '1.7000')->assertJsonPath('periods.0.courses.1.grade', '2.00');
+
+        $foreign = array_replace($reportLines, [0 => 'University of Another School']);
+        $this->post('/academic/report/preview', ['grade_document' => $this->gradePdf($foreign)])
+            ->assertUnprocessable()->assertJsonPath('message', 'Use a grade report from BatStateU ARASOF-Nasugbu.');
+
+        $changed = array_replace($reportLines, [11 => 'Total no of Units 9', 12 => 'General Weighted Average (GWA) 1.0000']);
+        $this->post('/academic/report/preview', ['grade_document' => $this->gradePdf($changed)])
+            ->assertOk()->assertJsonPath('status', 'Discrepancies found')
+            ->assertJsonCount(2, 'periods.0.checks');
+
+        $this->post('/academic/report', [
+            'term' => 'Final', 'academic_year' => '2092-2093', 'semester' => '1st',
+            'grade_document' => $this->gradePdf($changed),
+        ])->assertSessionHas('flash.success');
+        $report = DB::table('academic_monitoring_reports')->where('user_id', $studentId)->where('academic_year', '2092-2093')->first();
+        try {
+            $this->assertSame('Submitted', $report->verification_status);
+            $this->assertSame('Discrepancies found', $report->grade_document_check);
+            $this->loginAdmin();
+            $this->get('/admin/dashboard?section=academic')->assertOk()
+                ->assertSee('The course units do not add up to the total units printed on the report.')
+                ->assertSee('The printed GWA differs from the average calculated from the listed grades and units.');
+        } finally {
+            File::delete((string) artemis_document_storage_path($report->grade_document_path));
+        }
+    }
+
     private function gradePdf(array $lines): UploadedFile
     {
         $stream = "BT /F1 9 Tf 14 TL 40 790 Td\n";
@@ -270,7 +316,42 @@ class AcademicSupportWorkflowTest extends TestCase
         File::delete((string) artemis_document_storage_path($corrected->grade_document_path));
     }
 
-    public function test_mentor_record_requires_oca_and_dean_authority_and_prevents_parallel_active_records(): void
+    public function test_oca_can_open_grade_reports_beyond_the_first_dashboard_page(): void
+    {
+        $studentId = $this->loginStudent();
+        $this->loginAdmin();
+
+        for ($offset = 0; $offset < 9; $offset++) {
+            $reportId = DB::table('academic_monitoring_reports')->insertGetId([
+                'user_id' => $studentId,
+                'term' => 'Midterm',
+                'academic_year' => (2070 + $offset).'-'.(2071 + $offset),
+                'semester' => '1st',
+                'grade_document_path' => 'uploads/documents/tests/pagination-grade.pdf',
+                'verification_status' => 'Submitted',
+                'submitted_at' => '2037-12-'.(10 - $offset).' 09:00:00',
+            ], 'report_id');
+        }
+
+        $this->get('/admin/dashboard?section=academic')
+            ->assertOk()
+            ->assertSee('aria-label="Grade report pages"', false)
+            ->assertDontSee('id="admin-academic-report-'.$reportId.'"', false);
+        $this->get('/admin/dashboard?section=academic&grade_page=2')
+            ->assertOk()
+            ->assertSee('id="admin-academic-report-'.$reportId.'"', false)
+            ->assertSee('Page 2 of');
+
+        $this->postJson('/admin/academic-support', [
+            'action' => 'verify_grade_report', 'report_id' => $reportId,
+            'decision' => 'Returned', 'verification_notes' => 'Please attach the full grade sheet.',
+        ])->assertOk();
+        $this->assertDatabaseHas('academic_monitoring_reports', [
+            'report_id' => $reportId, 'verification_status' => 'Returned',
+        ]);
+    }
+
+    public function test_oca_assigns_a_mentor_without_a_dean_reference_and_prevents_parallel_active_records(): void
     {
         $this->loginAdmin();
         $studentId = (int) DB::table('users as u')
@@ -290,14 +371,13 @@ class AcademicSupportWorkflowTest extends TestCase
 
         $complete = $base + [
             'oca_transmittal_reference' => 'OCA-TR-TEST-001',
-            'dean_assignment_reference' => 'DEAN-ASG-TEST-001',
             'support_plan' => 'Weekly course review, time planning, and progress monitoring.',
         ];
         $response = $this->postJson('/admin/academic-support', $complete)->assertOk();
         $this->assertDatabaseHas('student_mentorships', [
             'mentorship_id' => $response->json('mentorship_id'),
             'oca_transmittal_reference' => 'OCA-TR-TEST-001',
-            'dean_assignment_reference' => 'DEAN-ASG-TEST-001',
+            'dean_assignment_reference' => null,
             'status' => 'Active',
         ]);
         $this->postJson('/admin/academic-support', $complete)->assertStatus(409);
@@ -323,6 +403,14 @@ class AcademicSupportWorkflowTest extends TestCase
             'support_plan' => 'Continue mentoring until the failed course is passed.',
             'target_completion_date' => now()->addMonth()->toDateString(), 'assigned_by' => $adminId,
         ], 'mentorship_id');
+
+        $this->postJson('/admin/academic-support', [
+            'action' => 'complete_mentorship', 'mentorship_id' => $mentorshipId,
+            'completion_evidence' => 'Mentor meetings recorded.',
+        ])->assertUnprocessable()->assertJsonPath('error', 'Clear academic probation to complete this mentorship.');
+        $this->assertDatabaseHas('student_mentorships', [
+            'mentorship_id' => $mentorshipId, 'status' => 'Active',
+        ]);
 
         $payload = [
             'action' => 'clear_probation', 'student_user_id' => $studentId,

@@ -22,6 +22,56 @@ final class LocalEvidenceTextExtractor
         return $cloud ?? ($local + ['cloudOcrStatus' => 'Unavailable']);
     }
 
+    public function extractGradeReport(string $path, ?string $extension = null): array
+    {
+        $extension ??= strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        if (!in_array($extension, ['jpg', 'jpeg', 'png'], true) || !function_exists('imagecreatetruecolor') || !is_file((string) config('artemis.document_screening.tesseract_path'))) {
+            return $this->extractLocally($path, $extension);
+        }
+
+        // A small copy estimates the lighting across the sheet. Removing that
+        // background helps OCR read printed numbers under shadows and creases.
+        $size = @getimagesize($path);
+        if (!$size || $size[0] * $size[1] > 12_000_000) {
+            return $this->extractLocally($path, $extension);
+        }
+        $image = $extension === 'png' ? @imagecreatefrompng($path) : @imagecreatefromjpeg($path);
+        if (!$image) return $this->extractLocally($path, $extension);
+
+        $sizeLimit = min(1, 1800 / max($size[0], $size[1]));
+        $image = imagescale($image, max(1, (int) round($size[0] * $sizeLimit)), -1);
+        if (!$image) return $this->extractLocally($path, $extension);
+        imagefilter($image, IMG_FILTER_GRAYSCALE);
+        $width = imagesx($image);
+        $height = imagesy($image);
+        $background = imagecreatetruecolor(max(1, (int) ceil($width / 12)), max(1, (int) ceil($height / 12)));
+        imagecopyresampled($background, $image, 0, 0, 0, 0, imagesx($background), imagesy($background), $width, $height);
+        imagefilter($background, IMG_FILTER_GAUSSIAN_BLUR);
+        imagefilter($background, IMG_FILTER_GAUSSIAN_BLUR);
+        $background = imagescale($background, $width, $height, IMG_BILINEAR_FIXED);
+        if (!$background) return $this->extractLocally($path, $extension);
+
+        for ($y = 0; $y < $height; $y++) {
+            for ($x = 0; $x < $width; $x++) {
+                $ink = (imagecolorat($background, $x, $y) & 255) - (imagecolorat($image, $x, $y) & 255);
+                imagesetpixel($image, $x, $y, $ink > 31 ? 0 : 0xFFFFFF);
+            }
+        }
+        $temporary = tempnam(sys_get_temp_dir(), 'artemis-grade-');
+        if ($temporary === false) return $this->extractLocally($path, $extension);
+
+        try {
+            if (imagepng($image, $temporary)) {
+                $result = $this->readScan($temporary);
+                if ($result['text'] !== '') return $result;
+            }
+        } finally {
+            unlink($temporary);
+        }
+
+        return $this->extractLocally($path, $extension);
+    }
+
     public function extractLocally(string $path, ?string $extension = null): array
     {
         if (!is_readable($path) || filesize($path) > 10 * 1024 * 1024) {

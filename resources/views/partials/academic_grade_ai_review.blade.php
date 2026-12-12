@@ -2,7 +2,8 @@
     $review = json_decode($report['grade_ai_findings'] ?? '', true) ?: [];
     $duplicate = !empty($review['crossAccountMatch']);
     $observations = $review['observations'] ?? [];
-    $hasFlag = $duplicate || in_array('review', array_column($observations, 'level'), true);
+    $checks = $gradeImport['checks'] ?? [];
+    $hasFlag = $duplicate || $checks || in_array('review', array_column($observations, 'level'), true);
     $statusLabel = match (true) {
         $hasFlag => 'Follow-up needed',
         $report['grade_ai_status'] === 'pending' => 'Pending',
@@ -15,6 +16,12 @@
   @if (!empty($report['grade_document_check']))
     <small>Upload check · {{ $report['grade_document_check'] }}</small>
   @endif
+  @if (!empty($gradeImport['visionImported']))
+    <p>Course rows were read with local AI and checked against printed totals.</p>
+  @endif
+  @foreach ($checks as $check)
+    <p>{{ $check }}</p>
+  @endforeach
   @if ($report['grade_ai_status'] === 'pending')
     <p>Screening is in progress. Reload this page to see the result.</p>
   @else

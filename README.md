@@ -239,15 +239,14 @@ Ask Spartan assistant.
 
 ```powershell
 cd C:\xampp\htdocs\artemis-laravel
-C:\xampp\php83\php.exe artisan test
+C:\xampp\php83\php.exe artisan test --testsuite=Unit
 node tests\smoke.cjs
 ```
 
-The PHPUnit suite uses the separate local MySQL database `artemis_test`, as
-configured in `phpunit.xml`. This prevents workflow tests from writing to the
-development records in `artemis_db`. Create the test database from a local
-development snapshot before its first run, then apply future schema changes to
-both databases. Never configure PHPUnit to use a production database.
+Unit tests run without an ARTEMIS database. The full feature suite uses
+MySQL fixtures and requires an existing isolated database in `DB_DATABASE`.
+Run it in the testing environment with a database name containing a separate
+`test` or `qa` segment. The feature suite rejects `artemis_db` before test setup.
 
 Read-only smoke suite (ported from the legacy `tests/smoke.js`): lints all PHP,
 loads every public page checking for console/page errors, verifies guest

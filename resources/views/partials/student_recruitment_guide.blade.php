@@ -6,14 +6,18 @@
     @endif
   </header>
   @if ($visibleAuditionCalls)
+    @include('partials.student_post_order', ['field' => 'call_order', 'scope' => 'audition calls', 'order' => $callOrder, 'tab' => 'applications', 'anchor' => 'audition-calls'])
     <p class="student-calls-note">You can apply to more than one group. Each group has its own audition and decision.</p>
+    <p class="student-calls-note">Qualified RPAG members can apply for a stipend of ₱60 per verified hour after two consecutive active semesters, subject to academic eligibility, approval, and available funds.</p>
+    @include('partials.audition_applicant_guidance')
     <ul class="student-call-list">
       @foreach ($visibleAuditionCalls as $call)
         @php
           $existing = $applicationsByCall[$call['audition_call_id']] ?? null;
           $open = audition_call_accepts_registration($call);
           $schedule = implode(' · ', array_filter([format_date($call['audition_at'], 'M j, Y · g:i A'), $call['venue']]));
-          $registrationDate = format_date($call[$open ? 'registration_closes_at' : 'registration_opens_at'], 'M j, Y · g:i A');
+          $registrationOpens = format_date($call['registration_opens_at'], 'M j, Y · g:i A');
+          $registrationCloses = format_date($call['registration_closes_at'], 'M j, Y · g:i A');
         @endphp
         <li class="student-call-card">
           <div class="student-call-meta">
@@ -22,8 +26,11 @@
           </div>
           <h4>{{ $call['title'] }}</h4>
           <p class="student-call-time"><i data-lucide="calendar-days" aria-hidden="true"></i><span>{{ $schedule ?: 'Schedule to be announced' }}</span></p>
-          @if ($registrationDate)
-            <p class="student-call-registration">Registration {{ $open ? 'closes' : 'opens' }} {{ $registrationDate }}</p>
+          @if (!$open && $registrationOpens)
+            <p class="student-call-registration">Registration opens {{ $registrationOpens }}</p>
+          @endif
+          @if ($registrationCloses)
+            <p class="student-call-registration">Application deadline {{ $registrationCloses }}</p>
           @endif
           @if (!empty($call['selection_criteria']))
             <details class="audition-guidance"><summary>What the evaluators look for</summary><p>{{ $call['selection_criteria'] }}</p></details>
@@ -48,6 +55,6 @@
         <p>New audition calls will appear here when OCA posts them.</p>
       </div>
     </div>
+    @include('partials.audition_applicant_guidance')
   @endif
-  @include('partials.audition_applicant_guidance')
 </section>

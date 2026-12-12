@@ -38,16 +38,16 @@ A bona fide BatStateU undergraduate who has been an active official RPAG member 
                 'reply' => "**PATHFit exemption**
 Active RPAG members in good academic, behavioral, and attendance standing may request exemption when their training meets the required physical demands. Submit a written request with trainer/OCA certification of participation, schedules, physical demands, and completed training hours.
 
-The assigned **PATHFit faculty member reviews the request**. Membership or an event RSVP alone does not grant exemption.",
+In ARTEMIS, **OCA reviews PATHFit requests**. Eligibility is assessed using the submitted requirements.",
                 'facets' => [
                     'documents' => "**For a PATHFit request, prepare:**
-1. Written exemption request for the assigned PATHFit faculty member.
+1. Written exemption request.
 2. Trainer/OCA Head certification of involvement and physical demands.
 3. Training hours, schedules, and participation evidence.
 
-Follow the application checklist. Faculty review determines whether the training aligns with the PATHFit outcomes.",
-                    'first_year' => "A first-year student can ask about PATHFit exemption if actively participating in RPAG and meeting the stated academic, attendance, behavioral, and equivalent-training criteria. There is no automatic exemption for first-year members; the assigned PATHFit faculty member reviews the written request and evidence.",
-                    'grade' => "The manual provides a 1.00 grade upon submission of the required documentation for the exemption. The PATHFit faculty member can withhold the grade when documents are incomplete. I cannot grant an exemption or change a grade.",
+Follow the ARTEMIS application checklist. OCA reviews whether the documented training aligns with the PATHFit outcomes.",
+                    'first_year' => "A first-year student can request the exemption if actively participating in RPAG and meeting the stated academic, attendance, behavioral, and equivalent-training criteria. In ARTEMIS, OCA reviews the written request and evidence.",
+                    'grade' => "The manual specifies a 1.00 for a granted exemption. In ARTEMIS, OCA records the decision and any grade transmittal after reviewing the required evidence.",
                 ], 'source' => "$manual, pp. 38-39; WI-OCA-04", 'action' => 'Open student applications', 'path' => '/student/dashboard?tab=applications',
             ],
             'bantog' => [
@@ -77,10 +77,10 @@ Evaluation and an official decision are required; submitting an application does
             'appeal' => [
                 'aliases' => ['admission appeal', 'appeal', 'apela', 'college admission', 'entrance exam'],
                 'reply' => "**Admission appeal through cultural and artistic excellence**
-Submit an appeal letter to the campus Testing and Admission Office (TAO), with competition certificates/medals/awards, trainer recommendations, and a secondary-school culture and arts participation statement. Eligibility and artistic evidence must be evaluated.
+Submit the Prospective Student Admission Appeal form with your competition or achievement evidence, trainer recommendation letter, and secondary-school culture and arts participation statement.
 
-The campus TAO forwards appeals through TAO-Central Administration for the University President's final approval. OCA or this assistant cannot guarantee admission.",
-                'source' => "$manual, pp. 15-16; WI-OCA appeal instruction", 'action' => 'Track an application or appeal', 'path' => '/track',
+OCA screens and evaluates your evidence, decides the appeal, and releases the result in ARTEMIS. Use your appeal reference and email to track the result.",
+                'source' => 'ARTEMIS Prospective Student Admission Appeal form and tracker', 'action' => 'Open the admission appeal form', 'path' => '/appeal/apply',
             ],
             'external' => [
                 'aliases' => ['external participation', 'external invitation', 'endorsement', 'invitation', 'off campus', 'intermission'],
@@ -103,7 +103,7 @@ You can explore open auditions, RPAG training, and cultural activities. Keep you
 
 Benefits have separate conditions:
 - Stipend: at least two consecutive semesters of active official RPAG membership plus the other criteria, approval, and funds.
-- PATHFit: active participation, equivalent training, evidence, and faculty review.
+- PATHFit: active participation, equivalent training, evidence, and OCA review.
 - Regular BANTOG: at least two years of university residency and the other recognition criteria.
 
 Walang automatic allowance, exemption, or award just for joining an event.",
@@ -168,7 +168,7 @@ Campus contact listed in ARTEMIS: (043) 425-0139
 BatStateU ARASOF-Nasugbu Campus, Nasugbu, Batangas.
 
 Ask OCA to confirm current office hours, deadlines, and any updated requirements.",
-                'source' => 'ARTEMIS published OCA contact information', 'action' => 'View contact information', 'path' => '/#siteFooter',
+                'source' => 'ARTEMIS published OCA contact information', 'action' => 'View contact information', 'path' => '/?focus=contact',
             ],
             'login' => [
                 'aliases' => ['login', 'log in', 'sign in', 'password', 'account', 'register', 'sign up'],
@@ -181,12 +181,12 @@ Use the ARTEMIS login page and your issued account credentials. For a forgotten 
                 'reply' => "I can explain auditions, first-year opportunities, stipend eligibility/rate/documents, PATHFit, BANTOG, admission appeals, external participation, academic support, application tracking, corrections, and event registration.
 
 Ask in English or Filipino. I use the supplied OCA guidance and ARTEMIS workflows; I do not make official decisions.",
-                'source' => 'OCA manual and service Work Instructions', 'action' => 'Explore student services', 'path' => '/#services',
+                'source' => 'OCA manual and service Work Instructions', 'action' => 'Explore student services', 'path' => '/?focus=services',
             ],
             'greeting' => [
                 'aliases' => ['hello', 'hi', 'hey', 'kumusta', 'good morning', 'good afternoon', 'salamat', 'thank you'],
                 'reply' => "Hello! Kumusta? I can help you understand student artist services and their requirements. Ask me about auditions, stipend, PATHFit, BANTOG, or tracking an application.",
-                'source' => '', 'action' => 'Explore student services', 'path' => '/#services',
+                'source' => '', 'action' => 'Explore student services', 'path' => '/?focus=services',
             ],
         ];
     }
