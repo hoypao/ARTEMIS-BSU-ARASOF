@@ -50,7 +50,7 @@ class CulturalProgramsTest extends TestCase
         foreach (['events', 'event_attendance', 'applications', 'benefit_records', 'performer_profiles'] as $table) $before[$table] = DB::table($table)->count();
         $payload = ['program_id' => $programId, 'action' => 'interested'];
         $this->withSession(['user' => $student])->post('/programs/interest', $payload)
-            ->assertRedirect(route('events').'#programExplorer')->assertSessionHas('program_status');
+            ->assertRedirect(route('events', ['focus' => 'programs']))->assertSessionHas('program_status');
         $this->postJson('/programs/interest', $payload)->assertOk()->assertJsonPath('success', true);
         $this->assertSame(1, DB::table('cultural_program_interests')->where('user_id', $student['user_id'])->where('program_id', $programId)->count());
         $this->withSession(['user' => $other])->postJson('/programs/interest', ['program_id' => $programId, 'action' => 'withdraw', 'user_id' => $student['user_id']])->assertOk();
@@ -80,6 +80,8 @@ class CulturalProgramsTest extends TestCase
     {
         $student = $this->user();
         $programId = DB::table('cultural_programs')->value('program_id');
+        $this->withSession(['user' => $this->user('admin')])->get('/admin/dashboard')->assertOk()
+            ->assertDontSeeText('Student expressions of interest');
         $this->withSession(['user' => $student])->postJson('/programs/interest', ['program_id' => $programId, 'action' => 'interested'])->assertOk();
         $this->withSession(['user' => $this->user('admin')])->get('/admin/dashboard')->assertOk()
             ->assertSeeText('Student expressions of interest')

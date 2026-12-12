@@ -1,6 +1,6 @@
 # Audition video AI scoring
 
-ARTEMIS can create a provisional dance rubric from chronological video frames. The result is advisory evidence only: trainers confirm or replace every criterion score, and OCA retains final decision authority.
+ARTEMIS can create a provisional dance rubric from movement samples and the soundtrack. Trainers confirm or replace each criterion score, and OCA records the final decision.
 
 ## Local runtime requirements
 
@@ -12,7 +12,7 @@ ARTEMIS can create a provisional dance rubric from chronological video frames. T
 AUDITION_VIDEO_AI_ENABLED=true
 AUDITION_VIDEO_AI_MODEL=qwen3-vl:2b-instruct
 AUDITION_VIDEO_FFMPEG_PATH=C:\path\to\ffmpeg.exe
-AUDITION_VIDEO_AI_FRAME_COUNT=4
+AUDITION_VIDEO_AI_FRAME_COUNT=8
 AUDITION_VIDEO_AI_TIMEOUT_SECONDS=300
 ```
 
@@ -26,7 +26,27 @@ C:\xampp\php83\php.exe artisan config:clear
 
 Run `php artisan migrate` to create the queue tables. On Windows, `serve.bat` starts the local video worker. On a deployment host, run `php artisan queue:work audition-video` under the process supervisor and restart it after configuration or code changes. The worker and web app need access to the same database and private storage.
 
-Submitting an audition validates the video and queues the analysis. In the review screen, trainers can score the video while the review is pending or refresh the page later for suggestions. If AI scoring is unavailable, the trainer scores the video manually. A Drive-linked copy stays in private staging until the review finishes or the job exhausts its retry. The link and digest remain available.
+### Local soundtrack and body tracking
+
+Install the optional Python 3.12 runtime for librosa beat detection and MediaPipe body tracking. From the project root on Windows, run:
+
+```powershell
+$danceRuntime = 'storage/app/artemis-dance-ai'
+New-Item -ItemType Directory -Path $danceRuntime -Force | Out-Null
+uv venv --python 3.12 "$danceRuntime/runtime"
+uv pip install --python "$danceRuntime/runtime/Scripts/python.exe" "librosa==0.11.0" "mediapipe==0.10.32"
+curl.exe -fL -o "$danceRuntime/pose_landmarker_full.task" "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
+```
+
+With this runtime installed, ARTEMIS compares the beat detected in the soundtrack with the dancer's tracked joints. All clip processing runs locally. The built-in FFmpeg rhythm check remains available when the Python runtime cannot run. Restart any long-running video worker after installing or updating the scoring code.
+
+Musicality combines repeated body movement near audible accents with the amount of movement that follows those accents. Visible hand and foot articulation can support an accent. The reviewer can credit a subdivision when transients recur between the main beats. The ±50 ms check requires the resulting score range to stay within two points.
+
+When OCA has checked the start of a dance, the review uses that timestamp for both visual samples and soundtrack comparison. Evidence timestamps still refer to the original video.
+
+Submitting an audition validates the video and queues the analysis. The worker checks the submitted video's digest before scoring. Uploaded and Drive-linked videos use private application storage for both analysis and playback. In the review screen, trainers can score the video while analysis is pending or refresh later for suggestions. If AI scoring is unavailable, the trainer evaluates the video manually.
+
+An operator can queue a fresh advisory analysis of an open audition on its current video. Replace `APPLICATION_CODE` with the code from the application register and run `php artisan artemis:recheck-audition-ai APPLICATION_CODE`. The worker saves fresh suggestions when the clip and review are still current. Saved trainer evaluations and official decisions are separate from the recheck.
 
 ## What the trainer receives
 
@@ -34,19 +54,23 @@ In **Trainer → Auditions**, a first evaluation opens with suggested scores for
 
 Submitting the recommendation saves the trainer's marks and the AI suggestions available at that review. In the OCA application view, open **Score breakdown** to see which marks matched, which were adjusted and which the trainer supplied. Earlier evaluations show their original recorded scores and remarks.
 
-Dance review uses timestamped visual evidence for technique, coordination and stage presence. The local model leaves the overall score, timing and musicality for the trainer. In the OCA call criteria, put each assigned pose on a separate line using `mm:ss expected pose`. ARTEMIS compares up to six of these cues against frames at the specified times.
+Dance review uses short, timestamped movement samples for Technique, Coordination, and Stage Presence. When the vision reviewer lacks enough Coordination observations, synchronized movement in the upper and lower video regions supports at most the competent level. For videos with a clear pulse and sufficient visible movement, ARTEMIS estimates **Timing** from the distance between motion peaks and the soundtrack beats. The local **Musicality** suggestion measures visible responses to audible accents and averages across 50 ms shifts in both directions. A spread of more than two points leaves Musicality for trainer scoring. The local comparison uses the interval covered by visual evidence within the first two minutes. The scorecard shows an advisory total when all five criteria have supporting evidence. The trainer checks intentional offbeats, isolations, phrasing, and camera movement against the original video.
+
+In the OCA call criteria, put each assigned pose on a separate line using `mm:ss expected pose`. ARTEMIS compares up to six of these cues against frames at the specified times.
 
 Band, brass band, rondalla and choir applicants can attach an MP4 or MOV with audio. Local audio processing marks changes in volume for playback. For a timed entrance, OCA can enter `mm:ss entry part name` in the call criteria. The timing check reports the closest detected attack within half a second and the offset in milliseconds. It cannot identify which instrument or voice produced that sound. For a sustained solo tone, enter `mm:ss note A4` using the expected note. ARTEMIS estimates a periodic pitch over 160 ms and reports its difference from the reference in cents (A4 = 440 Hz). An ensemble or backing track can dominate the measured pitch. The first ten minutes are analyzed.
 
-A configured Gemini reviewer can suggest a full audio/video rubric when it returns timestamped evidence for all five criteria. The trainer confirms the assessment and OCA records the official decision. The Culture and Arts Development Manual, Article IV Section 12 describes the training goals. The numeric advisory rubric is an ARTEMIS implementation choice. Use an OCA-approved call to specify the actual routine or musical entrances.
+A configured Gemini reviewer can suggest a full audio/video rubric when it returns timestamped evidence for all five criteria. For dance, ARTEMIS requests four video frames per second and requires two distinct Musicality timestamps. The trainer confirms the assessment and OCA records the official decision. The Culture and Arts Development Manual, Article IV Section 12 describes the training goals. The numeric advisory rubric is an ARTEMIS implementation choice. Use an OCA-approved call to specify the actual routine or musical entrances.
 
-Files are limited to 100 MB. Students who supply a Google Drive link also submit the same clip for processing. ARTEMIS retains the review, hash and link for those submissions. Access to playback depends on the file owner's Drive permissions.
+For a single Gemini recheck, create a key in [Google AI Studio](https://aistudio.google.com/api-keys) and set `GEMINI_API_KEY` in the private `.env`. Then run `php artisan artemis:recheck-audition-ai APPLICATION_CODE --gemini` with the relevant application code. This reads the current configuration in the command process and leaves the live queue's default provider in place. Gemini receives the clip and its audio for that recheck. A rejected or incomplete response leaves the existing advisory assessment in place.
+
+Video files are limited to 100 MB. ARTEMIS keeps the reviewed clip in private application storage for inline playback by the applicant, OCA and assigned trainers.
 
 ## Student-owned Drive storage
 
-In the audition form, attach the evidence for review. Open **Store media in my Google Drive**. A student can paste a Drive file link for the performance video and, for dance, a separate link for the presentation photo. Use the link to the individual file and grant the assigned trainer and OCA viewer access in Drive. The student can use this option with any campus deployment.
+In the audition form, open **Google Drive · Optional** to add a link to the individual video file. When the video link is the only source, it must allow downloading without sign-in. For a restricted link, attach the same clip. ARTEMIS keeps the reviewed video, the source link and a SHA-256 digest of the submitted bytes. Earlier records that only have a link use the Drive preview and its sharing settings.
 
-For each linked attachment, ARTEMIS reads the submitted bytes temporarily and keeps the findings, a SHA-256 digest and the Drive link. The digest identifies what ARTEMIS reviewed. A manually pasted link can point to a different file, and its owner controls later changes and access. Unlinked uploads, including the résumé, use the existing private document store.
+For a linked presentation photo, attach the same photo for review. ARTEMIS retains the findings, digest and Drive link for that photo.
 
 ### Enable direct upload to the student's Drive
 

@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ReviewAuditionVideo;
+use App\Services\AuditionDriveVideo;
 use App\Services\AuditionIntelligenceService;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 /**
@@ -37,10 +37,6 @@ class ApplicationController extends Controller
         }
         $typeCode = $type['code'];
 
-        if ($typeCode === 'pathfit_exemption' && !portal_role_is_active('pathfit_faculty')) {
-            return $this->applicationUploadError($request, 'For a new PATHFit exemption request, contact OCA for the submission process.', showApplications: true);
-        }
-
         if ($typeCode === 'appeal_admission') {
             return $this->applicationUploadError($request, 'Admission Appeals are only for prospective applicants who are not yet BatStateU students. Use the public Admission Appeal form without signing in.', showApplications: true);
         }
@@ -52,7 +48,6 @@ class ApplicationController extends Controller
         $isDanceApplication = false;
         $portfolioNote = '';
         $auditionVideoAnalysis = null;
-        $linkedVideoUpload = null;
         $linkedPhotoReview = null;
         $driveLinks = [];
         if ($typeCode === 'audition_recruitment') {
@@ -66,7 +61,7 @@ class ApplicationController extends Controller
                 if (!is_string($link) || !preg_match('~\Ahttps://drive\.google\.com/file/d/[A-Za-z0-9_-]+/view(?:\?[A-Za-z0-9_=&%-]{1,300})?\z~D', $link)) {
                     return $this->applicationUploadError($request, "Use the Google Drive file link for the submitted {$label}.", showApplications: true);
                 }
-                if (($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                if ($label === 'photo' && ($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
                     return $this->applicationUploadError($request, "Attach the same {$label} so ARTEMIS can review the evidence linked from Drive.", showApplications: true);
                 }
                 $driveLinks[$field] = $link;
@@ -242,18 +237,26 @@ class ApplicationController extends Controller
             ];
             foreach ($auditionSlots as $field => $slot) {
                 $hasFile = !empty($_FILES[$field]) && ($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
-                if (!$hasFile) {
+                $download = null;
+                if (!$hasFile && $slot['analysis_key'] === 'video' && isset($driveLinks[$field])) {
+                    try {
+                        $download = app(AuditionDriveVideo::class)->download($driveLinks[$field], $slot['max']);
+                    } catch (RuntimeException $exception) {
+                        return $this->applicationUploadError($request, $exception->getMessage(), showApplications: true);
+                    }
+                } elseif (!$hasFile) {
                     if ($slot['required']) {
                         return $this->applicationUploadError($request, $slot['label'].' is required for this audition application.', showApplications: true);
                     }
                     continue;
                 }
-                if ($_FILES[$field]['error'] !== UPLOAD_ERR_OK || $_FILES[$field]['size'] > $slot['max']) {
+                if ($hasFile && ($_FILES[$field]['error'] !== UPLOAD_ERR_OK || $_FILES[$field]['size'] > $slot['max'])) {
                     return $this->applicationUploadError($request, $slot['label'].' could not be uploaded or exceeds its size limit.', showApplications: true);
                 }
-                $originalName = (string) $_FILES[$field]['name'];
-                $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-                if (!in_array($ext, $slot['extensions'], true) || !upload_content_type_ok($_FILES[$field]['tmp_name'], $ext)) {
+                $originalName = $hasFile ? (string) $_FILES[$field]['name'] : '';
+                $ext = $download['extension'] ?? strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+                $mediaPath = $download['path'] ?? $_FILES[$field]['tmp_name'];
+                if (!in_array($ext, $slot['extensions'], true) || !upload_content_type_ok($mediaPath, $ext)) {
                     return $this->applicationUploadError($request, $slot['label'].' has an unsupported or invalid file type.', showApplications: true);
                 }
                 if ($slot['analysis_key'] === 'headshot' && isset($driveLinks[$field])) {
@@ -263,25 +266,24 @@ class ApplicationController extends Controller
                     continue;
                 }
                 if ($slot['analysis_key'] === 'video') {
-                    $auditionVideoAnalysis = $intelligenceService->inspectDanceVideo($_FILES[$field]['tmp_name'], false, $videoDiscipline, (string) ($auditionCall['selection_criteria'] ?? ''));
+                    $auditionVideoAnalysis = $intelligenceService->inspectDanceVideo($mediaPath, false, $videoDiscipline, (string) ($auditionCall['selection_criteria'] ?? ''));
                     if (($auditionVideoAnalysis['duration'] ?? null) === null || (float) $auditionVideoAnalysis['duration'] <= 0) {
                         return $this->applicationUploadError($request, 'The performance video duration could not be verified. Upload a valid MP4 or MOV file.', showApplications: true);
                     }
                     $auditionVideoAnalysis['status'] = ReviewAuditionVideo::PENDING;
                     $auditionVideoAnalysis['findings']['aiScoringStatus'] = 'Pending';
+                    $auditionVideoAnalysis['findings']['submittedSha256'] = hash_file('sha256', $mediaPath);
                     if (isset($driveLinks[$field])) {
-                        $linkedVideoUpload = ['path' => $_FILES[$field]['tmp_name'], 'extension' => $ext];
                         $auditionVideoAnalysis['findings']['sourceUrl'] = $driveLinks[$field];
-                        $auditionVideoAnalysis['findings']['submittedSha256'] = hash_file('sha256', $_FILES[$field]['tmp_name']);
-                        continue;
                     }
                 }
                 $uploadedFiles[] = [
-                    'tmp_name' => $_FILES[$field]['tmp_name'],
-                    'original' => $originalName,
+                    'tmp_name' => $mediaPath,
+                    'original' => $download === null ? $originalName : 'Audition video.'.$ext,
                     'ext' => $ext,
                     'document_type' => $slot['label'],
                     'analysis_key' => $slot['analysis_key'],
+                    'temporary_stream' => $download['stream'] ?? null,
                 ];
             }
         }
@@ -304,22 +306,11 @@ class ApplicationController extends Controller
         if ($typeCode === 'bantog_recognition') {
             $bantogCategory = trim($request->input('bantog_category', '')) !== '' ? trim($request->input('bantog_category')) : null;
         }
-        $pathfitFacultyId = null;
         $pathfitSubjectCode = null;
         $pathfitSection = null;
         $pathfitSemester = null;
         $pathfitAcademicYear = null;
         if ($typeCode === 'pathfit_exemption') {
-            $requestedFacultyId = (int) $request->input('pathfit_faculty_id', 0);
-            if ($requestedFacultyId > 0) {
-                $stmt = $pdo->prepare("SELECT user_id FROM users WHERE user_id = :id AND role = 'pathfit_faculty' AND status = 'active'");
-                $stmt->execute(['id' => $requestedFacultyId]);
-                $pathfitFacultyId = $stmt->fetchColumn() ?: null;
-            }
-            if (!$pathfitFacultyId) {
-                return $this->applicationUploadError($request, 'Please select your PATHFit instructor.');
-            }
-
             $pathfitSubjectCode = strtoupper(trim((string) $request->input('pathfit_subject_code', '')));
             $pathfitSection = trim((string) $request->input('pathfit_section', ''));
             $pathfitSemester = (string) $request->input('pathfit_semester', '');
@@ -357,8 +348,8 @@ class ApplicationController extends Controller
         if ($ownsTransaction) $pdo->beginTransaction();
         try {
             $stmt = $pdo->prepare(
-                'INSERT INTO applications (application_code, user_id, type_id, audition_call_id, talent_category_id, pathfit_faculty_id, pathfit_subject_code, pathfit_section, pathfit_semester, pathfit_academic_year, status, current_stage, details, hours_claimed, bantog_category)
-                 VALUES (:code, :user_id, :type_id, :audition_call_id, :talent_category_id, :pathfit_faculty_id, :pathfit_subject_code, :pathfit_section, :pathfit_semester, :pathfit_academic_year, "Pending", 1, :details, :hours_claimed, :bantog_category)'
+                'INSERT INTO applications (application_code, user_id, type_id, audition_call_id, talent_category_id, pathfit_subject_code, pathfit_section, pathfit_semester, pathfit_academic_year, status, current_stage, details, hours_claimed, bantog_category)
+                 VALUES (:code, :user_id, :type_id, :audition_call_id, :talent_category_id, :pathfit_subject_code, :pathfit_section, :pathfit_semester, :pathfit_academic_year, "Pending", 1, :details, :hours_claimed, :bantog_category)'
             );
             $stmt->execute([
                 'code' => $applicationCode,
@@ -366,7 +357,6 @@ class ApplicationController extends Controller
                 'type_id' => $typeId,
                 'audition_call_id' => $auditionCallId,
                 'talent_category_id' => $talentCategoryId,
-                'pathfit_faculty_id' => $pathfitFacultyId,
                 'pathfit_subject_code' => $pathfitSubjectCode,
                 'pathfit_section' => $pathfitSection,
                 'pathfit_semester' => $pathfitSemester,
@@ -386,7 +376,7 @@ class ApplicationController extends Controller
             $auditionDocumentIds = [];
             $auditionStoredPaths = [];
             if ($uploadedFiles) {
-                $destDir = ARTEMIS_UPLOAD_PATH . '/' . $user['user_id'] . '/' . $applicationCode;
+                $destDir = artemis_upload_root() . '/' . $user['user_id'] . '/' . $applicationCode;
                 if (!is_dir($destDir)) {
                     mkdir($destDir, 0775, true);
                 }
@@ -399,10 +389,17 @@ class ApplicationController extends Controller
                     // display) — avoids path traversal / collisions from user-supplied filenames.
                     $safeName = bin2hex(random_bytes(8)) . '.' . $file['ext'];
                     $destPath = $destDir . '/' . $safeName;
-                    if (!move_uploaded_file($file['tmp_name'], $destPath)) {
-                        throw new RuntimeException('Failed to move uploaded file.');
-                    }
                     $movedPaths[] = $destPath;
+                    $temporaryStream = $file['temporary_stream'] ?? null;
+                    $stored = $temporaryStream === null
+                        ? move_uploaded_file($file['tmp_name'], $destPath)
+                        : copy($file['tmp_name'], $destPath);
+                    if ($temporaryStream !== null) {
+                        fclose($temporaryStream);
+                    }
+                    if (!$stored) {
+                        throw new RuntimeException('Failed to store application evidence.');
+                    }
                     $relativePath = 'uploads/documents/' . $user['user_id'] . '/' . $applicationCode . '/' . $safeName;
                     $docStmt->execute([
                         'app_id' => $applicationId,
@@ -485,19 +482,8 @@ class ApplicationController extends Controller
                     'model_version' => $resume['modelVersion'],
                 ]);
                 if ($auditionVideoAnalysis !== null) {
-                    $stagedVideo = null;
-                    if ($linkedVideoUpload !== null) {
-                        $stagedVideo = 'audition-video-queue/'.bin2hex(random_bytes(16)).'.'.$linkedVideoUpload['extension'];
-                        $disk = Storage::disk('local');
-                        $disk->makeDirectory('audition-video-queue');
-                        $path = $disk->path($stagedVideo);
-                        if (!move_uploaded_file($linkedVideoUpload['path'], $path)) {
-                            throw new RuntimeException('Failed to stage the linked video for review.');
-                        }
-                        $movedPaths[] = $path;
-                    }
                     // The database queue uses this same connection and commits with the assessment.
-                    Queue::connection('audition-video')->push(new ReviewAuditionVideo($applicationId, $stagedVideo));
+                    Queue::connection('audition-video')->push(new ReviewAuditionVideo($applicationId));
                 }
             }
 
@@ -515,7 +501,7 @@ class ApplicationController extends Controller
         if ($request->expectsJson()) {
             return response()->json(['submitted' => true], 201);
         }
-        return redirect()->route('student.dashboard');
+        return redirect()->route('student.dashboard', ['tab' => 'applications']);
     }
 
     private function applicationUploadError(Request $request, string $message, int $status = 422, bool $showApplications = false)
@@ -554,20 +540,16 @@ class ApplicationController extends Controller
         if ($action === 'request_correction' && $remarks === '') {
             return response()->json(['error' => 'Describe the document or information the student must correct.'], 422);
         }
+        if ($request->boolean('practice')) {
+            return response()->json(['error' => 'This application link has been retired. Open the application from the register.'], 404);
+        }
         $pdo = getDB();
         $reviewer = current_user();
+        if (($reviewer['role'] ?? null) !== 'admin') {
+            return response()->json(['error' => 'Only OCA can review applications.'], 403);
+        }
 
         if ($action === 'update_benefit') {
-            // Admin-only: this branch used to run (and return) before the
-            // role/ownership gate below ever executed, letting a
-            // pathfit_faculty reviewer silently rewrite any student's
-            // benefit_records row via this action. Editing a raw benefit
-            // amount/grade/status is an admin action, same as every other
-            // branch in this method that isn't explicitly opened up to
-            // pathfit_faculty below.
-            if ($reviewer['role'] !== 'admin') {
-                return response()->json(['error' => 'Not authorized for this action.'], 403);
-            }
             $benefitId = (int) ($input['benefit_id'] ?? 0);
             $amount = ($input['amount'] ?? '') !== '' ? round((float) $input['amount'], 2) : null;
             $grade = ($input['grade'] ?? '') !== '' ? round((float) $input['grade'], 2) : null;
@@ -585,32 +567,19 @@ class ApplicationController extends Controller
             return response()->json(['success' => true]);
         }
 
-        $stmt = $pdo->prepare('SELECT a.*, t.code AS type_code FROM applications a JOIN application_types t ON t.type_id = a.type_id WHERE a.application_id = :id');
+        $stmt = $pdo->prepare('SELECT a.*, t.code AS type_code, u.graduation_archived_at FROM applications a
+            JOIN application_types t ON t.type_id = a.type_id JOIN users u ON u.user_id = a.user_id WHERE a.application_id = :id');
         $stmt->execute(['id' => $applicationId]);
         $app = $stmt->fetch();
 
         if (!$app) {
             return response()->json(['error' => 'Application not found.'], 404);
         }
-
-        // Non-admin reviewers (currently: PATHFit Faculty, WI-OCA-04) may only
-        // approve/reject the specific PATHFit Exemption applications assigned to
-        // them — everything else (advance/remark/score/other applicants) stays
-        // admin-only.
-        if ($reviewer['role'] !== 'admin') {
-            if (!in_array($action, ['approve', 'reject', 'pathfit_qualify', 'pathfit_note', 'pathfit_request_evidence', 'pathfit_transmit_grade'], true)) {
-                return response()->json(['error' => 'Not authorized for this action.'], 403);
-            }
-            if ($reviewer['role'] === 'pathfit_faculty') {
-                if ($app['type_code'] !== 'pathfit_exemption') {
-                    return response()->json(['error' => 'PATHFit Faculty may only review PATHFit exemption applications.'], 403);
-                }
-                if ((int) ($app['pathfit_faculty_id'] ?? 0) !== $reviewer['user_id']) {
-                    return response()->json(['error' => 'This application is not assigned to you.'], 403);
-                }
-            } else {
-                return response()->json(['error' => 'Not authorized for this action.'], 403);
-            }
+        if ($app['graduation_archived_at'] !== null) {
+            return response()->json(['error' => 'This application belongs to a student in the graduation archive.'], 409);
+        }
+        if ($app['type_code'] === 'pathfit_exemption' && $action === 'advance') {
+            return response()->json(['error' => 'Use the PATHFit qualification and evidence actions to continue.'], 422);
         }
 
         if ($app['type_code'] === 'appeal_admission') {
@@ -739,7 +708,7 @@ class ApplicationController extends Controller
             if (in_array($app['status'], ['Approved', 'Rejected'], true)) {
                 return response()->json(['error' => 'This application already has a final decision.'], 409);
             }
-            if ((int) $app['current_stage'] !== 3) {
+            if (!in_array((int) $app['current_stage'], [3, 4], true)) {
                 return response()->json(['error' => 'Additional end-of-semester evidence may only be requested during final evidence review.'], 409);
             }
             if ($remarks === '') {
@@ -749,8 +718,13 @@ class ApplicationController extends Controller
             $ownsTransaction = !$pdo->inTransaction();
             if ($ownsTransaction) $pdo->beginTransaction();
             try {
-                $stmt = $pdo->prepare("UPDATE applications SET status='Under Review',current_stage=2,reviewed_by=:reviewer,remarks=:remarks WHERE application_id=:id");
-                $stmt->execute(['reviewer' => $reviewer['user_id'], 'remarks' => $remarks, 'id' => $applicationId]);
+                $stmt = $pdo->prepare("UPDATE applications SET status='Under Review',current_stage=2,reviewed_by=:reviewer,remarks=:remarks WHERE application_id=:id AND status=:previous_status AND current_stage=:previous_stage");
+                $stmt->execute(['reviewer' => $reviewer['user_id'], 'remarks' => $remarks, 'id' => $applicationId,
+                    'previous_status' => $app['status'], 'previous_stage' => $app['current_stage']]);
+                if ($stmt->rowCount() !== 1) {
+                    if ($ownsTransaction) $pdo->rollBack();
+                    return response()->json(['error' => 'The PATHFit request changed. Reopen it before requesting evidence.'], 409);
+                }
                 $stmt = $pdo->prepare("INSERT INTO application_status_history (application_id,stage,status,remarks,changed_by) VALUES (:app,2,'Under Review',:remarks,:actor)");
                 $stmt->execute(['app' => $applicationId, 'remarks' => 'Additional evidence requested: ' . $remarks, 'actor' => $reviewer['user_id']]);
                 if ($ownsTransaction) $pdo->commit();
@@ -761,7 +735,7 @@ class ApplicationController extends Controller
             }
 
             $this->emailPathfitStudent($pdo, $applicationId, 'Additional PATHFit evidence required',
-                '<p>Your PATHFit Faculty requested additional end-of-semester evidence.</p><p><strong>Required follow-up:</strong> ' . nl2br(e($remarks)) . '</p><p>Log in to ARTEMIS and submit the requested evidence from your Applications tab.</p>');
+                '<p>OCA requested additional end-of-semester evidence.</p><p><strong>Required follow-up:</strong> ' . nl2br(e($remarks)) . '</p><p>Log in to ARTEMIS and submit the requested evidence from your Applications tab.</p>');
             return response()->json(['success' => true, 'status' => 'Under Review', 'stage' => 2]);
         }
 
@@ -779,8 +753,12 @@ class ApplicationController extends Controller
             $ownsTransaction = !$pdo->inTransaction();
             if ($ownsTransaction) $pdo->beginTransaction();
             try {
-                $stmt = $pdo->prepare("UPDATE applications SET pathfit_grade_transmittal_status='Transmitted',pathfit_grade_transmitted_at=NOW(),reviewed_by=:reviewer WHERE application_id=:id");
+                $stmt = $pdo->prepare("UPDATE applications SET pathfit_grade_transmittal_status='Transmitted',pathfit_grade_transmitted_at=NOW(),reviewed_by=:reviewer WHERE application_id=:id AND status='Approved' AND pathfit_grade_transmittal_status <> 'Transmitted'");
                 $stmt->execute(['reviewer' => $reviewer['user_id'], 'id' => $applicationId]);
+                if ($stmt->rowCount() !== 1) {
+                    if ($ownsTransaction) $pdo->rollBack();
+                    return response()->json(['error' => 'The grade transmittal changed. Reopen the application to see its current status.'], 409);
+                }
                 $stmt = $pdo->prepare("INSERT INTO application_status_history (application_id,stage,status,remarks,changed_by) VALUES (:app,5,'Approved',:remarks,:actor)");
                 $stmt->execute(['app' => $applicationId, 'remarks' => 'Grade 1.00 transmitted: ' . $remarks, 'actor' => $reviewer['user_id']]);
                 if ($ownsTransaction) $pdo->commit();
@@ -915,7 +893,7 @@ class ApplicationController extends Controller
                 return response()->json(['error' => 'This request is no longer at the initial qualification stage.'], 409);
             }
             if ($remarks === '') {
-                return response()->json(['error' => 'Record a faculty assessment note before confirming initial qualification.'], 422);
+                return response()->json(['error' => 'Record an OCA assessment note before confirming initial qualification.'], 422);
             }
 
             $docTypes = $this->applicationDocumentTypes($pdo, $applicationId);
@@ -931,8 +909,13 @@ class ApplicationController extends Controller
             $ownsTransaction = !$pdo->inTransaction();
             if ($ownsTransaction) $pdo->beginTransaction();
             try {
-                $stmt = $pdo->prepare('UPDATE applications SET status=:status, current_stage=:stage, reviewed_by=:reviewer, remarks=:remarks WHERE application_id=:id');
-                $stmt->execute(['status' => $newStatus, 'stage' => $newStage, 'reviewer' => $reviewer['user_id'], 'remarks' => $remarks, 'id' => $applicationId]);
+                $stmt = $pdo->prepare('UPDATE applications SET status=:status, current_stage=:stage, reviewed_by=:reviewer, remarks=:remarks WHERE application_id=:id AND status=:previous_status AND current_stage=1');
+                $stmt->execute(['status' => $newStatus, 'stage' => $newStage, 'reviewer' => $reviewer['user_id'], 'remarks' => $remarks, 'id' => $applicationId,
+                    'previous_status' => $app['status']]);
+                if ($stmt->rowCount() !== 1) {
+                    if ($ownsTransaction) $pdo->rollBack();
+                    return response()->json(['error' => 'The PATHFit request changed. Reopen it before confirming qualification.'], 409);
+                }
                 $stmt = $pdo->prepare('INSERT INTO application_status_history (application_id,stage,status,remarks,changed_by) VALUES (:app,:stage,:status,:remarks,:actor)');
                 $stmt->execute(['app' => $applicationId, 'stage' => $newStage, 'status' => $newStatus, 'remarks' => 'Initial qualification recorded. ' . $remarks, 'actor' => $reviewer['user_id']]);
                 if ($ownsTransaction) $pdo->commit();
@@ -960,7 +943,7 @@ class ApplicationController extends Controller
                     return response()->json(['error' => 'Complete initial qualification and the end-of-semester evidence review before granting the exemption.'], 422);
                 }
                 if ($remarks === '') {
-                    return response()->json(['error' => 'Record the faculty decision basis before granting the exemption.'], 422);
+                    return response()->json(['error' => 'Record the OCA decision basis before granting the exemption.'], 422);
                 }
                 $docTypes = $this->applicationDocumentTypes($pdo, $applicationId);
                 $missing = $this->missingPathfitDocuments($docTypes, array_merge(ARTEMIS_PATHFIT_INITIAL_DOCUMENT_KEYS, ARTEMIS_PATHFIT_FINAL_DOCUMENT_KEYS));
@@ -1330,32 +1313,44 @@ class ApplicationController extends Controller
             return redirect()->route('student.dashboard', ['tab' => 'applications']);
         }
 
-        $destDir = ARTEMIS_UPLOAD_PATH . '/' . $student['user_id'] . '/' . $app['application_code'];
+        $destDir = artemis_upload_root() . '/' . $student['user_id'] . '/' . $app['application_code'];
         if (!is_dir($destDir)) mkdir($destDir, 0775, true);
 
+        $movedPaths = [];
         $ownsTransaction = !$pdo->inTransaction();
         if ($ownsTransaction) $pdo->beginTransaction();
         try {
+            $lock = $pdo->prepare('SELECT status,current_stage FROM applications WHERE application_id=:id AND user_id=:uid FOR UPDATE');
+            $lock->execute(['id' => $applicationId, 'uid' => $student['user_id']]);
+            $current = $lock->fetch();
+            if (!$current || $current['status'] !== $app['status'] || (int) $current['current_stage'] !== 2) {
+                if ($ownsTransaction) $pdo->rollBack();
+                flash_set('error', 'The PATHFit request changed. Reopen it before submitting evidence.');
+                return redirect()->route('student.dashboard', ['tab' => 'applications']);
+            }
             foreach ($uploads as $upload) {
                 $safeName = bin2hex(random_bytes(8)) . '.' . $upload['ext'];
-                $upload['file']->move($destDir, $safeName);
+                $movedPaths[] = $upload['file']->move($destDir, $safeName)->getPathname();
                 $relativePath = 'uploads/documents/' . $student['user_id'] . '/' . $app['application_code'] . '/' . $safeName;
                 $stmt = $pdo->prepare('INSERT INTO application_documents (application_id,document_type,file_name,file_path,file_type) VALUES (:app,:type,:name,:path,:ext)');
                 $stmt->execute(['app' => $applicationId, 'type' => $upload['label'], 'name' => $upload['file']->getClientOriginalName(), 'path' => $relativePath, 'ext' => $upload['ext']]);
             }
             $stmt = $pdo->prepare("UPDATE applications SET status='Evaluation', current_stage=3 WHERE application_id=:id");
             $stmt->execute(['id' => $applicationId]);
-            $stmt = $pdo->prepare("INSERT INTO application_status_history (application_id,stage,status,remarks,changed_by) VALUES (:app,3,'Evaluation','End-of-semester evidence submitted for faculty review.',:actor)");
+            $stmt = $pdo->prepare("INSERT INTO application_status_history (application_id,stage,status,remarks,changed_by) VALUES (:app,3,'Evaluation','End-of-semester evidence submitted for OCA review.',:actor)");
             $stmt->execute(['app' => $applicationId, 'actor' => $student['user_id']]);
             if ($ownsTransaction) $pdo->commit();
         } catch (Exception $e) {
             if ($ownsTransaction && $pdo->inTransaction()) $pdo->rollBack();
+            foreach ($movedPaths as $path) {
+                if (is_file($path)) @unlink($path);
+            }
             error_log('pathfit_final_evidence: ' . $e->getMessage());
             flash_set('error', 'Failed to save the end-of-semester evidence. Please try again.');
             return redirect()->route('student.dashboard', ['tab' => 'applications']);
         }
 
-        flash_set('success', 'End-of-semester PATHFit evidence submitted for faculty review.');
+        flash_set('success', 'End-of-semester PATHFit evidence submitted for OCA review.');
         return redirect()->route('student.dashboard', ['tab' => 'applications']);
     }
 
@@ -1418,7 +1413,7 @@ class ApplicationController extends Controller
             }
         }
 
-        $destDir = ARTEMIS_UPLOAD_PATH . '/' . $student['user_id'] . '/' . $app['application_code'];
+        $destDir = artemis_upload_root() . '/' . $student['user_id'] . '/' . $app['application_code'];
         if (!is_dir($destDir)) mkdir($destDir, 0775, true);
         $movedPaths = [];
         $ownsTransaction = !$pdo->inTransaction();
@@ -1541,8 +1536,9 @@ class ApplicationController extends Controller
 
         $queueReview = !empty($assessment->consent_at);
         $video['findings']['aiScoringStatus'] = $queueReview ? 'Pending' : 'Unavailable';
+        $video['findings']['submittedSha256'] = hash_file('sha256', $file->getPathname());
         $directory = $app['user_id'] . '/' . $app['application_code'];
-        $destination = ARTEMIS_UPLOAD_PATH . '/' . $directory;
+        $destination = artemis_upload_root() . '/' . $directory;
         $name = bin2hex(random_bytes(16)) . '.' . $extension;
         $originalName = $file->getClientOriginalName();
         $moved = false;
@@ -1614,7 +1610,7 @@ class ApplicationController extends Controller
     {
         $viewer = current_user();
         $pdo = getDB();
-        $stmt = $pdo->prepare('SELECT ad.*,a.user_id,a.pathfit_faculty_id,t.code AS type_code FROM application_documents ad JOIN applications a ON a.application_id=ad.application_id JOIN application_types t ON t.type_id=a.type_id WHERE ad.document_id=:id');
+        $stmt = $pdo->prepare('SELECT ad.*,a.user_id,t.code AS type_code FROM application_documents ad JOIN applications a ON a.application_id=ad.application_id JOIN application_types t ON t.type_id=a.type_id WHERE ad.document_id=:id');
         $stmt->execute(['id' => $documentId]);
         $doc = $stmt->fetch();
         if (!$doc || ($doc['superseded_at'] !== null && $viewer['role'] !== 'admin')) abort(404);
@@ -1627,7 +1623,6 @@ class ApplicationController extends Controller
         }
         $authorized = $viewer['role'] === 'admin'
             || ($viewer['role'] === 'student' && (int) $doc['user_id'] === (int) $viewer['user_id'])
-            || ($viewer['role'] === 'pathfit_faculty' && $doc['type_code'] === 'pathfit_exemption' && (int) $doc['pathfit_faculty_id'] === (int) $viewer['user_id'])
             || $trainerAuthorized;
         if (!$authorized) abort(403);
 

@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#B11226">
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/tailwind.css">
 <script src="<?= APP_URL ?>/assets/js/lucide.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="<?= APP_URL ?>/assets/js/chart.umd.min.js?v=4.5.1"></script>
 <script src="<?= APP_URL ?>/assets/js/jsQR.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/modern.css?v=<?= filemtime(public_path('assets/css/modern.css')) ?>">
 <script src="<?= APP_URL ?>/assets/js/shell-scroll.js" defer></script>
 <script src="<?= APP_URL ?>/assets/js/modern.js?v=<?= filemtime(public_path('assets/js/modern.js')) ?>" defer></script>
+@include('partials.section_navigation')
 <style>
   /* `clip` rather than `hidden`: both stop sideways scrolling, but `hidden`
      makes html/body a scroll container, which silently kills position:sticky
@@ -114,7 +115,7 @@
           <div class="admin-page-hero-side"><i data-lucide="shield-check"></i><span><strong>OCA decision required</strong>System guidance supports review; authorized personnel record the outcome.</span></div>
         </section>
         <div class="applications-overview" aria-label="Application service monitoring">
-          <article class="applications-metric"><span class="applications-metric-icon is-blue"><i data-lucide="inbox"></i></span><div><strong><?= (int) $workflowOptimization['openCount'] ?></strong><span>Open queue</span><small>Needs a decision</small></div></article>
+          <article class="applications-metric"><span class="applications-metric-icon is-blue"><i data-lucide="inbox"></i></span><div><strong>{{ $dashboardOpenCount }}</strong><span>Open queue</span><small>Needs a decision</small></div></article>
           <article class="applications-metric"><span class="applications-metric-icon <?= $workflowOptimization['overdueCount'] > 0 ? 'is-red' : 'is-green' ?>"><i data-lucide="alarm-clock"></i></span><div><strong><?= (int) $workflowOptimization['overdueCount'] ?></strong><span>Past target</span><small>Internal monitoring</small></div></article>
           <article class="applications-metric"><span class="applications-metric-icon is-amber"><i data-lucide="timer"></i></span><div><strong><?= (int) $workflowOptimization['dueSoonCount'] ?></strong><span>Due soon</span><small>Within one day</small></div></article>
           <article class="applications-metric"><span class="applications-metric-icon is-violet"><i data-lucide="chart-line"></i></span><div><strong><?= $workflowOptimization['averageTurnaroundDays'] === null ? '&mdash;' : e($workflowOptimization['averageTurnaroundDays']) ?></strong><span>Avg. turnaround</span><small>Decided records, days</small></div></article>
@@ -171,26 +172,57 @@
       <div class="admin-section trainers-workspace hidden flex-col gap-5" data-section="trainers">
         <section class="admin-page-hero">
           <div class="admin-page-hero-copy"><span class="admin-page-hero-icon"><i data-lucide="graduation-cap"></i></span><div><span class="admin-page-eyebrow">Trainer administration</span><h2>Trainer evaluation and service records</h2><p>Review qualifications, approved rates, service engagements, attendance, and honorarium claims.</p></div></div>
-          <div class="admin-page-hero-side"><i data-lucide="scale"></i><span><strong>Human validation required</strong>Computed levels and amounts support review; they do not replace approval or contract authority.</span></div>
+          <div class="trainer-hero-actions">
+            <div class="admin-page-hero-side"><i data-lucide="scale"></i><span><strong>Human validation required</strong>Computed levels and amounts support review; they do not replace approval or contract authority.</span></div>
+            <button type="button" id="openTrainerAccountDialog" class="admin-page-primary-action" aria-haspopup="dialog" aria-controls="trainerAccountDialog">
+              <i data-lucide="user-round-plus" aria-hidden="true"></i> Add trainer
+            </button>
+          </div>
         </section>
         <?php
           $approvedTrainerRateCount = count(array_filter($trainerEvaluations, fn ($row) => $row['hourly_rate'] !== null));
           $activeTrainerEngagementCount = count(array_filter($trainerServiceEngagements, fn ($row) => in_array($row['status'], ['Approved','Active'], true)));
         ?>
         <section class="applications-overview trainer-overview" aria-label="Trainer administration summary">
-          <article class="applications-metric"><span class="applications-metric-icon is-blue"><i data-lucide="users-round"></i></span><div><strong><?= count($trainers) ?></strong><span>Trainer accounts</span><small>Available for assignment</small></div></article>
-          <article class="applications-metric"><span class="applications-metric-icon is-violet"><i data-lucide="clipboard-check"></i></span><div><strong><?= count($trainerEvaluations) ?></strong><span>Evaluations</span><small>Recorded qualification reviews</small></div></article>
-          <article class="applications-metric"><span class="applications-metric-icon is-green"><i data-lucide="badge-check"></i></span><div><strong><?= $approvedTrainerRateCount ?></strong><span>Approved rates</span><small>Ready for hour-based claims</small></div></article>
+          <article class="applications-metric"><span class="applications-metric-icon is-blue"><i data-lucide="users-round"></i></span><div><strong id="trainerAccountCount"><?= count($trainers) ?></strong><span>Trainer accounts</span><small>Available for assignment</small></div></article>
+          <article class="applications-metric"><span class="applications-metric-icon is-violet"><i data-lucide="clipboard-check"></i></span><div><strong id="trainerEvaluationCount"><?= count($trainerEvaluations) ?></strong><span>Evaluations</span><small>Recorded qualification reviews</small></div></article>
+          <article class="applications-metric"><span class="applications-metric-icon is-green"><i data-lucide="badge-check"></i></span><div><strong id="trainerApprovedRateCount"><?= $approvedTrainerRateCount ?></strong><span>Approved rates</span><small>Ready for hour-based claims</small></div></article>
           <article class="applications-metric"><span class="applications-metric-icon is-amber"><i data-lucide="briefcase-business"></i></span><div><strong><?= $activeTrainerEngagementCount ?></strong><span>Active services</span><small>Approved or active engagements</small></div></article>
         </section>
+        <dialog id="trainerAccountDialog" class="rpag-add-dialog trainer-account-dialog" aria-labelledby="trainerAccountTitle">
+          <header class="rpag-add-dialog-header">
+            <div class="rpag-add-dialog-title">
+              <span class="rpag-add-dialog-icon"><i data-lucide="user-round-plus" aria-hidden="true"></i></span>
+              <div><h3 id="trainerAccountTitle">Add trainer</h3><p>Create a sign-in for the trainer dashboard.</p></div>
+            </div>
+            <button type="button" class="rpag-add-close" data-trainer-account-close aria-label="Close Add trainer"><i data-lucide="x" aria-hidden="true"></i></button>
+          </header>
+          <form id="trainerAccountForm" method="post" action="{{ route('admin.trainer-accounts') }}">
+            @csrf
+            <div class="rpag-add-dialog-body">
+              <div class="trainer-account-fields">
+                <label>First name<input name="first_name" autocomplete="section-trainer given-name" required maxlength="100" autofocus></label>
+                <label>Last name<input name="last_name" autocomplete="section-trainer family-name" required maxlength="100"></label>
+                <label class="trainer-account-wide">Trainer email<input name="email" type="email" autocomplete="off" required maxlength="150"></label>
+                <label class="trainer-account-wide">Initial password<input name="password" type="password" autocomplete="section-trainer new-password" required minlength="12" maxlength="72" aria-describedby="trainerAccountPasswordHint"><small id="trainerAccountPasswordHint">Use at least 12 characters.</small></label>
+              </div>
+              <p id="trainerAccountFeedback" class="rpag-add-feedback" role="alert" hidden></p>
+            </div>
+            <footer class="rpag-add-dialog-footer">
+              <button type="button" class="rpag-add-secondary" data-trainer-account-close>Cancel</button>
+              <button type="submit" class="rpag-add-primary"><span>Create trainer account</span></button>
+            </footer>
+          </form>
+        </dialog>
         <div class="trainer-admin-grid">
           <div class="modern-card trainer-admin-card">
-            <header class="trainer-admin-card-head"><span><i data-lucide="clipboard-pen-line"></i></span><div><small>Qualification</small><h3>New evaluation</h3><p>Score an active trainer using the approved rubric.</p></div></header>
+            <header class="trainer-admin-card-head"><span><i data-lucide="clipboard-pen-line"></i></span><div><small>Qualification</small><h3 id="trainerEvaluationHeading" tabindex="-1">New evaluation</h3><p>The rubric score determines the recommended level.</p></div></header>
             <div class="flex flex-col gap-3">
-              <div><label for="trainerAccountInput" class="text-xs text-gray-600 block mb-1">Trainer Account</label><select id="trainerAccountInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none"><option value="">Select an active trainer&hellip;</option><?php foreach ($trainers as $trainerOption): ?><option value="<?= (int) $trainerOption['user_id'] ?>"><?= e($trainerOption['first_name'] . ' ' . $trainerOption['last_name']) ?></option><?php endforeach; ?></select><p class="text-[10px] text-gray-500 mt-1">Linking the account makes this evaluation visible on the trainer's dashboard.</p></div>
+              <div id="trainerAccountSelection"><label for="trainerAccountInput" class="text-xs text-gray-600 block mb-1">Trainer Account</label><select id="trainerAccountInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none"><option value="">Select an active trainer&hellip;</option><?php foreach ($trainers as $trainerOption): ?><option value="<?= (int) $trainerOption['user_id'] ?>"><?= e($trainerOption['first_name'] . ' ' . $trainerOption['last_name']) ?></option><?php endforeach; ?></select><p class="text-[10px] text-gray-500 mt-1">Linking the account makes this evaluation visible on the trainer's dashboard.</p></div>
+              <p id="trainerEvaluationName" class="hidden text-sm font-semibold text-gray-800"></p>
               <div>
                 <label for="trainerDisciplineInput" class="text-xs text-gray-600 block mb-1">Discipline</label>
-                <input id="trainerDisciplineInput" list="trainerDisciplineList" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. Folkloric Dance (Diwayanis Dance Theater)">
+                <input id="trainerDisciplineInput" maxlength="150" list="trainerDisciplineList" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. Folkloric Dance (Diwayanis Dance Theater)">
                 <datalist id="trainerDisciplineList"><?php foreach ($talentCategoriesList as $c): ?><option value="<?= e($c['name']) ?>"><?php endforeach; ?></datalist>
               </div>
               <?php foreach (ARTEMIS_TRAINER_RUBRIC_CRITERIA as $key => $label): ?>
@@ -199,8 +231,11 @@
                 <input type="range" min="1" max="5" value="3" id="trainerScore_<?= e($key) ?>" class="trainer-score-slider w-full" data-key="<?= e($key) ?>">
               </div>
               <?php endforeach; ?>
-              <button type="button" id="evaluateTrainerBtn" class="modern-btn mt-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white hover:opacity-90 transition-opacity flex items-center justify-center gap-2" style="background:#B11226;"><i data-lucide="calculator" class="w-4 h-4"></i> Compute Recommended Level</button>
-              <div id="trainerResultBox" class="hidden bg-red-50 border border-red-100 rounded-xl p-3 text-xs" style="color:#7a0d1a;"></div>
+              <div class="flex flex-wrap items-center gap-3">
+                <button type="button" id="evaluateTrainerBtn" class="modern-btn px-4 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-60 flex items-center gap-2" style="background:#B11226;"><i data-lucide="save" class="w-4 h-4" aria-hidden="true"></i><span>Save evaluation</span></button>
+                <button type="button" id="cancelTrainerEvaluationEdit" class="hidden px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold">Cancel edit</button>
+              </div>
+              <div id="trainerResultBox" role="status" class="hidden bg-red-50 border border-red-100 rounded-xl p-3 text-xs" style="color:#7a0d1a;"></div>
             </div>
           </div>
 
@@ -283,33 +318,97 @@
 
       <!-- TALENT MATCH -->
       <div class="admin-section talent-match-workspace hidden flex-col gap-5" data-section="talent">
-        <section class="talent-match-hero admin-page-hero">
-          <div class="talent-match-hero-copy admin-page-hero-copy">
-            <span class="talent-match-hero-icon admin-page-hero-icon"><i data-lucide="user-round-cog"></i></span>
-            <div><span class="talent-match-eyebrow admin-page-eyebrow">Talent Match</span><h2>Active RPAG Members</h2><p>Review membership records, development needs, and proficiency-based talent recommendations.</p></div>
+        <section class="admin-page-hero rpag-workspace-hero" aria-labelledby="rpagRosterTitle">
+          <div class="admin-page-hero-copy">
+            <span class="admin-page-hero-icon"><i data-lucide="users-round" aria-hidden="true"></i></span>
+            <div>
+              <span class="admin-page-eyebrow">RPAG Members &amp; Talent</span>
+              <h2 id="rpagRosterTitle">Member roster</h2>
+              <p>Review onboarding and manage RPAG membership.</p>
+            </div>
           </div>
-          <div class="talent-match-boundary admin-page-hero-side"><i data-lucide="shield-check"></i><div><strong>OCA-reviewed records</strong><span>Recommendations remain advisory until OCA confirms the action.</span></div></div>
-        </section>
-        <section class="talent-match-overview" aria-label="RPAG member summary">
-          <div><span class="talent-overview-icon is-active"><i data-lucide="user-check"></i></span><p><strong id="talentActiveCount">0</strong><span>Active members</span></p></div>
-          <div><span class="talent-overview-icon is-profile"><i data-lucide="badge-check"></i></span><p><strong id="talentEstablishedCount">0</strong><span>Complete profiles</span></p></div>
-          <div><span class="talent-overview-icon is-review"><i data-lucide="file-warning"></i></span><p><strong id="talentVerificationCount">0</strong><span>Need OCA review</span></p></div>
-          <div><span class="talent-overview-icon is-discipline"><i data-lucide="shapes"></i></span><p><strong id="talentDisciplineCount">0</strong><span>Recorded disciplines</span></p></div>
+          <button type="button" id="openRpagAddMember" class="rpag-add-primary" aria-haspopup="dialog"><i data-lucide="user-round-plus" aria-hidden="true"></i>Add member</button>
         </section>
 
+        <section class="talent-match-overview" aria-label="RPAG member summary">
+          <div><span class="talent-overview-icon is-active"><i data-lucide="user-check"></i></span><p><strong id="talentActiveCount">0</strong><span>Active members</span></p></div>
+          <div><span class="talent-overview-icon is-profile"><i data-lucide="badge-check"></i></span><p><strong id="talentEstablishedCount">0</strong><span>Established members</span></p></div>
+          <div><span class="talent-overview-icon is-review"><i data-lucide="file-warning"></i></span><p><strong id="talentVerificationCount">0</strong><span>Need verification</span></p></div>
+          <div><span class="talent-overview-icon is-discipline"><i data-lucide="shapes"></i></span><p><strong id="talentDisciplineCount">0</strong><span>Discipline matches</span></p></div>
+        </section>
+
+        <div id="rpagOnboardingQueue">@include('partials.admin_rpag_onboarding_queue')</div>
+        @include('partials.admin_rpag_onboarding')
+
         <div class="talent-match-toolbar">
-          <div class="talent-match-search"><i data-lucide="search"></i><label class="sr-only" for="talentMatchSearch">Search RPAG members</label><input id="talentMatchSearch" type="search" placeholder="Search member, ID, group, role, or discipline&hellip;"></div>
-          <div class="talent-match-controls">
-            <div class="talent-mode-switch" role="tablist" aria-label="RPAG talent workspace view">
-              <button type="button" id="talentMemberMode" class="is-active" role="tab" aria-label="Member records" aria-selected="true" data-talent-mode="members"><i data-lucide="users-round"></i><span>Members</span></button>
-              <button type="button" id="talentFitMode" role="tab" aria-label="Talent recommendations" aria-selected="false" data-talent-mode="fit"><i data-lucide="sparkles"></i><span>Talent fit</span></button>
-            </div>
-            <label class="talent-match-filter"><span class="sr-only">Membership</span><select id="talentMatchStatus" aria-label="Filter by membership"><option value="Active" selected>Active members</option><option value="All">All profiles</option><option value="Inactive">Inactive profiles</option></select></label>
-            <span class="talent-match-result-count" id="talentMatchResultCount">0 profiles</span>
+          <div class="talent-mode-switch" role="tablist" aria-label="RPAG talent workspace view">
+            <button type="button" id="talentMemberMode" class="is-active" role="tab" aria-label="Member records" aria-selected="true" data-talent-mode="members"><i data-lucide="users-round" aria-hidden="true"></i><span>Members</span></button>
+            <button type="button" id="talentFitMode" role="tab" aria-label="Talent recommendations" aria-selected="false" data-talent-mode="fit"><i data-lucide="sparkles" aria-hidden="true"></i><span>Talent fit</span></button>
           </div>
+          <div class="talent-match-search"><i data-lucide="search" aria-hidden="true"></i><label class="sr-only" for="talentMatchSearch">Search RPAG members</label><input id="talentMatchSearch" type="search" placeholder="Search name, ID, or group&hellip;"></div>
+          <label class="talent-match-filter"><span class="sr-only">Membership</span><select id="talentMatchStatus" aria-label="Filter by membership"><option value="Active" selected>Active members</option><option value="All">All members</option><option value="Inactive">Inactive members</option></select></label>
+          <span class="talent-match-result-count" id="talentMatchResultCount" role="status">0 profiles</span>
+          <p id="talentModeDescription" class="talent-mode-description hidden">OCA reviews the suggested disciplines and confirms placement.</p>
         </div>
 
         <div id="talentMatchList" class="talent-match-grid"></div>
+        <dialog id="rpagAddMemberDialog" class="rpag-add-dialog" aria-labelledby="rpagAddMemberTitle">
+          <header class="rpag-add-dialog-header">
+            <div class="rpag-add-dialog-title">
+              <span class="rpag-add-dialog-icon"><i data-lucide="user-round-plus" aria-hidden="true"></i></span>
+              <div><h3 id="rpagAddMemberTitle">Add RPAG member</h3><p>Select a student to see their RPAG status.</p></div>
+            </div>
+            <button type="button" class="rpag-add-close" data-rpag-add-close aria-label="Close Add RPAG member"><i data-lucide="x" aria-hidden="true"></i></button>
+          </header>
+          <form id="rpagAddMemberForm" method="post" action="{{ route('admin.rpag-members.store', [], false) }}">
+            @csrf
+            <div class="rpag-add-dialog-body">
+              <div class="rpag-add-lookup">
+                <div class="rpag-form-grid">
+                  <label for="rpagStudentSearch">
+                    <span>Student name or number</span>
+                    <input id="rpagStudentSearch" type="search" maxlength="60" autocomplete="off" autofocus role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rpagStudentOptions" placeholder="Search students">
+                  </label>
+                </div>
+                <input type="hidden" name="student_number">
+                <div id="rpagStudentMatches" class="rpag-student-matches" hidden>
+                  <ul id="rpagStudentOptions" role="listbox" aria-label="Matching students"></ul>
+                  <p id="rpagStudentEmpty" hidden></p>
+                </div>
+                <p id="rpagStudentSearchStatus" class="sr-only" role="status"></p>
+              </div>
+              <section id="rpagAddRecommendation" class="rpag-add-recommendation" aria-labelledby="rpagAddRecommendationTitle">
+                <span class="rpag-add-recommendation-icon"><i data-lucide="sparkles" aria-hidden="true"></i></span>
+                <div>
+                  <h4 id="rpagAddRecommendationTitle">RPAG recommendation</h4>
+                  <div aria-live="polite">
+                    <p id="rpagRecommendationStudent" class="rpag-add-student" hidden></p>
+                    <p id="rpagRecommendationHeading" class="rpag-add-result" hidden></p>
+                    <p id="rpagRecommendationDescription">Choose a matching student to check their audition and membership records.</p>
+                    <ul id="rpagRecommendationEvidence" hidden></ul>
+                  </div>
+                  <a id="rpagRecommendationAction" hidden></a>
+                </div>
+              </section>
+              <details id="rpagExistingMembership" class="rpag-add-fields" hidden>
+                <summary>Record an existing membership</summary>
+                <p>Use the issued CE-OCA-01 certificate or official OCA registry reference.</p>
+                <fieldset disabled>
+                  <div class="rpag-form-grid">
+                    <label class="rpag-form-wide"><span>RPAG group</span><input name="troupe_name" required maxlength="150"></label>
+                    <label><span>Certification / registry reference</span><input name="membership_certificate_reference" required maxlength="150"></label>
+                    <label><span>Membership verified date</span><input name="membership_verified_at" type="date" required max="{{ now()->toDateString() }}"></label>
+                  </div>
+                </fieldset>
+              </details>
+              <p id="rpagAddFeedback" class="rpag-add-feedback" role="status" hidden></p>
+            </div>
+            <footer class="rpag-add-dialog-footer">
+              <button type="button" class="rpag-add-secondary" data-rpag-add-close>Close</button>
+              <button type="submit" class="rpag-add-primary" hidden disabled><i data-lucide="save" aria-hidden="true"></i>Save member</button>
+            </footer>
+          </form>
+        </dialog>
       </div>
 
       <!-- COMPLIANCE -->
@@ -320,25 +419,25 @@
             <div>
               <span class="compliance-eyebrow admin-page-eyebrow">Compliance</span>
               <h2>Faculty Non-Compliance</h2>
-              <p>Document OCA review and endorse verified cases without crossing the College Dean's authority.</p>
+              <p>OCA reviews evidence and records the outcome of each case.</p>
             </div>
           </div>
           <div class="compliance-policy-note admin-page-hero-side">
             <i data-lucide="scale"></i>
-            <div><strong>Human review required</strong><span>Flags guide review; authorized officials decide.</span></div>
+            <div><strong>Human review required</strong><span>Flags guide the review. OCA records the decision.</span></div>
           </div>
         </section>
         <section class="compliance-overview" aria-label="Compliance case summary">
           <div><span class="compliance-overview-icon is-total"><i data-lucide="files"></i></span><p><strong id="complianceTotalCount">0</strong><span>Total cases</span></p></div>
-          <div><span class="compliance-overview-icon is-oca"><i data-lucide="clipboard-list"></i></span><p><strong id="complianceOcaCount">0</strong><span>Needs OCA action</span></p></div>
-          <div><span class="compliance-overview-icon is-dean"><i data-lucide="building-2"></i></span><p><strong id="complianceDeanCount">0</strong><span>With Dean / external</span></p></div>
+          <div><span class="compliance-overview-icon is-oca"><i data-lucide="clipboard-list"></i></span><p><strong id="complianceOcaCount">0</strong><span>For OCA review</span></p></div>
+          <div><span class="compliance-overview-icon is-dean"><i data-lucide="building-2"></i></span><p><strong id="complianceDecisionCount">0</strong><span>For OCA decision</span></p></div>
           <div><span class="compliance-overview-icon is-closed"><i data-lucide="circle-check-big"></i></span><p><strong id="complianceClosedCount">0</strong><span>Terminal outcomes</span></p></div>
         </section>
 
         <div class="compliance-layout">
           <section class="compliance-case-directory" aria-labelledby="complianceQueueTitle">
             <div class="compliance-section-heading">
-              <div><span class="compliance-section-kicker">Operational queue</span><h3 id="complianceQueueTitle">Complaint records</h3><p>Only the next role-authorized action is available for each case.</p></div>
+              <div><span class="compliance-section-kicker">Operational queue</span><h3 id="complianceQueueTitle">Complaint records</h3><p>Review submitted cases and record the OCA outcome.</p></div>
               <span id="complianceResultCount" class="compliance-result-count" aria-live="polite">0 cases</span>
             </div>
             <div class="compliance-toolbar">
@@ -346,7 +445,7 @@
               <div id="complianceFilters" class="compliance-filters" role="group" aria-label="Filter complaint records">
                 <button type="button" class="is-active" data-filter="all" aria-pressed="true">All</button>
                 <button type="button" data-filter="oca" aria-pressed="false">OCA queue</button>
-                <button type="button" data-filter="dean" aria-pressed="false">Dean / external</button>
+                <button type="button" data-filter="decision" aria-pressed="false">For OCA decision</button>
                 <button type="button" data-filter="closed" aria-pressed="false">Closed</button>
               </div>
             </div>
@@ -362,14 +461,14 @@
               <div class="compliance-form-section">
                 <div class="compliance-form-label"><span>01</span><div><strong>Reporting party</strong><small>Identify the RPAG member and group.</small></div></div>
                 <label for="complaintComplainantInput">RPAG Member / Complainant <em>Required</em></label>
-                <input id="complaintComplainantInput" class="adm-input modern-input" placeholder="Full name of the complainant" required>
+                <input id="complaintComplainantInput" class="adm-input modern-input" placeholder="Full name of the complainant" maxlength="150" required>
                 <label for="complaintGroupInput">RPAG Group <small>Optional</small></label>
-                <input id="complaintGroupInput" list="complaintGroupList" class="adm-input modern-input" placeholder="Select or enter an RPAG group"><datalist id="complaintGroupList"><?php foreach ($talentCategoriesList as $c): ?><option value="<?= e($c['name']) ?>"><?php endforeach; ?></datalist>
+                <input id="complaintGroupInput" list="complaintGroupList" class="adm-input modern-input" placeholder="Select or enter an RPAG group" maxlength="150"><datalist id="complaintGroupList"><?php foreach ($talentCategoriesList as $c): ?><option value="<?= e($c['name']) ?>"><?php endforeach; ?></datalist>
               </div>
               <div class="compliance-form-section">
                 <div class="compliance-form-label"><span>02</span><div><strong>Faculty and college</strong><small>Record the college responsible for the case.</small></div></div>
                 <label for="complaintFacultyInput">Faculty Name <em>Required</em></label>
-                <input id="complaintFacultyInput" class="adm-input modern-input" placeholder="Faculty member's full name" required>
+                <input id="complaintFacultyInput" class="adm-input modern-input" placeholder="Faculty member's full name" maxlength="150" required>
                 <label for="complaintCollegeInput">Faculty college <em>Required</em></label>
                 <input id="complaintCollegeInput" class="adm-input modern-input" list="complaintCollegeOptions" maxlength="150" required>
                 <datalist id="complaintCollegeOptions">
@@ -389,7 +488,6 @@
               </div>
             </div>
             <div class="compliance-intake-footer">
-              <p><i data-lucide="lock-keyhole"></i> Record the EN-04 reference after OCA review when endorsing the case.</p>
               <button type="button" id="logComplaintBtn" class="compliance-primary-btn"><i data-lucide="file-check-2"></i><span>Save complaint record</span></button>
               <div id="complaintResultBox" class="hidden compliance-result-box" role="status" aria-live="polite"></div>
             </div>
@@ -541,16 +639,38 @@
               <label class="qeo-form-wide"><span>Evidence reference</span><input id="qeoReferenceInput" maxlength="150" class="adm-input modern-input" placeholder="Report title, control number, or official register reference"></label>
               <label class="qeo-form-wide"><span>Context notes <small>Optional</small></span><textarea id="qeoNotesInput" rows="3" class="adm-input modern-input" placeholder="Add concise context about the measured result&hellip;"></textarea></label>
             </div>
-            <div class="qeo-form-footer"><p><i data-lucide="lock-keyhole"></i>Duplicate objective, date, and reference combinations are blocked.</p><button type="button" id="saveQeoEvidenceBtn" class="qeo-primary-btn"><i data-lucide="save"></i><span>Save evidence record</span></button></div>
+            <div class="qeo-form-footer"><p><i data-lucide="lock-keyhole"></i>{{ $qeoVerificationAvailable ? 'OCA verifies each entry before it counts toward the scorecard.' : 'Apply the QEO evidence verification migration to enable recording and verification.' }}</p><button type="button" id="saveQeoEvidenceBtn" class="qeo-primary-btn" @disabled(!$qeoVerificationAvailable)><i data-lucide="save"></i><span>Save evidence record</span></button></div>
           </div>
 
           <div class="qeo-evidence-ledger">
-            <div class="qeo-ledger-heading"><div><span class="qeo-section-kicker">Audit trail</span><h3>Recent evidence register</h3><p>Latest dated source records across evidence-backed objectives.</p></div><span><?= count($qeoEvidenceRecords) ?> record<?= count($qeoEvidenceRecords) === 1 ? '' : 's' ?></span></div>
+            <div class="qeo-ledger-heading"><div><span class="qeo-section-kicker">Audit trail</span><h3>Recent evidence register</h3><p>Pending evidence appears first.</p></div><span><?= count($qeoEvidenceRecords) ?> record<?= count($qeoEvidenceRecords) === 1 ? '' : 's' ?></span></div>
             <div class="qeo-ledger-list">
-              <?php if (!$qeoEvidenceRecords): ?><div class="qeo-ledger-empty"><i data-lucide="inbox"></i><strong>No evidence records yet</strong><p>Objectives 9&ndash;13 will remain Awaiting Evidence until a referenced measurement is saved.</p></div><?php endif; ?>
-              <?php foreach ($qeoEvidenceRecords as $record): $recordMetric = $qeoMetricByObjective[(int) $record['objective_number']] ?? null; ?>
-              <article id="qeo-evidence-<?= (int) $record['measurement_id'] ?>" class="qeo-ledger-row"><span class="qeo-ledger-objective">O<?= (int) $record['objective_number'] ?></span><div class="qeo-ledger-main"><div><strong><?= e($recordMetric['label'] ?? ('Objective ' . $record['objective_number'])) ?></strong><span><?= e(format_date($record['measurement_date'], 'M j, Y')) ?></span></div><p><?= e($record['evidence_reference']) ?></p><?php if (!empty($record['notes'])): ?><small><?= e($record['notes']) ?></small><?php endif; ?></div><div class="qeo-ledger-value"><strong><?= (int) $record['numerator'] ?><?= $record['denominator'] !== null ? ' / ' . (int) $record['denominator'] : '' ?></strong><span><?= e($record['recorded_by_name'] ?? 'System') ?></span></div></article>
-              <?php endforeach; ?>
+              @forelse ($qeoEvidenceRecords as $record)
+                @php
+                  $recordMetric = $qeoMetricByObjective[(int) $record['objective_number']] ?? null;
+                  $verificationStatus = $record['verification_status'] ?? 'Legacy';
+                @endphp
+                <article id="qeo-evidence-{{ (int) $record['measurement_id'] }}" class="qeo-ledger-row">
+                  <span class="qeo-ledger-objective">O{{ (int) $record['objective_number'] }}</span>
+                  <div class="qeo-ledger-main">
+                    <div><strong>{{ $recordMetric['label'] ?? ('Objective ' . $record['objective_number']) }}</strong><span>{{ format_date($record['measurement_date'], 'M j, Y') }}</span></div>
+                    <p>{{ $record['evidence_reference'] }}</p>
+                    @if ($record['notes'])<small>{{ $record['notes'] }}</small>@endif
+                    @if ($verificationStatus === 'Pending')
+                      <button type="button" class="qeo-primary-btn mt-2" data-qeo-verify="{{ route('admin.qeo-measurements.verify', ['measurementId' => $record['measurement_id']]) }}">Verify evidence</button>
+                    @elseif ($verificationStatus === 'Verified')
+                      <small>Verified by {{ trim($record['verified_by_name']) ?: 'OCA' }} &middot; {{ format_date($record['verified_at'], 'M j, Y g:i A') }}</small>
+                    @endif
+                  </div>
+                  <div class="qeo-ledger-value">
+                    <strong>{{ (int) $record['numerator'] }}{{ $record['denominator'] !== null ? ' / ' . (int) $record['denominator'] : '' }}</strong>
+                    <span>Recorded by {{ trim($record['recorded_by_name']) ?: 'System' }}</span>
+                    <span class="qeo-status {{ $verificationStatus === 'Verified' ? 'is-good' : 'is-awaiting' }}">{{ ['Pending' => 'Pending verification', 'Verified' => 'Verified', 'Legacy' => 'Historical record'][$verificationStatus] }}</span>
+                  </div>
+                </article>
+              @empty
+                <div class="qeo-ledger-empty"><i data-lucide="inbox"></i><strong>No evidence records yet</strong><p>Record dated evidence for OCA to verify.</p></div>
+              @endforelse
             </div>
           </div>
         </section>
@@ -562,10 +682,44 @@
           <div class="admin-page-hero-copy"><span class="admin-page-hero-icon"><i data-lucide="chart-no-axes-combined"></i></span><div><span class="admin-page-eyebrow">Administrative reporting</span><h2>Reports and analytics</h2><p>Inspect recorded workload, outcomes, operational trends, and evidence coverage without converting descriptive data into an automatic decision.</p></div></div>
           <div class="admin-page-hero-side"><i data-lucide="database"></i><span><strong>Current ARTEMIS records</strong>Use the reporting controls below to inspect or export a specific operational domain.</span></div>
         </section>
-        <div class="admin-section-toolbar">
-          <div><h2 class="sr-only">Reports & Analytics</h2><p class="text-xs text-gray-600 mt-0.5">Academic Year <?= e($pdo->query("SELECT academic_year FROM benefit_records LIMIT 1")->fetchColumn() ?: '2025 – 2026') ?> &middot; OCA Overview</p></div>
-          <div class="flex items-center gap-2"><label for="reportTypeInput" class="sr-only">Report type</label><select id="reportTypeInput" class="adm-input modern-input px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white"><option value="applications">Applications</option><option value="events">Events</option><option value="announcements">Announcements</option><option value="trainers">Trainer Evaluations</option><option value="trainer_engagements">Trainer Engagements</option><option value="partnerships">Partnerships</option><option value="equipment">Equipment</option><option value="maintenance">Maintenance</option><option value="academic">Academic Monitoring</option><option value="accommodations">Competition Accommodations</option><option value="compliance">Compliance</option><option value="qeo">QEO 1-13</option></select><button type="button" id="exportCsvBtn2" class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white hover:opacity-90 transition-opacity" style="background:#B11226;"><i data-lucide="download" class="w-4 h-4"></i> Export CSV</button></div>
-        </div>
+        <form id="reportExportForm" method="get" action="{{ route('admin.reports.export') }}" class="modern-card bg-white rounded-2xl border border-gray-100 p-5">
+          <h3 class="mb-4 font-semibold text-gray-900">Report export</h3>
+          <div class="flex flex-wrap items-end gap-3">
+            <div class="grid gap-1.5">
+              <label for="reportTypeInput" class="text-sm font-semibold text-gray-700">Report type</label>
+              <select id="reportTypeInput" name="type" class="adm-input modern-input px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
+                <option value="applications" data-date-label="Submission date">Applications</option>
+                <option value="events" data-date-label="Event date">Events</option>
+                <option value="announcements" data-date-label="Date created">Announcements</option>
+                <option value="trainers" data-date-label="Date created">Trainer Evaluations</option>
+                <option value="trainer_engagements" data-date-label="Engagement start date">Trainer Engagements</option>
+                <option value="partnerships" data-date-label="Last updated date">Partnerships</option>
+                <option value="equipment" data-date-label="Acquisition date">Equipment</option>
+                <option value="maintenance" data-date-label="Maintenance date">Maintenance</option>
+                <option value="academic" data-date-label="Submission date">Academic Monitoring</option>
+                <option value="accommodations" data-date-label="Competition date">Competition Accommodations</option>
+                <option value="compliance" data-date-label="Date recorded">Compliance</option>
+                <option value="qeo">QEO 1-13</option>
+              </select>
+            </div>
+            <fieldset id="reportDateRange" aria-label="Optional date range" aria-describedby="reportDateHelp">
+              <div class="flex flex-wrap gap-3">
+                <div class="grid gap-1.5">
+                  <label for="reportDateFrom" class="text-sm font-semibold text-gray-700">From</label>
+                  <input id="reportDateFrom" name="from" type="date" class="adm-input modern-input px-3 py-2.5 rounded-xl border border-gray-200 text-sm">
+                </div>
+                <div class="grid gap-1.5">
+                  <label for="reportDateTo" class="text-sm font-semibold text-gray-700">To</label>
+                  <input id="reportDateTo" name="to" type="date" class="adm-input modern-input px-3 py-2.5 rounded-xl border border-gray-200 text-sm">
+                </div>
+              </div>
+            </fieldset>
+            <button type="submit" class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white hover:opacity-90 transition-opacity" style="background:#B11226;"><i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i> Export CSV</button>
+          </div>
+          <p id="reportDateHelp" class="mt-3 text-xs text-gray-600" aria-live="polite">Submission date. Leave both dates blank to export all records.</p>
+        </form>
+
+        <h3 class="font-semibold text-gray-900">OCA overview</h3>
 
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div class="modern-card bg-white rounded-2xl p-5 border border-gray-100" style="box-shadow: 0 1px 6px rgba(0,0,0,0.06);"><div class="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style="background:#FEE2E2;"><i data-lucide="file-text" class="w-5 h-5" style="color:#B11226;"></i></div><div class="count-up text-2xl font-bold" style="color:#1a1a2e;" data-count="<?= (int) array_sum(array_column($monthlyData, 'submitted')) ?>">0</div><div class="text-xs font-medium text-gray-600 mt-0.5">Total Submissions</div><div class="text-xs text-gray-600"><?= e($monthlyData[0]['month']) ?> &ndash; <?= e($monthlyData[count($monthlyData) - 1]['month']) ?> <?= date('Y') ?></div></div>
@@ -642,13 +796,16 @@
       <div class="admin-section events-workspace hidden flex-col gap-5" data-section="events">
         <section class="events-hero admin-page-hero">
           <div class="events-hero-copy admin-page-hero-copy"><span class="events-hero-icon admin-page-hero-icon"><i data-lucide="calendar-range"></i></span><div><span class="events-eyebrow admin-page-eyebrow">Events</span><h2>RSVP &amp; Attendance</h2><p>Plan events, manage RSVP, and validate attendance through manual or QR check-in.</p></div></div>
-          <div class="events-hero-actions"><div class="admin-page-hero-side"><i data-lucide="shield-check"></i><div><strong>Validated attendance</strong><span>Check RSVP and eligibility before check-in.</span></div></div><button type="button" id="addEventBtn" class="events-primary-btn admin-page-primary-action"><i data-lucide="plus"></i><span>Create event</span></button></div>
+          <div class="events-hero-actions">
+            <div class="admin-page-hero-side"><i data-lucide="shield-check"></i><div><strong>Validated attendance</strong><span>Check RSVP and eligibility before check-in.</span></div></div>
+            <button type="button" id="addEventBtn" class="events-primary-btn admin-page-primary-action"><i data-lucide="plus"></i><span>Create event</span></button>
+          </div>
         </section>
-        <section class="events-overview" aria-label="Events operational summary">
+        <section class="events-overview" aria-label="Official events summary">
           <div><span class="events-overview-icon is-total"><i data-lucide="calendar-days"></i></span><p><strong id="eventsTotalCount">0</strong><span>Total events</span></p></div>
           <div><span class="events-overview-icon is-active"><i data-lucide="radio-tower"></i></span><p><strong id="eventsActiveCount">0</strong><span>Upcoming / ongoing</span></p></div>
-          <div><span class="events-overview-icon is-rsvp"><i data-lucide="ticket-check"></i></span><p><strong id="eventsRsvpCount">0</strong><span>Active RSVPs</span></p></div>
-          <div><span class="events-overview-icon is-attended"><i data-lucide="user-check"></i></span><p><strong id="eventsAttendedCount">0</strong><span>Recorded attendance</span></p></div>
+          <div><span class="events-overview-icon is-rsvp"><i data-lucide="ticket-check"></i></span><p><strong id="eventsRsvpCount">0</strong><span>Official active RSVPs</span></p></div>
+          <div><span class="events-overview-icon is-attended"><i data-lucide="user-check"></i></span><p><strong id="eventsAttendedCount">0</strong><span>Official attendance</span></p></div>
           <div><span class="events-overview-icon is-conflict"><i data-lucide="calendar-clock"></i></span><p><strong><?= count($eventScheduleConflicts) ?></strong><span>Schedule conflicts</span></p></div>
         </section>
 
@@ -668,6 +825,7 @@
               <button type="button" class="is-active" data-filter="all" aria-pressed="true">All</button>
               <button type="button" data-filter="active" aria-pressed="false">Active</button>
               <button type="button" data-filter="planning" aria-pressed="false">Planning</button>
+              <button type="button" data-filter="closeout" aria-pressed="false">Needs closeout</button>
               <button type="button" data-filter="completed" aria-pressed="false">Completed</button>
               <button type="button" data-filter="cancelled" aria-pressed="false">Cancelled</button>
             </div>
@@ -703,7 +861,7 @@
       <div class="admin-section partnerships-workspace hidden flex-col gap-5" data-section="partnerships">
         <section class="partnerships-hero admin-page-hero">
           <div class="partnerships-hero-copy admin-page-hero-copy"><span class="partnerships-hero-icon admin-page-hero-icon"><i data-lucide="handshake"></i></span><div><span class="partnerships-eyebrow admin-page-eyebrow">Partnerships</span><h2>Partnership Management</h2><p>Manage partner survey, approval, MOA, implementation, and evaluation.</p></div></div>
-          <div class="partnerships-hero-actions"><div class="admin-page-hero-side"><i data-lucide="scale"></i><div><strong>Human approval required</strong><span>Chancellor or President approves partnerships.</span></div></div><button type="button" id="addPartnerBtn" class="partnerships-primary-btn admin-page-primary-action"><i data-lucide="plus"></i><span>Add partnership record</span></button></div>
+          <div class="partnerships-hero-actions"><div class="admin-page-hero-side"><i data-lucide="scale"></i><div><strong>Human approval required</strong><span>OCA reviews and decides partnership requests in ARTEMIS.</span></div></div><button type="button" id="addPartnerBtn" class="partnerships-primary-btn admin-page-primary-action"><i data-lucide="plus"></i><span>Add partnership record</span></button></div>
         </section>
         <section class="partnerships-overview" aria-label="Partnership operational summary">
           <div><span class="partnerships-overview-icon is-total"><i data-lucide="building-2"></i></span><p><strong id="partnersTotalCount">0</strong><span>Total organizations</span></p></div>
@@ -724,10 +882,10 @@
             <header><div class="partner-editor-title"><span><i data-lucide="handshake"></i></span><div><small>Partnership governance</small><h3 id="partnerFormTitle">Add partnership record</h3><p>Build the record progressively as each Manual requirement is completed.</p></div></div><button type="button" id="partnerModalCloseBtn" class="partner-modal-close" aria-label="Close partnership form"><i data-lucide="x"></i></button></header>
             <div class="partner-editor-body">
               <input type="hidden" id="partnerIdInput" value="">
-              <section class="partner-form-section"><div class="partner-form-section-heading"><span>01</span><div><strong>Survey and organization profile</strong><small>Section 50: identity, alignment, track record, opportunities, and available support.</small></div></div><div class="partner-form-grid"><label class="partner-form-wide"><span>Organization name <em>Required</em></span><input id="partnerNameInput" class="adm-input modern-input" placeholder="e.g. National Commission for Culture and the Arts"></label><label><span>Organization type</span><select id="partnerTypeInput" class="adm-input modern-input"><option>Government Cultural Agency</option><option>International Cultural Institution</option><option>NGO</option><option>Cultural Institution</option><option>Community/Indigenous Group</option><option>Other</option></select></label><label><span>Current stage</span><select id="partnerStatusInput" class="adm-input modern-input"><option>Prospective</option><option>Proposal Submitted</option><option>Approved</option><option>Active MOA</option><option>Completed</option><option>Declined</option></select></label><label><span>Contact person</span><input id="partnerContactPersonInput" class="adm-input modern-input" placeholder="Authorized representative"></label><label><span>Contact email</span><input type="email" id="partnerContactEmailInput" class="adm-input modern-input" placeholder="contact@organization.org"></label><label class="partner-form-wide"><span>Contact phone</span><input id="partnerContactPhoneInput" class="adm-input modern-input" placeholder="Official telephone or mobile number"></label></div></section>
-              <section class="partner-form-section"><div class="partner-form-section-heading"><span>02</span><div><strong>Proposal and approval</strong><small>Sections 51–52: expected outcomes, activities, resources, strategy relevance, and approval authority.</small></div></div><div class="partner-form-grid"><label class="partner-form-wide"><span>Proposal summary</span><textarea id="partnerProposalInput" rows="4" class="adm-input modern-input" placeholder="Objectives and outcomes; proposed project/program/event; timeline and activities; budget/resources; relevance to the University culture and arts strategy&hellip;"></textarea></label><label class="partner-form-wide"><span>Chancellor / President approval reference</span><input id="partnerApprovalInput" class="adm-input modern-input" placeholder="Approval memorandum or official reference"></label></div></section>
+              <section class="partner-form-section"><div class="partner-form-section-heading"><span>01</span><div><strong>Survey and organization profile</strong><small>Section 50: identity, alignment, track record, opportunities, and available support.</small></div></div><div class="partner-form-grid"><label class="partner-form-wide"><span>Organization name <em>Required</em></span><input id="partnerNameInput" maxlength="200" class="adm-input modern-input" placeholder="e.g. National Commission for Culture and the Arts"></label><label><span>Organization type</span><select id="partnerTypeInput" class="adm-input modern-input"><option>Government Cultural Agency</option><option>International Cultural Institution</option><option>NGO</option><option>Cultural Institution</option><option>Community/Indigenous Group</option><option>Other</option></select></label><label><span>Current stage</span><select id="partnerStatusInput" class="adm-input modern-input"><option>Prospective</option><option>Proposal Submitted</option><option>Approved</option><option>Active MOA</option><option>Completed</option><option>Declined</option></select></label><label><span>Contact person</span><input id="partnerContactPersonInput" maxlength="150" class="adm-input modern-input" placeholder="Authorized representative"></label><label><span>Contact email</span><input type="email" id="partnerContactEmailInput" maxlength="150" class="adm-input modern-input" placeholder="contact@organization.org"></label><label class="partner-form-wide"><span>Contact phone</span><input id="partnerContactPhoneInput" maxlength="30" class="adm-input modern-input" placeholder="Official telephone or mobile number"></label></div></section>
+              <section class="partner-form-section"><div class="partner-form-section-heading"><span>02</span><div><strong>Proposal and approval</strong><small>Sections 51–52: expected outcomes, activities, resources, strategy relevance, and approval authority.</small></div></div><div class="partner-form-grid"><label class="partner-form-wide"><span>Proposal summary</span><textarea id="partnerProposalInput" rows="4" class="adm-input modern-input" placeholder="Objectives and outcomes; proposed project/program/event; timeline and activities; budget/resources; relevance to the University culture and arts strategy&hellip;"></textarea></label><label class="partner-form-wide"><span>OCA decision reference</span><input id="partnerApprovalInput" maxlength="150" class="adm-input modern-input" placeholder="Approval memorandum or official reference"></label></div></section>
               <section class="partner-form-section"><div class="partner-form-section-heading"><span>03</span><div><strong>Roles and MOA controls</strong><small>Sections 53–54: duties, resources, milestones, ownership, and termination or renewal.</small></div></div><div class="partner-form-grid"><label class="partner-form-wide"><span>Collaboration / MOA scope</span><textarea id="partnerScopeInput" rows="4" class="adm-input modern-input" placeholder="University and partner responsibilities, funding/resources, activities, milestones, intellectual property, termination and renewal&hellip;"></textarea></label><label class="partner-form-wide"><span>Joint committee / responsible persons</span><textarea id="partnerCommitteeInput" rows="3" class="adm-input modern-input" placeholder="Names, organizations, roles, and implementation responsibilities&hellip;"></textarea></label></div></section>
-              <section class="partner-form-section"><div class="partner-form-section-heading"><span>04</span><div><strong>Validity, monitoring, and evaluation</strong><small>Sections 54–55: signed agreement, validity period, progress monitoring, and joint outcome evaluation.</small></div></div><div class="partner-form-grid"><label><span>MOA signed date</span><input type="date" id="partnerMoaSignedInput" class="adm-input modern-input"></label><label><span>MOA expiry / review date</span><input type="date" id="partnerMoaExpiryInput" class="adm-input modern-input"></label><label class="partner-form-wide"><span>Joint evaluation report reference</span><input id="partnerEvaluationInput" class="adm-input modern-input" placeholder="Joint evaluation report or completion reference"></label><label class="partner-form-wide"><span>Alignment and monitoring notes</span><textarea id="partnerNotesInput" rows="4" class="adm-input modern-input" placeholder="Mission/vision fit, track record, opportunities, offered support, progress, outcomes, successes, and areas for improvement&hellip;"></textarea></label></div></section>
+              <section class="partner-form-section"><div class="partner-form-section-heading"><span>04</span><div><strong>Validity, monitoring, and evaluation</strong><small>Sections 54–55: signed agreement, validity period, progress monitoring, and joint outcome evaluation.</small></div></div><div class="partner-form-grid"><label><span>MOA signed date</span><input type="date" id="partnerMoaSignedInput" class="adm-input modern-input"></label><label><span>MOA expiry / review date</span><input type="date" id="partnerMoaExpiryInput" class="adm-input modern-input"></label><label class="partner-form-wide"><span>Joint evaluation report reference</span><input id="partnerEvaluationInput" maxlength="150" class="adm-input modern-input" placeholder="Joint evaluation report or completion reference"></label><label class="partner-form-wide"><span>Alignment and monitoring notes</span><textarea id="partnerNotesInput" rows="4" class="adm-input modern-input" placeholder="Mission/vision fit, track record, opportunities, offered support, progress, outcomes, successes, and areas for improvement&hellip;"></textarea></label></div></section>
             </div>
             <footer><div><i data-lucide="info"></i><span>A proposal is required before submission; completed partnerships require a joint evaluation reference.</span></div><div><button type="button" id="partnerResetBtn" class="partner-secondary-btn">Cancel</button><button type="button" id="savePartnerBtn" class="partnerships-primary-btn"><i data-lucide="save"></i><span id="savePartnerLabel">Save partnership record</span></button></div></footer>
           </div>
@@ -736,9 +894,9 @@
 
       <!-- EQUIPMENT & MATERIALS -->
       <div class="admin-section equipment-workspace hidden flex-col gap-5" data-section="equipment">
-        <section class="equipment-hero admin-page-hero">
-          <div class="equipment-hero-copy admin-page-hero-copy"><span class="equipment-hero-icon admin-page-hero-icon"><i data-lucide="package-search"></i></span><div><span class="equipment-eyebrow admin-page-eyebrow">Equipment &amp; Materials</span><h2>Resource Management</h2><p>Manage procurement, inventory, transfers, maintenance, and incidents.</p></div></div>
-          <div class="equipment-hero-guard admin-page-hero-side"><i data-lucide="shield-check"></i><div><strong>Evidence required</strong><span>Keep approval and property references before status changes.</span></div></div>
+        <section class="equipment-hero">
+          <div class="equipment-hero-copy"><span class="equipment-hero-icon"><i data-lucide="package-search"></i></span><div><span class="equipment-eyebrow">Article VII &middot; Asset Governance</span><h2>Culture and arts resource center</h2><p>Manage inventory, borrowing, procurement, cross-campus transfers, and maintenance.</p></div></div>
+          <div class="equipment-hero-guard"><i data-lucide="shield-check"></i><div><strong>Evidence before transition</strong><span>Keep approval and property references before recording a status change.</span></div></div>
         </section>
         <section class="equipment-overview" aria-label="Resource operational summary">
           <div><span class="equipment-overview-icon is-inventory"><i data-lucide="package"></i></span><p><strong><?= count($equipmentItems) ?></strong><span>Registered assets</span></p></div>
@@ -771,8 +929,8 @@
           <div class="equipment-editor-heading"><div><span>Inventory register</span><h3 id="equipFormTitle">Add inventory item</h3><p>Record accountable identity, acquisition, custodian, and location.</p></div><button type="button" class="equipment-editor-close" data-editor="equipmentItemEditor" aria-label="Close inventory form"><i data-lucide="x"></i></button></div>
           <input type="hidden" id="equipIdInput" value="">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-3">
-            <div><label for="equipNameInput" class="text-xs text-gray-600 block mb-1">Item Name</label><input id="equipNameInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. Wireless Lapel Microphone Set"></div>
-            <div><label for="equipPropertyNumberInput" class="text-xs text-gray-600 block mb-1">Property / Inventory No. <em>Required</em></label><input id="equipPropertyNumberInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. OCA-EQ-2026-014"></div>
+            <div><label for="equipNameInput" class="text-xs text-gray-600 block mb-1">Item Name</label><input id="equipNameInput" maxlength="200" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. Wireless Lapel Microphone Set"></div>
+            <div><label for="equipPropertyNumberInput" class="text-xs text-gray-600 block mb-1">Property / Inventory No. <em>Required</em></label><input id="equipPropertyNumberInput" maxlength="100" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. OCA-EQ-2026-014"></div>
             <div>
               <label for="equipCategoryInput" class="text-xs text-gray-600 block mb-1">Category</label>
               <select id="equipCategoryInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none bg-white">
@@ -786,10 +944,10 @@
               </select>
             </div>
             <div><label for="equipCampusInput" class="text-xs text-gray-600 block mb-1">Campus</label><select id="equipCampusInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none bg-white"><?php foreach (ARTEMIS_CAMPUSES as $campus): ?><option><?= e($campus) ?></option><?php endforeach; ?></select></div>
-            <div><label for="equipCustodianInput" class="text-xs text-gray-600 block mb-1">Custodian</label><input id="equipCustodianInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. Juan Dela Cruz"></div>
-            <div><label for="equipLocationInput" class="text-xs text-gray-600 block mb-1">Location</label><input id="equipLocationInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. OCA Storage Room"></div>
+            <div><label for="equipCustodianInput" class="text-xs text-gray-600 block mb-1">Custodian</label><input id="equipCustodianInput" maxlength="150" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. Juan Dela Cruz"></div>
+            <div><label for="equipLocationInput" class="text-xs text-gray-600 block mb-1">Location</label><input id="equipLocationInput" maxlength="150" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. OCA Storage Room"></div>
             <div><label for="equipAcqDateInput" class="text-xs text-gray-600 block mb-1">Acquisition Date</label><input type="date" id="equipAcqDateInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none"></div>
-            <div><label for="equipAcqCostInput" class="text-xs text-gray-600 block mb-1">Acquisition Cost (&#8369;)</label><input type="number" step="0.01" min="0" id="equipAcqCostInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="0.00"></div>
+            <div><label for="equipAcqCostInput" class="text-xs text-gray-600 block mb-1">Acquisition Cost (&#8369;)</label><input type="number" step="0.01" min="0" max="99999999.99" id="equipAcqCostInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="0.00"></div>
             <div><label for="equipSourceRequestInput" class="text-xs text-gray-600 block mb-1">Delivered procurement source</label><select id="equipSourceRequestInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none bg-white"><option value="">Not linked / legacy acquisition</option><?php foreach ($procurementRequests as $request): ?><?php if ($request['status'] === 'Delivered'): ?><option value="<?= (int) $request['request_id'] ?>"><?= e($request['item_name']) ?> &middot; <?= e($request['ppmp_reference'] ?: 'No PPMP ref') ?></option><?php endif; ?><?php endforeach; ?></select></div>
           </div>
           <div class="mb-4"><label for="equipNotesInput" class="text-xs text-gray-600 block mb-1">Notes</label><textarea id="equipNotesInput" rows="2" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="Maintenance history, accountability notes..."></textarea></div>
@@ -800,15 +958,23 @@
         </div>
 
         <div class="equipment-content-panel" data-equipment-view="inventory">
-          <div class="equipment-panel-heading"><div><span>Property custodian register</span><h3>Inventory and accountability</h3><p>Acquisition, current condition, custodian, and location for every recorded resource.</p></div><button type="button" class="equipment-primary-btn" data-open-equipment-editor="equipmentItemEditor"><i data-lucide="plus"></i>Add asset</button></div>
+          <div class="equipment-panel-heading">
+            <div><span>Property custodian register</span><h3 tabindex="-1">Inventory and accountability</h3><p>Acquisition, current condition, custodian, and location for every recorded resource.</p></div>
+            <div class="equipment-panel-actions">
+              <button type="button" class="equipment-secondary-btn" data-equipment-tab="loans"><i data-lucide="clipboard-list" aria-hidden="true"></i>Borrowing history</button>
+              <button type="button" class="equipment-primary-btn" data-open-equipment-editor="equipmentItemEditor"><i data-lucide="plus"></i>Add asset</button>
+            </div>
+          </div>
           <div class="equipment-list-toolbar"><label><i data-lucide="search"></i><input type="search" id="equipmentSearchInput" placeholder="Search item, property no., custodian, or location&hellip;"></label><span id="equipmentResultCount"><?= count($equipmentItems) ?> assets</span></div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm">
-              <thead><tr style="background:#F9FAFB;"><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Item</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Category</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Condition</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Custodian / Location</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Acquired</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Action</th></tr></thead>
+              <thead><tr style="background:#F9FAFB;"><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Item</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Category</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Condition / availability</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Custodian / Location</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Acquired</th><th class="text-left px-4 py-3 text-xs font-semibold text-gray-500">Action</th></tr></thead>
               <tbody id="equipTableBody"></tbody>
             </table>
           </div>
         </div>
+
+        @include('partials.equipment_loans')
 
         <div class="equipment-content-panel equipment-maintenance-panel hidden" data-equipment-view="care">
           <div class="equipment-panel-heading"><div><span>Preventive care ledger</span><h3>Maintenance &amp; condition history</h3><p>Every entry preserves the before/after state and updates the current inventory condition.</p></div><i data-lucide="wrench"></i></div>
@@ -842,7 +1008,7 @@
             <div><label for="reqCostInput" class="text-xs text-gray-600 block mb-1">Estimated Cost (&#8369;)</label><input type="number" step="0.01" min="0" id="reqCostInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="0.00"></div>
             <div><label for="reqPpmpInput" class="text-xs text-gray-600 block mb-1">PPMP Reference</label><input id="reqPpmpInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="e.g. PPMP-2026-OCA-014"></div>
             <div><label for="reqPrInput" class="text-xs text-gray-600 block mb-1">Purchase Request Reference</label><input id="reqPrInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="Required at PR Prepared"></div>
-            <div><label for="reqApprovalInput" class="text-xs text-gray-600 block mb-1">President / Chancellor Approval</label><input id="reqApprovalInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="Required at Approved"></div>
+            <div><label for="reqApprovalInput" class="text-xs text-gray-600 block mb-1">OCA decision reference</label><input id="reqApprovalInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="Required at Approved"></div>
             <div><label for="reqDeliveryInput" class="text-xs text-gray-600 block mb-1">Delivery / Acceptance Reference</label><input id="reqDeliveryInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none" placeholder="Required at Delivered"></div>
             <div>
               <label for="reqStatusInput" class="text-xs text-gray-600 block mb-1">Status</label>
@@ -1023,12 +1189,12 @@
           </div>
           <aside class="academic-authority-note admin-page-hero-side">
             <i data-lucide="shield-check"></i>
-            <div><strong>Dean assigns mentors</strong><span>OCA records the need and evidence.</span></div>
+            <div><strong>OCA assigns mentors</strong><span>OCA records the need and evidence.</span></div>
           </aside>
         </section>
 
         <section class="academic-metrics" aria-label="Academic support summary">
-          <article><span class="is-blue"><i data-lucide="file-check-2"></i></span><div><strong><?= count($academicMonitoringReports) ?></strong><small>Grade reports</small></div></article>
+          <article><span class="is-blue"><i data-lucide="file-check-2"></i></span><div><strong>{{ $academicMonitoringReports->total() }}</strong><small>Grade reports</small></div></article>
           <article><span class="is-red"><i data-lucide="triangle-alert"></i></span><div><strong><?= count($probationStudents) ?></strong><small>Probation cases</small></div></article>
           <article><span class="is-green"><i data-lucide="users-round"></i></span><div><strong><?= count($activeMentorships) ?></strong><small>Active mentorships</small></div></article>
           <article><span class="is-gold"><i data-lucide="calendar-check-2"></i></span><div><strong><?= count($academicAccommodations) ?></strong><small>Competition notices</small></div></article>
@@ -1062,13 +1228,13 @@
             </div>
           </article>
 
-          <article class="academic-panel">
-            <header class="academic-panel-head"><div><span>Evidence ledger</span><h3>Recent grade monitoring</h3><p>Student-submitted records; OCA still verifies the attached file.</p></div><span class="academic-count"><?= count($academicMonitoringReports) ?> report<?= count($academicMonitoringReports) === 1 ? '' : 's' ?></span></header>
+          <article class="academic-panel" id="academicGradeLedger">
+            <header class="academic-panel-head"><div><span>Evidence ledger</span><h3>Grade reports</h3><p>Review grade evidence submitted by students.</p></div><span class="academic-count">{{ $academicMonitoringReports->total() }} {{ Str::plural('report', $academicMonitoringReports->total()) }}</span></header>
             <div id="academicReportList" class="academic-report-list">
-              <?php if (!$academicMonitoringReports): ?>
-                <div class="academic-empty"><i data-lucide="file-clock"></i><strong>No grade reports yet</strong><span>Midterm and final submissions will appear here.</span></div>
+              <?php if ($academicMonitoringReports->isEmpty()): ?>
+                <div class="academic-empty"><i data-lucide="file-clock"></i><strong>{{ $academicMonitoringReports->total() ? 'No reports on this page' : 'No grade reports yet' }}</strong><span>{{ $academicMonitoringReports->total() ? 'Go to the first page to review submissions.' : 'Midterm and final submissions will appear here.' }}</span></div>
               <?php else: ?>
-                <?php foreach (array_slice($academicMonitoringReports, 0, 8) as $report): ?>
+                <?php foreach ($academicMonitoringReports as $report): ?>
                   <?php $verificationStatus = $report['verification_status'] ?? 'Submitted'; $gradeImport = json_decode($report['grade_import'] ?? '', true) ?: []; ?>
                   <div id="admin-academic-report-<?= (int) $report['report_id'] ?>" class="academic-report-row academic-report-review" data-academic-report="<?= (int) $report['report_id'] ?>">
                     <span class="academic-report-state <?= $report['has_failing_grade'] ? 'is-failing' : 'is-passing' ?>"><i data-lucide="<?= $report['has_failing_grade'] ? 'triangle-alert' : 'file-check-2' ?>"></i></span>
@@ -1104,23 +1270,35 @@
                   </div>
                 <?php endforeach; ?>
               <?php endif; ?>
+              @if ($academicMonitoringReports->hasPages() && $academicMonitoringReports->count())
+                <nav class="flex flex-wrap items-center gap-2" aria-label="Grade report pages">
+                  @if ($academicMonitoringReports->previousPageUrl())
+                    <a class="event-secondary-btn" href="{{ $academicMonitoringReports->previousPageUrl() }}">Previous</a>
+                  @endif
+                  <span class="academic-count">Page {{ $academicMonitoringReports->currentPage() }} of {{ $academicMonitoringReports->lastPage() }}</span>
+                  @if ($academicMonitoringReports->nextPageUrl())
+                    <a class="event-secondary-btn" href="{{ $academicMonitoringReports->nextPageUrl() }}">Next</a>
+                  @endif
+                </nav>
+              @elseif ($academicMonitoringReports->total() && $academicMonitoringReports->isEmpty())
+                <a class="event-secondary-btn" href="{{ $academicMonitoringReports->url(1) }}">First page</a>
+              @endif
             </div>
           </article>
         </section>
 
         <section class="academic-layout academic-layout-mentoring">
           <article class="academic-panel academic-form-panel">
-            <header class="academic-panel-head"><div><span>College Dean authority</span><h3>Record a mentor assignment</h3><p>This records the Dean&rsquo;s selection; it does not let ARTEMIS choose a mentor.</p></div><i data-lucide="user-round-check"></i></header>
+            <header class="academic-panel-head"><div><span>OCA support</span><h3>Assign a mentor</h3><p>Record the mentor, support plan, and target completion date.</p></div><i data-lucide="user-round-check"></i></header>
             <div class="academic-form-grid">
               <label>Student Artist<select id="mentorshipStudentInput"><option value="">Select a Student Artist&hellip;</option><?php foreach ($studentRoster as $s): ?><option value="<?= (int) $s['user_id'] ?>"><?= e($s['first_name'].' '.$s['last_name'].' ('.$s['id_number'].')') ?></option><?php endforeach; ?></select></label>
               <label>Identification basis<select id="mentorshipReasonInput"><option>Voluntary Request</option><option>Failing Grade</option><option>Appeal Admission Recruit</option></select></label>
-              <label>OCA transmittal reference<input id="mentorshipOcaReferenceInput" placeholder="OCA transmittal no."></label>
-              <label>College Dean assignment reference<input id="mentorshipDeanReferenceInput" placeholder="Dean memorandum / approval no."></label>
-              <label>Dean-assigned mentor<input id="mentorshipNameInput" placeholder="Faculty mentor name"></label>
+              <label>OCA assignment reference<input id="mentorshipOcaReferenceInput" placeholder="OCA assignment no."></label>
+              <label>Assigned mentor<input id="mentorshipNameInput" placeholder="Faculty mentor name"></label>
               <label>Target completion date<input id="mentorshipTargetDateInput" type="date"></label>
               <label class="academic-form-wide">Support plan<textarea id="mentorshipSupportPlanInput" rows="3" placeholder="Coursework support, meeting schedule, time management, and monitoring plan"></textarea></label>
             </div>
-            <button type="button" id="assignMentorBtn" class="academic-primary-btn"><i data-lucide="clipboard-check"></i> Record Dean assignment</button>
+            <button type="button" id="assignMentorBtn" class="academic-primary-btn"><i data-lucide="clipboard-check"></i> Save OCA assignment</button>
           </article>
 
           <article class="academic-panel">
@@ -1130,7 +1308,7 @@
         </section>
 
         <section class="academic-panel academic-accommodation-panel">
-          <header class="academic-panel-head"><div><span>Competition continuity</span><h3>Official notice &amp; academic accommodation</h3><p>Enforces the five-day notice rule and records VCAA, Chancellor, College, and catch-up evidence.</p></div><i data-lucide="calendar-range"></i></header>
+          <header class="academic-panel-head"><div><span>Competition continuity</span><h3>Official notice &amp; academic accommodation</h3><p>Record the OCA notice and catch-up plan at least five days before the competition.</p></div><i data-lucide="calendar-range"></i></header>
           <details class="academic-form-drawer">
             <summary><span><i data-lucide="plus"></i><strong>Create competition notice</strong><small>Every new record starts at For Transmittal</small></span><i data-lucide="chevron-down"></i></summary>
             <div class="academic-form-grid academic-accommodation-form">
@@ -1138,10 +1316,7 @@
               <label>Related event <span>(optional)</span><select id="accEventInput"><option value="">No linked ARTEMIS event</option><?php foreach ($events as $event): ?><option value="<?= (int) $event['event_id'] ?>"><?= e($event['title']) ?></option><?php endforeach; ?></select></label>
               <label>Notice date<input type="date" id="accNoticeDateInput"></label>
               <label>Competition date<input type="date" id="accCompetitionDateInput"></label>
-              <label>Official communication<input id="accCommunicationInput" placeholder="Letter / memorandum no."></label>
-              <label>VCAA noted-by reference<input id="accVcaaInput" placeholder="VCAA reference"></label>
-              <label>Chancellor approval<input id="accChancellorInput" placeholder="Approval reference"></label>
-              <label>College Dean transmittal<input id="accDeanInput" placeholder="Transmittal reference"></label>
+              <label>OCA notice reference<input id="accCommunicationInput" placeholder="Letter / memorandum no."></label>
               <label class="academic-form-wide">Catch-up plan<textarea id="accCatchupInput" rows="3" placeholder="Faculty consultation, make-up work or alternative assignment, and due dates"></textarea></label>
               <button type="button" id="saveAccommodationBtn" class="academic-primary-btn"><i data-lucide="send"></i> Save for transmittal</button>
             </div>
@@ -1155,7 +1330,7 @@
                 <?php $nextAccommodationStatus = $accommodationTransitions[$record['excuse_status']] ?? null; ?>
                 <article class="academic-accommodation-card" data-accommodation-card="<?= (int) $record['accommodation_id'] ?>">
                   <div class="academic-accommodation-top"><div><span class="academic-avatar"><?= e(strtoupper(substr($record['student_name'], 0, 1))) ?></span><div><strong><?= e($record['student_name']) ?></strong><small><?= e($record['id_number']) ?> &middot; <?= e($record['event_title'] ?: 'External / unlinked competition') ?></small></div></div><span class="academic-stage-badge" data-stage="<?= e(strtolower(str_replace(' ', '-', $record['excuse_status']))) ?>"><?= e($record['excuse_status']) ?></span></div>
-                  <div class="academic-accommodation-meta"><span><i data-lucide="calendar-clock"></i><b><?= e(format_date($record['competition_date'], 'M j, Y')) ?></b><small>Competition</small></span><span><i data-lucide="mail-check"></i><b><?= e($record['communication_reference']) ?></b><small>Official notice</small></span><span><i data-lucide="landmark"></i><b><?= e($record['dean_transmittal_reference']) ?></b><small>Dean transmittal</small></span></div>
+                  <div class="academic-accommodation-meta"><span><i data-lucide="calendar-clock"></i><b><?= e(format_date($record['competition_date'], 'M j, Y')) ?></b><small>Competition</small></span><span><i data-lucide="mail-check"></i><b><?= e($record['communication_reference']) ?></b><small>OCA notice</small></span>@if ($record['dean_transmittal_reference'])<span><i data-lucide="landmark"></i><b>{{ $record['dean_transmittal_reference'] }}</b><small>Historical Dean transmittal</small></span>@endif</div>
                   <p><strong>Catch-up plan:</strong> <?= e($record['catchup_plan']) ?></p>
                   <?php if ($nextAccommodationStatus): ?>
                     <div class="academic-next-action"><div><small>Next controlled action</small><strong><?= e($nextAccommodationStatus) ?></strong></div>
@@ -1173,6 +1348,10 @@
       </div>
 
       <!-- SETTINGS -->
+      @isset($archiveDirectory)
+        @include('partials.admin_student_archive')
+      @endisset
+
       <div class="admin-section settings-workspace hidden flex-col gap-5" data-section="settings">
         <section class="admin-page-hero">
           <div class="admin-page-hero-copy"><span class="admin-page-hero-icon"><i data-lucide="settings-2"></i></span><div><span class="admin-page-eyebrow">Workspace configuration</span><h2>System settings</h2><p>Maintain the displayed institutional information and internal application service targets used by the OCA workspace.</p></div></div>
@@ -1209,9 +1388,9 @@
           </div>
         </div>
         </div>
+        <button type="button" id="saveSettingsBtn" class="modern-btn px-6 py-3 rounded-xl text-sm font-semibold text-white w-fit flex items-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-60" style="background:#B11226;"><i data-lucide="save" class="w-4 h-4" aria-hidden="true"></i> <span id="saveSettingsLabel" aria-live="polite">Save Changes</span></button>
         @include('partials.admin_landing_gallery')
         @include('partials.admin_policy_registry')
-        <button type="button" id="saveSettingsBtn" class="modern-btn px-6 py-3 rounded-xl text-sm font-semibold text-white w-fit flex items-center gap-2 hover:opacity-90 transition-opacity" style="background:#B11226;"><i data-lucide="save" class="w-4 h-4"></i> <span id="saveSettingsLabel">Save Changes</span></button>
       </div>
     </main>
 
@@ -1259,13 +1438,24 @@
       <section id="applicationReviewEvidence" class="review-dialog-pane" aria-labelledby="applicationReviewEvidenceTitle">
       <x-review-dialog-pane-heading heading-id="applicationReviewEvidenceTitle" icon="files">Application evidence</x-review-dialog-pane-heading>
       <div class="review-dialog-scroll" role="region" aria-label="Submitted evidence" tabindex="0">
+      <section class="review-applicant" aria-labelledby="viewAppApplicantDetails">
+        <div class="review-applicant-identity"><h4 id="viewAppApplicantDetails">Applicant details</h4><div id="viewAppStatus" aria-label="Current status"></div></div>
+        <dl class="review-applicant-meta">
+          <div><dt>Student ID</dt><dd id="viewAppStudentId"></dd></div>
+          <div><dt>Course</dt><dd id="viewAppCourse"></dd></div>
+          <div><dt>Application</dt><dd id="viewAppType"></dd></div>
+          <div><dt>Submitted</dt><dd id="viewAppDate"></dd></div>
+        </dl>
+      </section>
 <section id="viewAppPerformanceArea" class="application-performance-review hidden" aria-label="Audition video and AI assessment">
   <div id="viewAppVideoBox" class="review-dialog-media hidden">
     <div class="review-dialog-media-heading">
       <h4>Audition video</h4>
-      <a id="viewAppVideoOriginal" class="review-dialog-media-link" target="_blank" rel="noopener noreferrer">Open video <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a id="viewAppVideoOriginal" class="review-dialog-media-link" target="_blank" rel="noopener noreferrer"><span>Open video</span> <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
     </div>
     <video id="viewAppVideo" controls playsinline preload="metadata" aria-label="Submitted audition video"></video>
+    <iframe id="viewAppDrivePreview" title="Audition video on Google Drive" allow="fullscreen" referrerpolicy="no-referrer" hidden></iframe>
+    <p id="viewAppDriveNote" class="review-dialog-video-note" hidden>If Drive cannot play the video, check the sharing settings or request an MP4 upload.</p>
     <p id="viewAppVideoError" class="review-dialog-video-note" hidden>Video playback is unavailable. Use Open video to try the submitted file.</p>
   </div>
 
@@ -1281,15 +1471,6 @@
         </details>
       </div>
 </section>
-      <section class="review-applicant" aria-labelledby="viewAppApplicantDetails">
-        <div class="review-applicant-identity"><h4 id="viewAppApplicantDetails">Applicant details</h4><div id="viewAppStatus" aria-label="Current status"></div></div>
-        <dl class="review-applicant-meta">
-          <div><dt>Student ID</dt><dd id="viewAppStudentId"></dd></div>
-          <div><dt>Course</dt><dd id="viewAppCourse"></dd></div>
-          <div><dt>Application</dt><dd id="viewAppType"></dd></div>
-          <div><dt>Submitted</dt><dd id="viewAppDate"></dd></div>
-        </dl>
-      </section>
       <div id="viewAppDetailsBox" class="hidden bg-gray-50 rounded-xl p-3">
         <div class="text-xs font-medium text-gray-500 mb-1 flex items-center gap-1"><i data-lucide="align-left" class="w-3 h-3"></i> Student's Description</div>
         <p class="text-xs text-gray-700" id="viewAppDetailsText" style="white-space:pre-wrap;"></p>
@@ -1392,8 +1573,9 @@
           <div><label for="benefitSemester" class="text-[10px] text-gray-500 block mb-1">Semester</label><select id="benefitSemester" class="w-full px-2 py-1.5 rounded-lg border border-gray-200 text-xs bg-white"><option value="">&mdash;</option><option value="1st">1st</option><option value="2nd">2nd</option><option value="Summer">Summer</option></select></div>
           <div><label for="benefitStatus" class="text-[10px] text-gray-500 block mb-1">Status</label><select id="benefitStatus" class="w-full px-2 py-1.5 rounded-lg border border-gray-200 text-xs bg-white"><option value="Active">Active</option><option value="Expired">Expired</option><option value="Revoked">Revoked</option></select></div>
         </div>
-        <div class="flex items-center justify-between gap-2"><a id="benefitCompletionLink" href="#" target="_blank" rel="noopener" class="hidden text-xs font-semibold items-center gap-1" style="color:#15803D;"><i data-lucide="paperclip" class="w-3.5 h-3.5"></i>View completion attachment</a><button type="button" id="saveBenefitBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold ml-auto" style="background:#15803D; color:#fff;">Save Benefit</button></div>
+        <div class="flex items-center justify-between gap-2"><a id="benefitCompletionLink" target="_blank" rel="noopener" class="hidden text-xs font-semibold items-center gap-1" style="color:#15803D;"><i data-lucide="paperclip" class="w-3.5 h-3.5"></i>View completion attachment</a><button type="button" id="saveBenefitBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold ml-auto" style="background:#15803D; color:#fff;">Save Benefit</button></div>
       </div>
+      <div id="viewPathfitTransmitted" class="hidden rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-medium text-emerald-700" role="status">Grade transmittal recorded</div>
       <div id="viewAppRemarksBox" class="hidden bg-yellow-50 rounded-xl p-3 border border-yellow-100">
         <div class="text-xs font-medium text-yellow-700 mb-1 flex items-center gap-1"><i data-lucide="message-square" class="w-3 h-3"></i> Admin Remark</div>
         <p class="text-xs text-yellow-800" id="viewAppRemarksText"></p>
@@ -1403,7 +1585,8 @@
         <button type="button" id="viewAdvanceBtn" class="review-dialog-primary-action flex items-center justify-center gap-2"><i data-lucide="arrow-right" aria-hidden="true"></i><span>Move to next stage</span></button>
         <button type="button" id="viewApproveBtn" class="review-action-approve py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:cursor-not-allowed transition-opacity"><i data-lucide="circle-check" class="w-4 h-4"></i><span>Approve</span></button>
         <button type="button" id="viewRejectBtn" class="review-action-reject py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:cursor-not-allowed transition-opacity"><i data-lucide="circle-x" class="w-4 h-4"></i><span>Reject</span></button>
-        <button type="button" id="viewCorrectionBtn" class="py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:cursor-not-allowed transition-opacity" style="background:#FFEDD5; color:#9A3412;"><i data-lucide="file-warning" class="w-4 h-4"></i> Request Corrections</button>
+        <button type="button" id="viewCorrectionBtn" class="py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:cursor-not-allowed transition-opacity" style="background:#FFEDD5; color:#9A3412;"><i data-lucide="file-warning" class="w-4 h-4"></i><span>Request Corrections</span></button>
+        <button type="button" id="viewPathfitTransmitBtn" class="hidden review-dialog-primary-action"><i data-lucide="send" aria-hidden="true"></i> Record grade transmittal</button>
         <button type="button" id="viewAddRemarkBtn" class="review-action-remark py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-opacity" title="Add or edit application remark"><i data-lucide="message-square" class="w-4 h-4"></i> Add note</button>
       </footer>
       </section>
@@ -1503,7 +1686,19 @@
   <div class="event-attendance-panel modal-panel-anim">
     <header><div class="event-attendance-title"><span><i data-lucide="users-round"></i></span><div><small>Attendance operations</small><h3>RSVP and check-in roster</h3><p id="attendeesModalSubtitle"></p></div></div><button type="button" id="attendeesModalCloseBtn" class="event-modal-close" aria-label="Close attendees list"><i data-lucide="x"></i></button></header>
     <div class="event-attendance-summary"><div><strong id="attendeeRegisteredCount">0</strong><span>Registered</span></div><div><strong id="attendeeAttendedCount">0</strong><span>Attended</span></div><div><strong id="attendeeAbsentCount">0</strong><span>Absent</span></div><div><strong id="attendeeCancelledCount">0</strong><span>Cancelled</span></div></div>
-    <div class="event-attendance-body"><section><div class="event-attendance-section-heading"><div><span class="events-section-kicker">Student Artist roster</span><h4>Attendance records</h4></div><span id="attendeeRosterCount">0 records</span></div><div id="attendeesTableBody" class="event-roster-list"></div></section><aside><div class="event-attendance-section-heading"><div><span class="events-section-kicker">Verification log</span><h4>Recent QR attempts</h4></div></div><div id="checkinAuditList" class="event-checkin-audit"></div></aside></div>
+    <div class="event-attendance-body">
+      <section>
+        <section id="practiceRosterSection" class="event-practice-roster hidden" aria-labelledby="practiceRosterHeading">
+          <div class="event-attendance-section-heading"><h4 id="practiceRosterHeading">Practice RSVP</h4><span id="practiceRosterCount" role="status"></span></div>
+          <ul id="practiceRosterList" class="event-roster-list"></ul>
+        </section>
+        <div class="event-attendance-section-heading"><div><span class="events-section-kicker">Student Artist roster</span><h4>Official attendance</h4></div><span id="attendeeRosterCount">0 records</span></div>
+        <div id="attendeesTableBody" class="event-roster-list"></div>
+      </section>
+      <aside>
+        <div class="event-attendance-section-heading"><div><span class="events-section-kicker">Verification log</span><h4>Official QR attempts</h4></div></div><div id="checkinAuditList" class="event-checkin-audit"></div>
+      </aside>
+    </div>
     <footer><p><i data-lucide="scan-line"></i>QR scanning validates the Student Artist, active RSVP, event state, eligibility, acknowledgments, and duplicates.</p><button type="button" id="openScanModeBtn" class="event-scan-btn"><i data-lucide="qr-code"></i><span>Open QR scanner</span></button></footer>
   </div>
 </div>
@@ -1538,7 +1733,7 @@
     </div>
     <div class="announcement-editor-body p-5 flex flex-col gap-3.5" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));">
       <input type="hidden" id="annIdInput">
-      <div><label for="annTitleInput" class="text-xs text-gray-500 block mb-1">Title</label><input id="annTitleInput" placeholder="Announcement title..." class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none"></div>
+      <div><label for="annTitleInput" class="text-xs text-gray-500 block mb-1">Title</label><input id="annTitleInput" maxlength="200" required placeholder="Announcement title..." class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none"></div>
       <div><label for="annContentInput" class="text-xs text-gray-500 block mb-1">Message / Details</label><textarea id="annContentInput" rows="3" placeholder="Details students will see under the title..." class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none resize-none"></textarea></div>
       <div><label for="annTypeInput" class="text-xs text-gray-500 block mb-1">Type</label>
         <select id="annTypeInput" class="adm-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none bg-white">
@@ -1600,10 +1795,11 @@
     <div class="rpag-member-modal-body">
       <form id="rpagMembershipForm" class="rpag-member-panel" data-rpag-panel="membership">
         <div class="rpag-panel-intro"><div><span>Verified membership record</span><h4>Record exact RPAG standing</h4><p>Do not derive dates or semester counts from the legacy years-active value.</p></div><span id="rpagLegacyTenure" class="rpag-legacy-pill">Legacy tenure: unknown</span></div>
+        <div class="rpag-next-action"><div><span>Next OCA action</span><p id="rpagMemberNextAction"></p><p id="rpagMemberEvidenceNote"></p></div></div>
         <div class="rpag-form-grid">
           <label class="rpag-toggle-field"><span>Current membership</span><span class="rpag-toggle-row"><input id="rpagActiveMember" type="checkbox"><span><strong>Active RPAG member</strong><small>Turn off only when the current membership is inactive.</small></span></span></label>
           <label><span>Standing status</span><select id="rpagStandingStatus"><option>Needs Verification</option><option>Good Standing</option><option>Development Support</option><option>Inactive</option></select></label>
-          <label><span>Membership started</span><input id="rpagMembershipStartedAt" type="date"></label>
+          <label><span>Membership started (if known)</span><input id="rpagMembershipStartedAt" type="date"></label>
           <label><span>Exact active semesters</span><input id="rpagActiveSemesters" type="number" min="0" max="30" placeholder="Leave blank if unverified"></label>
           <label><span>Member role</span><input id="rpagMemberRole" maxlength="100" placeholder="e.g. Lead performer, section member"></label>
           <label><span>Membership verified date</span><input id="rpagMembershipVerifiedAt" type="date"></label>
@@ -1637,7 +1833,7 @@
       <div class="rpag-member-panel hidden" data-rpag-panel="review">
         <div class="rpag-two-column">
           <form id="rpagReviewForm" class="rpag-evidence-form">
-            <div class="rpag-panel-intro"><div><span>Development review</span><h4>Document progress and next action</h4><p>Use observed training and performance evidence; final assignments remain human decisions.</p></div></div>
+            <div class="rpag-panel-intro"><div><span id="rpagDevelopmentStatus">Development review</span><h4>Document progress and next action</h4><p>Use observed training and performance evidence; final assignments remain human decisions.</p></div></div>
             <div class="rpag-form-grid is-compact">
               <label><span>Review date</span><input id="rpagReviewDate" type="date" required></label>
               <label><span>Next review date</span><input id="rpagReviewNextAt" type="date"></label>
@@ -1665,6 +1861,7 @@
 <script>
 var CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;
 var APP_URL = <?= json_encode(APP_URL) ?>;
+var rpagQueueRequest;
 var STATUS_BG = { Approved: '#DCFCE7', Pending: '#FEF9C3', 'Under Review': '#DBEAFE', Evaluation: '#F3E8FF', Incomplete: '#FFEDD5', Rejected: '#FEE2E2' };
 var STATUS_TEXT = { Approved: '#15803D', Pending: '#92400E', 'Under Review': '#1D4ED8', Evaluation: '#7C3AED', Incomplete: '#9A3412', Rejected: '#B91C1C' };
 var STATUS_DOT = { Approved: '#22C55E', Pending: '#F59E0B', 'Under Review': '#3B82F6', Evaluation: '#A855F7', Incomplete: '#F97316', Rejected: '#EF4444' };
@@ -1688,7 +1885,11 @@ var APPLICATIONS = <?= json_encode(array_map(function ($a) use ($documentsByApp,
         'studentId' => $a['id_number'],
         'type' => $a['type_code'] === 'appeal_admission' ? 'Historical Admission Record (Read-only)' : $a['type_name'],
         'typeCode' => $a['type_code'],
+        'pathfitGradeStatus' => $a['pathfit_grade_transmittal_status'] ?? null,
+        'pathfitClass' => array_values(array_filter([$a['pathfit_subject_code'] ?? null, $a['pathfit_section'] ?? null,
+            $a['pathfit_semester'] ?? null, $a['pathfit_academic_year'] ?? null])),
         'date' => format_date($a['submitted_at']),
+        'submittedAt' => $a['submitted_at'],
         'status' => $a['status'],
         'stage' => (int) $a['current_stage'],
         'videoRevision' => (int) $a['audition_video_revision'],
@@ -1719,6 +1920,7 @@ var APPLICATIONS = <?= json_encode(array_map(function ($a) use ($documentsByApp,
             'videoStatus' => $auditionIntelligenceByApp[$a['application_id']]['video_status'],
             'videoDuration' => $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds'] !== null ? (float) $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds'] : null,
             'videoFindings' => $auditionIntelligenceByApp[$a['application_id']]['video_findings'],
+            'drivePreview' => \App\Services\AuditionDriveVideo::previewUrl($auditionIntelligenceByApp[$a['application_id']]['video_findings']['sourceUrl'] ?? null),
             'supportedScores' => \App\Services\AuditionIntelligenceService::supportedRubricSuggestions($auditionIntelligenceByApp[$a['application_id']]['video_findings'] ?? [], $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds']),
             'recommendation' => $auditionIntelligenceByApp[$a['application_id']]['system_recommendation'],
             'engine' => $auditionIntelligenceByApp[$a['application_id']]['engine'],
@@ -1783,7 +1985,8 @@ var APPLICATIONS = <?= json_encode(array_map(function ($a) use ($documentsByApp,
     ];
 }, $applications), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 
-var EVENTS = <?= json_encode(array_map(function ($e) use ($registrationsByEvent, $checkinAttemptsByEvent) {
+var EVENT_TODAY = @json($eventToday);
+var EVENTS = <?= json_encode(array_map(function ($e) use ($registrationsByEvent, $checkinAttemptsByEvent, $bantogPracticeRosterAvailable) {
     $registrations = array_map(function ($r) {
         return [
             'attendanceId' => (int) $r['attendance_id'],
@@ -1801,12 +2004,15 @@ var EVENTS = <?= json_encode(array_map(function ($e) use ($registrationsByEvent,
     $attempts = array_map(function ($attempt) {
         return ['outcome' => $attempt['outcome'], 'reason' => $attempt['reason'], 'studentName' => $attempt['student_name'], 'checkedByName' => $attempt['checked_by_name'], 'attemptedAt' => format_date($attempt['attempted_at'], 'M j, Y g:i A')];
     }, $checkinAttemptsByEvent[$e['event_id']] ?? []);
-    return ['publishAt' => $e['publish_at'] ?? null, 'id' => (int) $e['event_id'], 'title' => $e['title'], 'description' => $e['description'], 'audience' => $e['audience'], 'eventType' => $e['event_type'], 'date' => format_date($e['event_date'], 'F j, Y'), 'rawDate' => $e['event_date'], 'time' => $e['event_time'] ? date('g:i A', strtotime($e['event_time'])) : null, 'rawTime' => $e['event_time'] ? date('H:i', strtotime($e['event_time'])) : null, 'location' => $e['location'], 'attendees' => $e['expected_attendees'] === null ? null : (int) $e['expected_attendees'], 'status' => $e['status'], 'requiresTravel' => (bool) $e['requires_travel'], 'requiresTypeCode' => $e['requires_type_code'], 'competitionResult' => $e['competition_result'], 'registrations' => $registrations, 'checkinAttempts' => $attempts, 'sourceUrl' => $e['source_url'] ?? null, 'sourceNote' => $e['source_note'] ?? null, 'registrationNote' => $e['registration_note'] ?? null];
-}, $events), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+    $practiceRosterUrl = $bantogPracticeRosterAvailable && \App\Services\EventRegistration::practiceRequiresRpag($e)
+        ? route('admin.events.practice-rsvps', $e['event_id'], false)
+        : null;
+    return ['publishAt' => $e['publish_at'] ?? null, 'id' => (int) $e['event_id'], 'sourceKey' => $e['source_key'], 'title' => $e['title'], 'description' => $e['description'], 'audience' => $e['audience'], 'eventType' => $e['event_type'], 'date' => format_date($e['event_date'], 'F j, Y'), 'rawDate' => $e['event_date'], 'rawEndDate' => $e['event_end_date'], 'time' => $e['event_time'] ? date('g:i A', strtotime($e['event_time'])) : null, 'rawTime' => $e['event_time'] ? date('H:i', strtotime($e['event_time'])) : null, 'location' => $e['location'], 'attendees' => $e['expected_attendees'] === null ? null : (int) $e['expected_attendees'], 'status' => $e['status'], 'requiresTravel' => (bool) $e['requires_travel'], 'requiresTypeCode' => $e['requires_type_code'], 'competitionResult' => $e['competition_result'], 'registrations' => $registrations, 'practiceRosterUrl' => $practiceRosterUrl, 'checkinAttempts' => $attempts, 'sourceUrl' => \App\Services\EventRegistration::sourceUrl($e), 'sourceNote' => $e['source_note'] ?? null, 'registrationMode' => $e['registration_mode'], 'registrationNote' => $e['registration_note'] ?? null];
+}, \App\Services\EventSchedule::ordered($events, now()->toDateString())), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 
 var ANNOUNCEMENTS = <?= json_encode(array_map(function ($a) {
     return ['id' => (int) $a['announcement_id'], 'title' => $a['title'], 'content' => $a['content'], 'date' => format_date($a['created_at'], 'F j, Y'), 'type' => $a['tag'], 'audience' => $a['audience'] ?? 'All Students', 'isUrgent' => (bool) $a['is_urgent']];
-}, $announcements), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+}, $announcements), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 
 var TRAINER_RUBRIC = <?= json_encode(ARTEMIS_TRAINER_RUBRIC_CRITERIA) ?>;
 var TRAINER_EVALUATIONS = <?= json_encode(array_map(function ($t) {
@@ -1814,12 +2020,13 @@ var TRAINER_EVALUATIONS = <?= json_encode(array_map(function ($t) {
         'id' => (int) $t['evaluation_id'],
         'trainerName' => $t['trainer_name'],
         'discipline' => $t['discipline'],
+        'scores' => array_intersect_key($t, array_flip(array_map(fn ($key) => 'score_'.$key, array_keys(ARTEMIS_TRAINER_RUBRIC_CRITERIA)))),
         'totalScore' => (int) $t['total_score'],
         'level' => $t['recommended_level'],
         'salaryGrade' => (int) $t['recommended_salary_grade'],
         'hourlyRate' => $t['hourly_rate'] !== null ? (float) $t['hourly_rate'] : null,
     ];
-}, $trainerEvaluations), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+}, $trainerEvaluations), JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;
 var PATHFIT_MATRIX = <?= json_encode($pathfitMatrixJs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 var HONORARIA = <?= json_encode(array_map(function ($h) {
     return [
@@ -1904,6 +2111,10 @@ var APPEALS = <?= json_encode(array_map(function ($a) use ($appealHistoryByAppea
         'ocaEvaluationReference' => $a['oca_evaluation_reference'] ?? null,
         'ocaDecisionReference' => $a['oca_decision_reference'] ?? null,
         'ocaDecisionDate' => $a['oca_decision_date'] ?? null,
+        'vpaaEndorsementReference' => $a['vpaa_endorsement_reference'] ?? null,
+        'presidentApprovalReference' => $a['president_approval_reference'] ?? null,
+        'taoHandoffReference' => $a['tao_handoff_reference'] ?? null,
+        'taoHandoffDate' => $a['tao_handoff_date'] ?? null,
         'screenedBy' => $a['oca_screened_by_name'] ?? null,
         'screenedAt' => !empty($a['oca_screened_at']) ? format_date($a['oca_screened_at'], 'M j, Y g:i A') : null,
         'submittedAt' => format_date($a['submitted_at'], 'M j, Y'),
@@ -1928,11 +2139,12 @@ var MENTORSHIPS = <?= json_encode(array_map(function ($m) {
         'ocaReference' => $m['oca_transmittal_reference'] ?? null, 'deanReference' => $m['dean_assignment_reference'] ?? null,
         'supportPlan' => $m['support_plan'] ?? null,
         'targetDate' => !empty($m['target_completion_date']) ? format_date($m['target_completion_date'], 'M j, Y') : null,
-        'evidenceGap' => empty($m['oca_transmittal_reference']) || empty($m['dean_assignment_reference']) || empty($m['support_plan']),
+        'evidenceGap' => empty($m['oca_transmittal_reference']) || empty($m['support_plan']),
+        'completesOnClearance' => $m['reason'] === 'Failing Grade' && $m['probation_status'] === 'Probation',
     ];
 }, $activeMentorships), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 
-var PERFORMERS = <?= json_encode($performersWithPlacement, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+var PERFORMERS = <?= json_encode($performersWithPlacement, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;
 var FACULTY_COMPLAINTS = <?= json_encode(array_map(function ($c) {
     return [
         'id' => (int) $c['complaint_id'],
@@ -1945,6 +2157,7 @@ var FACULTY_COMPLAINTS = <?= json_encode(array_map(function ($c) {
         'witnessStatements' => $c['witness_statements'],
         'ocaReviewNotes' => $c['oca_review_notes'],
         'endorsementReference' => $c['endorsement_reference'],
+        'finalDecision' => $c['final_decision'],
         'escalationLevel' => $c['escalation_level'],
         'status' => $c['status'],
         'filedDate' => format_date($c['created_at']),
@@ -1976,11 +2189,21 @@ function runCountUps(scope) {
 runCountUps(document.querySelector('.admin-section[data-section="dashboard"]'));
 
 // ---------- Section navigation ----------
-var titles = { dashboard: 'Admin Dashboard', applications: 'Applications', 'audition-calls': 'Audition Calls', trainers: 'Trainer Administration', finance: 'Student Stipends', talent: 'RPAG Members & Talent', compliance: 'Faculty Compliance', kpi: 'QEO KPI Tracker', reports: 'Reports & Analytics', events: 'Events Management', announcements: 'Announcements', partnerships: 'Partnerships', equipment: 'Equipment & Materials', appeals: 'Prospective Admission Appeals', academic: 'Academic Support', settings: 'System Settings' };
+var titles = { dashboard: 'Admin Dashboard', applications: 'Applications', 'audition-calls': 'Audition Calls', trainers: 'Trainer Administration', finance: 'Student Stipends', talent: 'RPAG Members & Talent', compliance: 'Faculty Compliance', kpi: 'QEO KPI Tracker', reports: 'Reports & Analytics', events: 'Events Management', announcements: 'Announcements', partnerships: 'Partnerships', equipment: 'Equipment & Materials', appeals: 'Prospective Admission Appeals', academic: 'Academic Support', 'student-archive': 'Student Archive', settings: 'System Settings' };
 var state = { section: 'dashboard', module: '', filterStatus: 'All', search: '', processingCode: null };
+var adminDashboardPath = @json(route('admin.dashboard', [], false));
+var adminEventsPath = @json(route('admin.events.index', [], false));
 
 function setSection(sec) {
+  if (sec === 'student-archive' && !document.getElementById('studentArchiveWorkspace')) {
+    window.location.assign(@json(route('admin.dashboard', ['section' => 'student-archive'], false)));
+    return;
+  }
   var previousSection = state.section;
+  if (sec === 'events' || previousSection === 'events') {
+    var nextPath = sec === 'events' ? adminEventsPath : adminDashboardPath;
+    if (window.location.pathname !== nextPath) window.history.replaceState(window.history.state, '', nextPath);
+  }
   state.section = sec;
   document.querySelectorAll('.admin-section').forEach(function (p) {
     var active = p.dataset.section === sec;
@@ -2031,6 +2254,7 @@ function setSection(sec) {
   if (sec === 'applications') renderApplications();
   if (sec === 'events') renderEvents();
   if (sec === 'announcements') renderAnnouncements();
+  if (sec === 'talent' && previousSection !== sec) refreshRpagOnboardingQueue();
   updateAdminNotificationContext();
   if (previousSection !== sec) {
     var rootScrollBehavior = document.documentElement.style.scrollBehavior;
@@ -2049,14 +2273,19 @@ document.querySelectorAll('.admin-mobile-nav-btn').forEach(function (b) { b.addE
 document.querySelectorAll('.admin-module-btn, .admin-module-jump').forEach(function (b) { b.addEventListener('click', function () { state.module = b.dataset.module; setSection('applications'); }); });
 // Initial section navigation can render Events before the module setup below.
 var EVENT_FILTER = 'all';
-var requestedSection = new URLSearchParams(window.location.search).get('section');
+var dashboardQuery = new URLSearchParams(window.location.search);
+var requestedEquipmentView = dashboardQuery.get('equipment_view');
+var requestedSection = @json($initialEventsSection) ? 'events' : dashboardQuery.get('section') || (['inventory', 'loans'].includes(requestedEquipmentView) ? 'equipment' : null);
 if (requestedSection && Object.prototype.hasOwnProperty.call(titles, requestedSection)) {
   setSection(requestedSection);
-  // The query parameter is only an initial navigation instruction (for example,
-  // after saving an audition call). Remove it once consumed so a later browser
-  // refresh returns to the normal dashboard instead of reopening that section.
+  // Keep the grade ledger open on refresh when its page is in the URL.
   var cleanUrl = new URL(window.location.href);
-  cleanUrl.searchParams.delete('section');
+  if (!cleanUrl.searchParams.has('grade_page') && requestedSection !== 'student-archive') cleanUrl.searchParams.delete('section');
+  if (requestedSection === 'talent') {
+    cleanUrl.searchParams.delete('rpag_member');
+    cleanUrl.searchParams.delete('onboarding');
+    cleanUrl.searchParams.delete('practice_onboarding');
+  }
   window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
 }
 
@@ -2162,6 +2391,9 @@ document.querySelectorAll('#notifList .notif-item[data-section]').forEach(functi
     } else if (section === 'kpi' && !targetId) {
       resetNotificationControl('qeoMetricSearch', '', 'input');
       document.querySelector('#qeoMetricFilters [data-filter="awaiting"]').click();
+    } else if (section === 'academic' && targetId && !document.getElementById(targetId)) {
+      window.location.href = APP_URL + '/admin/dashboard?section=academic&grade_page=1&focus=' + encodeURIComponent(targetId);
+      return;
     } else if (section === 'equipment' && targetId) {
       var equipmentTab = targetId.startsWith('admin-procurement-') ? 'procurement' : 'care';
       document.querySelector('#equipmentViewTabs [data-equipment-tab="' + equipmentTab + '"]').click();
@@ -2180,15 +2412,18 @@ updateAdminNotificationContext();
 
 // ---------- Applications rendering ----------
 function filteredApps() {
+  var q = state.search.toLowerCase();
   return APPLICATIONS.filter(function (a) {
     var matchStatus = state.filterStatus === 'All' || a.status === state.filterStatus;
     var matchModule = !state.module || a.typeCode === state.module;
-    var q = state.search.toLowerCase();
-    var matchSearch = !q || a.name.toLowerCase().indexOf(q) !== -1 || a.code.toLowerCase().indexOf(q) !== -1 || a.type.toLowerCase().indexOf(q) !== -1;
+    var matchSearch = !q || [a.name, a.code, a.studentId, a.type].some(function (value) {
+      return String(value || '').toLowerCase().includes(q);
+    });
     return matchStatus && matchModule && matchSearch;
-  });
+  }).sort(function (a, b) { return String(b.submittedAt).localeCompare(String(a.submittedAt)); });
 }
 function initialsOf(name) { return name.split(' ').map(function (n) { return n[0]; }).join('').slice(0, 2); }
+function applicationStudentId(app) { return app.studentId || 'Not provided'; }
 function escapeHtml(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char];
@@ -2214,6 +2449,13 @@ function workflowBadgeHtml(workflow) {
       : (workflow.urgency === 'Resolved' && workflow.turnaroundDays !== null ? workflow.turnaroundDays + ' day turnaround' : 'Monitoring only'));
   return '<span class="inline-flex flex-col gap-0.5"><span class="inline-flex w-fit px-2 py-1 rounded-full text-[10px] font-semibold" style="background:' + palette[0] + ';color:' + palette[1] + ';">' + escapeHtml(workflow.urgency) + '</span><span class="text-[10px] text-gray-400">' + escapeHtml(detail) + '</span></span>';
 }
+function applicationQueueActions(app, desktop, canApprove, canReject) {
+  var review = '<button class="app-view-trigger is-primary" data-app="' + escapeHtml(app.key || app.code) + '" title="Open application review" aria-label="Open application review"><i data-lucide="eye" aria-hidden="true"></i>' + (desktop ? '' : '<span>Review</span>') + '</button>';
+  return review
+    + '<button class="app-approve-trigger is-approve" data-app="' + escapeHtml(app.key || app.code) + '"' + (canApprove ? '' : ' disabled') + ' title="Approve" aria-label="Approve application"><i data-lucide="check"></i>' + (desktop ? '' : '<span>Approve</span>') + '</button>'
+    + '<button class="app-reject-trigger is-reject" data-app="' + escapeHtml(app.key || app.code) + '"' + (canReject ? '' : ' disabled') + ' title="Reject" aria-label="Reject application"><i data-lucide="x"></i>' + (desktop ? '' : '<span>Reject</span>') + '</button>'
+    + '<button class="app-remark-trigger is-note" data-app="' + escapeHtml(app.key || app.code) + '"' + (app.typeCode === 'appeal_admission' ? ' disabled' : '') + ' title="Add note" aria-label="Add application note"><i data-lucide="message-square"></i>' + (desktop ? '' : '<span>Note</span>') + '</button>';
+}
 function renderApplications() {
   var list = filteredApps();
   document.getElementById('appsSectionTitle').textContent = 'Student Artist applications' + (state.module ? ' — ' + moduleLabel(state.module) : '');
@@ -2229,17 +2471,14 @@ function renderApplications() {
     mobile.innerHTML = list.map(function (app) {
       var resolved = resolvedStatuses.indexOf(app.status) !== -1 || app.status === 'Incomplete' || app.typeCode === 'appeal_admission';
       var dedicatedPathfit = app.typeCode === 'pathfit_exemption';
-      var canApprove = !resolved && (dedicatedPathfit || app.stage === 4);
+      var canApprove = !resolved && (dedicatedPathfit ? app.stage >= 3 : app.stage === 4);
       var canReject = !resolved && (dedicatedPathfit || app.stage >= 2);
-      return '<article id="app-card-' + app.code + '" class="applications-mobile-card">'
-        + '<header><span class="applications-person-avatar">' + initialsOf(app.name) + '</span><div><strong>' + app.name + '</strong><small>' + app.studentId + ' &middot; ' + app.course + '</small></div>' + statusBadgeHtml(app.status) + '</header>'
-        + '<div class="applications-mobile-main"><span>' + app.code + '</span><strong>' + app.type + '</strong><small><i data-lucide="calendar-days"></i>' + app.date + '</small></div>'
+      return '<article id="app-card-' + escapeHtml(app.key || app.code) + '" class="applications-mobile-card">'
+        + '<header><span class="applications-person-avatar">' + escapeHtml(initialsOf(app.name)) + '</span><div><strong>' + escapeHtml(app.name) + '</strong><small>' + escapeHtml(applicationStudentId(app)) + (app.course ? ' &middot; ' + escapeHtml(app.course) : '') + '</small></div>' + statusBadgeHtml(app.status) + '</header>'
+        + '<div class="applications-mobile-main"><span>' + escapeHtml(app.code) + '</span><strong>' + escapeHtml(app.type) + '</strong><small><i data-lucide="calendar-days"></i>' + escapeHtml(app.date) + '</small></div>'
         + '<div class="applications-mobile-service"><span>Service target</span>' + workflowBadgeHtml(app.workflow) + '</div>'
         + '<footer class="application-row-actions">'
-        + '<button class="app-view-trigger is-primary" data-app="' + app.code + '"><i data-lucide="eye"></i><span>Review</span></button>'
-        + '<button class="app-approve-trigger is-approve" data-app="' + app.code + '" ' + (!canApprove ? 'disabled' : '') + '><i data-lucide="check"></i><span>Approve</span></button>'
-        + '<button class="app-reject-trigger is-reject" data-app="' + app.code + '" ' + (!canReject ? 'disabled' : '') + '><i data-lucide="x"></i><span>Reject</span></button>'
-        + '<button class="app-remark-trigger is-note" data-app="' + app.code + '" ' + (app.typeCode === 'appeal_admission' ? 'disabled' : '') + '><i data-lucide="message-square"></i><span>Note</span></button>'
+        + applicationQueueActions(app, false, canApprove, canReject)
         + '</footer></article>';
     }).join('');
   }
@@ -2251,21 +2490,18 @@ function renderApplications() {
     tbody.innerHTML = list.map(function (app) {
       var resolved = resolvedStatuses.indexOf(app.status) !== -1 || app.status === 'Incomplete' || app.typeCode === 'appeal_admission';
       var dedicatedPathfit = app.typeCode === 'pathfit_exemption';
-      var canApprove = !resolved && (dedicatedPathfit || app.stage === 4);
+      var canApprove = !resolved && (dedicatedPathfit ? app.stage >= 3 : app.stage === 4);
       var canReject = !resolved && (dedicatedPathfit || app.stage >= 2);
-      return '<tr id="app-row-' + app.code + '">'
-        + '<td><span class="applications-code">' + app.code + '</span></td>'
-        + '<td><div class="applications-person"><span class="applications-person-avatar">' + initialsOf(app.name) + '</span><div><strong>' + app.name + '</strong><small>' + app.course + '</small></div></div></td>'
-        + '<td><span class="applications-secondary">' + app.studentId + '</span></td>'
-        + '<td><span class="applications-type">' + app.type + '</span></td>'
-        + '<td><span class="applications-secondary">' + app.date + '</span></td>'
+      return '<tr id="app-row-' + escapeHtml(app.key || app.code) + '">'
+        + '<td><span class="applications-code">' + escapeHtml(app.code) + '</span></td>'
+        + '<td><div class="applications-person"><span class="applications-person-avatar">' + escapeHtml(initialsOf(app.name)) + '</span><div><strong>' + escapeHtml(app.name) + '</strong><small>' + escapeHtml(app.course) + '</small></div></div></td>'
+        + '<td><span class="applications-secondary">' + escapeHtml(applicationStudentId(app)) + '</span></td>'
+        + '<td><span class="applications-type">' + escapeHtml(app.type) + '</span></td>'
+        + '<td><span class="applications-secondary">' + escapeHtml(app.date) + '</span></td>'
         + '<td>' + statusBadgeHtml(app.status) + '</td>'
         + '<td>' + workflowBadgeHtml(app.workflow) + '</td>'
         + '<td><div class="application-row-actions is-compact">'
-        + '<button class="app-view-trigger is-primary" data-app="' + app.code + '" title="Open review" aria-label="Open application review"><i data-lucide="eye"></i></button>'
-        + '<button class="app-approve-trigger is-approve" data-app="' + app.code + '" ' + (!canApprove ? 'disabled' : '') + ' title="Approve" aria-label="Approve application"><i data-lucide="check"></i></button>'
-        + '<button class="app-reject-trigger is-reject" data-app="' + app.code + '" ' + (!canReject ? 'disabled' : '') + ' title="Reject" aria-label="Reject application"><i data-lucide="x"></i></button>'
-        + '<button class="app-remark-trigger is-note" data-app="' + app.code + '" ' + (app.typeCode === 'appeal_admission' ? 'disabled' : '') + ' title="Add note" aria-label="Add application note"><i data-lucide="message-square"></i></button>'
+        + applicationQueueActions(app, true, canApprove, canReject)
         + '</div></td></tr>';
     }).join('');
   }
@@ -2300,7 +2536,9 @@ function showToast(message, type) {
 }
 
 // ---------- Application actions ----------
-function findApp(code) { return APPLICATIONS.find(function (a) { return a.code === code; }); }
+function findApp(code) {
+  return APPLICATIONS.find(function (a) { return a.code === code; });
+}
 function reviewAction(code, action, remarks, extra) {
   var app = findApp(code);
   var payload = Object.assign({ csrf_token: CSRF_TOKEN, application_id: app.appId, video_revision: app.videoRevision, action: action, remarks: remarks || '' }, extra || {});
@@ -2393,8 +2631,8 @@ function assistantItemsHtml(items, tone, icon) {
   return '<div class="assistant-signal-group is-' + tone + '">' + items.slice(0, 3).map(function (item) { return '<div><i data-lucide="' + icon + '"></i><span>' + escapeHtml(item) + '</span></div>'; }).join('') + '</div>';
 }
 function renderReviewAssistant(app) {
-  var assistant = syncReviewAssistant(app);
   var box = document.getElementById('viewAppAssistantBox');
+  var assistant = syncReviewAssistant(app);
   if (!assistant) { box.classList.add('hidden'); return; }
   var facts = assistant.facts || {};
   var unscreened = Math.max(0, (facts.documents || 0) - (facts.screenedDocuments || 0));
@@ -2442,24 +2680,52 @@ function renderEvaluatorAssignment(app) {
   else hint.textContent = 'Evaluator assignments are retained with the audition record for audit.';
 }
 var currentViewCode = null;
+var reviewVideo = document.getElementById('viewAppVideo');
+var reviewDriveFrame = document.getElementById('viewAppDrivePreview');
+var reviewVideoError = document.getElementById('viewAppVideoError');
+reviewVideo.addEventListener('error', function () {
+  if (!reviewVideo.hasAttribute('src')) return;
+  reviewVideo.hidden = true;
+  reviewVideoError.hidden = false;
+});
+new MutationObserver(function () {
+  if (!document.getElementById('viewAppModal').classList.contains('hidden')) return;
+  reviewVideo.pause();
+  if (reviewDriveFrame.hasAttribute('src')) reviewDriveFrame.removeAttribute('src');
+}).observe(document.getElementById('viewAppModal'), {attributes: true, attributeFilter: ['class']});
 function openViewApp(code) {
   var app = findApp(code);
   if (!app) return;
+  var modal = document.getElementById('viewAppModal');
   currentViewCode = code;
-  var video = document.getElementById('viewAppVideo');
-  video.pause(); video.removeAttribute('src'); video.load();
-  video.hidden = false;
-  document.getElementById('viewAppVideoError').hidden = true;
+  reviewVideo.pause();
+  reviewVideo.removeAttribute('src');
+  reviewVideoError.hidden = true;
   var auditionVideo = app.typeCode === 'audition_recruitment' ? (app.docs || []).find(function(doc){return /\.(mp4|webm|mov|m4v)$/i.test(doc.name || '') || /audition video|performance video/i.test(doc.type || '');}) : null;
-  document.getElementById('viewAppPerformanceArea').classList.toggle('hidden', !auditionVideo && !app.intelligence);
-  document.getElementById('viewAppVideoBox').classList.toggle('hidden', !auditionVideo);
-  if (auditionVideo) {video.src = auditionVideo.url;document.getElementById('viewAppVideoOriginal').href = auditionVideo.url;}
+  var drivePreview = !auditionVideo && app.typeCode === 'audition_recruitment' && app.intelligence?.drivePreview;
+  var videoLink = document.getElementById('viewAppVideoOriginal');
+  document.getElementById('viewAppPerformanceArea').classList.toggle('hidden', !auditionVideo && !drivePreview && !app.intelligence);
+  document.getElementById('viewAppVideoBox').classList.toggle('hidden', !auditionVideo && !drivePreview);
+  reviewVideo.hidden = !auditionVideo;
+  if (auditionVideo) reviewVideo.src = auditionVideo.url;
+  else reviewVideo.load();
+  reviewDriveFrame.hidden = !drivePreview;
+  if (drivePreview) {
+    if (reviewDriveFrame.getAttribute('src') !== drivePreview) reviewDriveFrame.src = drivePreview;
+  } else if (reviewDriveFrame.hasAttribute('src')) {
+    reviewDriveFrame.removeAttribute('src');
+  }
+  document.getElementById('viewAppDriveNote').hidden = !drivePreview;
+  if (auditionVideo || drivePreview) {
+    videoLink.href = auditionVideo ? auditionVideo.url : app.intelligence.videoFindings.sourceUrl;
+    videoLink.querySelector('span').textContent = auditionVideo ? 'Open video' : 'Open on Drive';
+  }
 
   document.getElementById('viewAppCode').textContent = (app.auditionCall?.title || app.type) + ' · ' + app.code;
   renderApplicationReviewProgress(document.getElementById('viewAppProgress'), stagesFor(app.typeCode), app.stage, app.status, app.typeCode);
   document.getElementById('applicationReviewTitle').textContent = app.name;
-  document.getElementById('viewAppStudentId').textContent = app.studentId;
-  document.getElementById('viewAppCourse').textContent = app.course;
+  document.getElementById('viewAppStudentId').textContent = applicationStudentId(app);
+  document.getElementById('viewAppCourse').textContent = app.course || 'Not provided';
   document.getElementById('viewAppType').textContent = app.type;
   document.getElementById('viewAppDate').textContent = app.date;
   document.getElementById('viewAppStatus').innerHTML = statusBadgeHtml(app.status);
@@ -2475,7 +2741,9 @@ function openViewApp(code) {
         ? '<strong>Trainer / panel action:</strong> assigned evaluators record ratings and recommendations.'
         : '<strong>OCA record action:</strong> confirm and release the documented panel result.'));
   var ownershipHtml = dedicatedPathfit
-    ? '<div class="application-review-owner"><i data-lucide="dumbbell"></i><span>PATHFit Faculty handles the dedicated qualification and evidence decision.</span></div>'
+    ? '<div class="application-review-owner"><i data-lucide="book-open"></i><span><strong>OCA reviews PATHFit exemption requests.</strong>' +
+      ((app.pathfitClass || []).length ? ' Class: ' + escapeHtml(app.pathfitClass.join(' · ')) + '.' : '') +
+      (app.status === 'Approved' ? ' Grade transmittal: ' + escapeHtml(app.pathfitGradeStatus || 'Not recorded') + '.' : '') + '</span></div>'
     : (historicalStudentAppeal
       ? '<div class="application-review-owner"><i data-lucide="archive"></i><span>Historical record only. New prospective appeals follow their separate approval workflow.</span></div>'
       : '<div class="application-review-owner"><i data-lucide="shield-check"></i><span>' + (app.typeCode === 'audition_recruitment' ? auditionOwnerText : '<strong>OCA controls every stage transition.</strong> Supporting roles provide evidence only.') + '</span></div>');
@@ -2495,6 +2763,9 @@ function openViewApp(code) {
   var resolved = app.status === 'Approved' || app.status === 'Rejected';
   var awaitingCorrection = app.status === 'Incomplete';
   var regularOcaFlow = !dedicatedPathfit && !historicalStudentAppeal;
+  var pathfitOpen = dedicatedPathfit && !resolved && !awaitingCorrection;
+  var pathfitInitialReview = pathfitOpen && app.stage === 1;
+  var pathfitFinalReview = pathfitOpen && [3, 4].includes(app.stage);
   var advanceBtn = document.getElementById('viewAdvanceBtn');
   var isAudition = app.typeCode === 'audition_recruitment';
   var assignedEvaluatorReady = !isAudition || !!(app.auditionCall && (app.auditionCall.assignedEvaluators || []).length);
@@ -2502,24 +2773,30 @@ function openViewApp(code) {
   var canAdvance = regularOcaFlow && !resolved && !awaitingCorrection && app.stage < 4 && (app.stage !== 2 || assignedEvaluatorReady) && (app.stage !== 3 || evaluatorRatingReady);
   var nextStageLabel = stagesFor(app.typeCode)[app.stage] || 'next stage';
   var showAdvance = regularOcaFlow && !resolved && !awaitingCorrection && app.stage < 4;
-  advanceBtn.classList.toggle('hidden', !showAdvance);
-  advanceBtn.disabled = !canAdvance;
-  advanceBtn.querySelector('span').textContent = app.stage === 1 ? 'Start OCA review' : (isAudition && app.stage === 2 ? 'Send to trainer' : 'Continue to ' + nextStageLabel);
+  advanceBtn.classList.toggle('hidden', !showAdvance && !pathfitInitialReview);
+  advanceBtn.disabled = !canAdvance && !pathfitInitialReview;
+  advanceBtn.querySelector('span').textContent = pathfitInitialReview ? 'Record initial qualification'
+    : (app.stage === 1 ? 'Start OCA review' : (isAudition && app.stage === 2 ? 'Send to trainer' : 'Continue to ' + nextStageLabel));
   advanceBtn.title = 'Move application to ' + nextStageLabel;
   var approveBtn = document.getElementById('viewApproveBtn');
   var rejectBtn = document.getElementById('viewRejectBtn');
   var showFinalActions = regularOcaFlow && !resolved && !awaitingCorrection && app.stage === 4;
-  approveBtn.classList.toggle('hidden', !showFinalActions);
-  rejectBtn.classList.toggle('hidden', !showFinalActions);
+  approveBtn.classList.toggle('hidden', !showFinalActions && !pathfitFinalReview);
+  rejectBtn.classList.toggle('hidden', !showFinalActions && !pathfitOpen);
   var finalPanelReady = !isAudition || !!(app.panelCompletion && app.panelCompletion.complete);
-  approveBtn.disabled = !showFinalActions || !finalPanelReady;
-  rejectBtn.disabled = !showFinalActions || !finalPanelReady;
-  approveBtn.querySelector('span').textContent = app.typeCode === 'audition_recruitment' ? 'Release Accepted Result' : 'Approve';
-  rejectBtn.querySelector('span').textContent = app.typeCode === 'audition_recruitment' ? 'Release Not Accepted' : 'Reject';
+  approveBtn.disabled = !pathfitFinalReview && (!showFinalActions || !finalPanelReady);
+  rejectBtn.disabled = !pathfitOpen && (!showFinalActions || !finalPanelReady);
+  approveBtn.querySelector('span').textContent = dedicatedPathfit ? 'Grant PATHFit exemption' : (isAudition ? 'Release Accepted Result' : 'Approve');
+  rejectBtn.querySelector('span').textContent = dedicatedPathfit ? 'Deny request' : (isAudition ? 'Release Not Accepted' : 'Reject');
   var correctionBtn = document.getElementById('viewCorrectionBtn');
-  correctionBtn.classList.toggle('hidden', dedicatedPathfit || historicalStudentAppeal);
+  correctionBtn.classList.toggle('hidden', dedicatedPathfit ? !pathfitFinalReview : historicalStudentAppeal);
+  correctionBtn.querySelector('span').textContent = dedicatedPathfit ? 'Request additional evidence' : 'Request Corrections';
   correctionBtn.disabled = resolved || awaitingCorrection;
-  document.getElementById('viewAddRemarkBtn').classList.toggle('hidden', historicalStudentAppeal || isAudition);
+  document.getElementById('viewPathfitTransmitBtn').classList.toggle('hidden',
+    !dedicatedPathfit || app.status !== 'Approved' || app.pathfitGradeStatus !== 'Pending');
+  document.getElementById('viewPathfitTransmitted').classList.toggle('hidden',
+    !dedicatedPathfit || app.status !== 'Approved' || app.pathfitGradeStatus !== 'Transmitted');
+  document.getElementById('viewAddRemarkBtn').classList.toggle('hidden', historicalStudentAppeal || isAudition || (dedicatedPathfit && resolved));
   var remarksBox = document.getElementById('viewAppRemarksBox');
   if (app.remarks) { remarksBox.classList.remove('hidden'); document.getElementById('viewAppRemarksText').textContent = app.remarks; }
   else remarksBox.classList.add('hidden');
@@ -2546,7 +2823,8 @@ function openViewApp(code) {
       var reasons = signals.filter(function (signal) { return signal !== manualReview; }).map(function (signal) { return '<li>' + escapeHtml(signal.message) + '</li>'; }).join('');
       var verdict = manualReview && screeningText === 'Needs Manual Verification' ? '' : '<span class="document-screening-verdict">' + escapeHtml(screeningText) + '</span>';
       var score = screening && (!manualReview || screeningText === 'Possible inconsistency detected') ? '<span class="document-screening-score">Risk ' + screening.riskScore + '/100</span>' : '';
-      return '<div class="document-screening-row" data-document-id="' + d.id + '"><div class="flex items-center gap-2 min-w-0"><a href="' + d.url + '" target="_blank" class="text-xs flex items-center gap-1 min-w-0" style="color:#B11226;"><i data-lucide="file-text" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">' + (d.type ? '<span class="text-gray-500">' + escapeHtml(d.type) + ':</span> ' : '') + escapeHtml(d.name) + '</span></a><button type="button" class="screen-document-btn" data-document-id="' + d.id + '"><i data-lucide="scan-search" class="w-3.5 h-3.5"></i> Screen</button></div><div class="document-screening-result" style="color:' + screeningColor + ';">' + reviewNotice + verdict + score + (reasons ? '<ul>' + reasons + '</ul>' : '') + '</div></div>';
+      var documentLink = '<a href="' + escapeHtml(d.url) + '" target="_blank" rel="noopener" class="text-xs flex items-center gap-1 min-w-0" style="color:#B11226;"><i data-lucide="file-text" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">' + (d.type ? '<span class="text-gray-500">' + escapeHtml(d.type) + ':</span> ' : '') + escapeHtml(d.name) + '</span></a>';
+      return '<div class="document-screening-row" data-document-id="' + d.id + '"><div class="flex items-center gap-2 min-w-0">' + documentLink + '<button type="button" class="screen-document-btn" data-document-id="' + d.id + '"><i data-lucide="scan-search" class="w-3.5 h-3.5"></i> Screen</button></div><div class="document-screening-result" style="color:' + screeningColor + ';">' + reviewNotice + verdict + score + (reasons ? '<ul>' + reasons + '</ul>' : '') + '</div></div>';
     }).join('');
   } else {
     docsBox.classList.add('hidden');
@@ -2612,48 +2890,82 @@ function openViewApp(code) {
   if (app.typeCode === 'audition_recruitment' && (app.intelligence || (app.talentDeclarations && app.talentDeclarations.length))) {
     intelligenceBox.classList.remove('hidden');
     var intelligence = app.intelligence || {};
-    document.getElementById('viewAppIntelligenceRecommendation').textContent = intelligence.recommendation || 'Human review required';
     document.getElementById('viewAppTalentDeclarations').innerHTML = (app.talentDeclarations || []).map(function (talent) { return '<span' + (talent.primary ? ' class="is-primary"' : '') + '><i data-lucide="' + (talent.primary ? 'star' : 'sparkles') + '"></i>' + escapeHtml(talent.category) + ' · ' + escapeHtml(talent.proficiency) + '</span>'; }).join('') || '<span>No application-scoped talent declarations.</span>';
     var detected = intelligence.resumeFindings && intelligence.resumeFindings.detectedTalents ? intelligence.resumeFindings.detectedTalents : [];
     var videoFindings = intelligence.videoFindings || {};
     var aiRubric = intelligence.supportedScores || {};
-    var suggestedScores = Object.values(aiRubric);
-    var aiScore = suggestedScores.length === 5 ? suggestedScores.reduce(function (sum, value) { return sum + value; }, 0) : null;
+    var music = videoFindings.discipline && videoFindings.discipline !== 'Dance';
+    var criteria = music ? ['timing', 'technique', 'ensemble_balance', 'musicality', 'phrasing'] : ['timing', 'technique', 'coordination', 'musicality', 'stage_presence'];
+    var suggestedScores = criteria.map(function (key) { return aiRubric[key]; }).filter(Number.isFinite);
+    var aiScore = suggestedScores.length === criteria.length ? suggestedScores.reduce(function (sum, value) { return sum + value; }, 0) : null;
     var aiConfidence = videoFindings.confidence == null ? null : Number(videoFindings.confidence);
     var aiStatus = videoFindings.aiScoringStatus || 'Not Configured';
-    var partialReview = aiScore == null && Object.values(aiRubric).some(function (value) { return value != null; });
-    var aiScoreLabel = partialReview ? suggestedScores.length + ' of 5 criteria have AI suggestions' : (aiStatus === 'Pending' ? 'AI review pending' : 'Score unavailable');
-    var aiScoreHelp = partialReview ? 'The trainer scores the remaining criteria.' : (aiStatus === 'Pending'
+    var partialReview = aiScore == null && suggestedScores.length > 0;
+    var unreadableVideo = intelligence.videoStatus === 'Needs Better Evidence';
+    var reviewLabel = aiScore != null ? 'Full AI rubric' : (partialReview ? 'Partial AI review' : (unreadableVideo ? 'Video could not be read' : (aiStatus === 'Pending' ? 'AI review pending' : 'Trainer scoring needed')));
+    document.getElementById('viewAppIntelligenceRecommendation').textContent = reviewLabel;
+    var aiScoreLabel = partialReview ? 'AI suggestions for ' + suggestedScores.length + ' of ' + criteria.length + ' criteria' : (aiStatus === 'Pending' ? 'AI review pending' : (aiStatus === 'Insufficient Evidence' ? 'More evidence needed to score' : 'Score unavailable'));
+    var frameCount = Number(videoFindings.frameCount);
+    var sampleLabel = videoFindings.samplingMode === 'motion-strip' ? ' short movement samples' : ' sampled frames';
+    var rhythm = videoFindings.danceRhythm;
+    var analysisSource = videoFindings.provider === 'gemini' ? 'Video/audio analysis'
+      : frameCount + sampleLabel + (rhythm?.tempoBpm ? ' + soundtrack analysis' : '');
+    var scoreSource = videoFindings.provider === 'ollama' && frameCount > 0 ? 'The AI reviewed ' + frameCount + sampleLabel + '. ' : '';
+    var aiScoreHelp = partialReview ? scoreSource + 'The trainer scores the remaining criteria using the submitted video.' : (aiStatus === 'Pending'
       ? 'The trainer can review the video now. Refresh the page later for AI suggestions.'
-      : (aiStatus === 'Not Configured' ? 'AI scoring is not configured.' : 'The trainer can score the submitted video.'));
+      : (unreadableVideo ? 'Check the video evidence before scoring.' : (aiStatus === 'Not Configured' ? 'AI scoring is not configured.' : 'The trainer can score the submitted video.')));
     document.getElementById('viewAppAiScoreHero').innerHTML = aiScore == null
       ? '<div class="application-ai-score-empty"><span><i data-lucide="circle-help"></i></span><div><strong>' + aiScoreLabel + '</strong><small>' + aiScoreHelp + '</small></div></div>'
-      : '<div class="application-ai-score-value"><strong>' + aiScore.toFixed(1) + '</strong><span>/100</span></div><div class="application-ai-score-copy"><span>AI advisory score</span><strong>Trainer confirmation required</strong><small>' + escapeHtml((videoFindings.provider === 'gemini' ? 'Video/audio analysis' : (videoFindings.frameCount || 0) + ' sampled frames') + ' · ' + (videoFindings.modelVersion || 'local vision model')) + '</small></div><em>' + (aiConfidence == null ? 'Confidence unavailable' : aiConfidence.toFixed(0) + '% model estimate') + '</em>';
+      : '<div class="application-ai-score-value"><strong>' + aiScore.toFixed(1) + '</strong><span>/100</span></div><div class="application-ai-score-copy"><span>AI advisory score</span><strong>Trainer confirmation required</strong><small>' + escapeHtml(analysisSource + ' · ' + (videoFindings.modelVersion || 'local vision model')) + '</small></div>' + (aiConfidence == null ? '' : '<em>' + aiConfidence.toFixed(0) + '% model estimate</em>');
     var rubricLabels = { ensemble_balance:'Ensemble balance', phrasing:'Phrasing', timing:'Timing', technique:'Technique', coordination:'Coordination', musicality:'Musicality', stage_presence:'Stage presence' };
-    document.getElementById('viewAppAiRubric').innerHTML = Object.keys(aiRubric).filter(function (key) { return rubricLabels[key] && aiRubric[key] != null; }).map(function (key) {
-      var value = Math.max(0, Math.min(20, Number(aiRubric[key] || 0)));
+    document.getElementById('viewAppAiRubric').innerHTML = aiStatus === 'Pending' ? '' : criteria.map(function (key) {
+      var value = aiRubric[key];
+      if (!Number.isFinite(value)) return '<div><span><strong>' + rubricLabels[key] + '</strong><b>Trainer scores</b></span></div>';
       return '<div><span><strong>' + rubricLabels[key] + '</strong><b>' + value.toFixed(1) + '/20</b></span><i><em style="width:' + (value * 5) + '%"></em></i></div>';
     }).join('');
-    document.getElementById('viewAppIntelligenceFindings').innerHTML = '<div><span>Résumé match</span><strong>' + escapeHtml(intelligence.resumeStatus || 'Not analyzed') + '</strong><small>' + escapeHtml(detected.length ? detected.map(function (item) { return item.category + ' · ' + item.confidence + '%'; }).join(', ') : 'No category match; trainer verifies manually.') + '</small></div><div><span>Video check</span><strong>' + escapeHtml(intelligence.videoStatus || 'Not applicable') + '</strong><small>' + escapeHtml(intelligence.videoDuration == null ? 'Duration unavailable' : intelligence.videoDuration.toFixed(1) + ' seconds') + '</small>' + (videoFindings.summary ? '<small>' + escapeHtml(videoFindings.summary) + '</small>' : '') + '</div><div><span>Photo check</span><strong>' + escapeHtml(intelligence.presentationStatus || 'Not applicable') + '</strong><small>Quality check only; appearance is never scored.</small></div>';
+    document.getElementById('viewAppIntelligenceFindings').innerHTML = '<div><span>Résumé match</span><strong>' + escapeHtml(intelligence.resumeStatus || 'Not analyzed') + '</strong><small>' + escapeHtml(detected.length ? detected.map(function (item) { return item.category + ' · ' + item.confidence + '%'; }).join(', ') : 'No category match; trainer verifies manually.') + '</small></div><div><span>Video check</span><strong>' + escapeHtml(reviewLabel) + '</strong><small>' + escapeHtml(intelligence.videoDuration == null ? 'Duration unavailable' : intelligence.videoDuration.toFixed(1) + ' seconds') + '</small>' + (videoFindings.summary ? '<small>' + escapeHtml(videoFindings.summary) + '</small>' : '') + '</div><div><span>Photo check</span><strong>' + escapeHtml(intelligence.presentationStatus || 'Not applicable') + '</strong><small>Quality check only; appearance is never scored.</small></div>';
     if (videoFindings.audioEvidence) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Audio evidence</span><strong>' + escapeHtml(videoFindings.audioEvidence.status) + '</strong><small>' + escapeHtml(String(videoFindings.audioEvidence.analyzedSeconds)) + ' seconds checked</small></div>';
+    }
+    if (rhythm) {
+      var beatDetail = rhythm.tempoBpm
+        ? 'About ' + rhythm.tempoBpm + ' BPM · ' + rhythm.beatCount + ' beats · ' + rhythm.motionEventCount + ' movement peaks'
+        : '';
+      if (Number.isInteger(rhythm.alignedMotionCount)) {
+        beatDetail = 'Estimated pulse ' + rhythm.tempoBpm + ' BPM · '
+          + rhythm.alignedMotionCount + ' of ' + rhythm.motionEventCount + ' movement peaks within 50 ms'
+          + (rhythm.subdivisions === 2 ? ' of a beat or supported subdivision' : ' of a beat');
+      }
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Beat and movement comparison</span><strong>' +
+        escapeHtml(rhythm.status) + '</strong>' + (beatDetail ? '<small>' + escapeHtml(beatDetail) + '</small>' : '') + '</div>';
+    }
+    if (typeof rhythm?.accentAlignment?.stable === 'boolean') {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Musicality evidence</span><small>'
+        + (rhythm.accentAlignment.stable
+          ? 'Movement response to audible accents passed the ±50 ms alignment check.'
+          : 'Musicality needs trainer review. The movement-to-accent estimate varied under the ±50 ms alignment check.')
+        + '</small></div>';
+    }
+    if (Number.isFinite(videoFindings.verifiedPerformanceStartSeconds)) {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Performance review window</span><small>Preparation before '
+        + videoFindings.verifiedPerformanceStartSeconds.toFixed(1) + ' seconds was excluded.</small></div>';
     }
     (videoFindings.routineChecks || []).forEach(function(cue) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>OCA reference cue · '+escapeHtml(String(cue.timestampSeconds))+'s</span><strong>'+escapeHtml(cue.cue)+'</strong><small>'+escapeHtml(cue.finding)+'</small></div>';
     });
     if (Array.isArray(videoFindings.observations) && videoFindings.observations.length) {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Timestamped evidence</span>' + videoFindings.observations.map(function (observation) {
-        var seconds = Math.max(0, Math.floor(Number(observation.timestampSeconds) || 0));
-        var timestamp = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Timestamped evidence</span>' + videoFindings.observations.slice().sort(function (a, b) {
+        return a.timestampSeconds - b.timestampSeconds;
+      }).map(function (observation) {
+        var hundredths = Math.max(0, Math.round((Number(observation.timestampSeconds) || 0) * 100));
+        var seconds = Math.floor(hundredths / 100);
+        var timestamp = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '.' + String(hundredths % 100).padStart(2, '0');
         return '<small><b>' + timestamp + ' · ' + escapeHtml(rubricLabels[observation.criterion] || observation.criterion) + '</b> ' + escapeHtml(observation.evidence || '') + '</small>';
       }).join('') + '</div>';
     }
     var photoUrl = intelligence.presentationFindings && intelligence.presentationFindings.sourceUrl;
     if (/^https:\/\/drive\.google\.com\/file\/d\//.test(photoUrl || '')) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<a target="_blank" rel="noopener" href="' + escapeHtml(photoUrl) + '">Open presentation photo on Drive</a>';
-    }
-    if (/^https:\/\/drive\.google\.com\/file\/d\//.test(videoFindings.sourceUrl || '')) {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<a target="_blank" rel="noopener" href="' + escapeHtml(videoFindings.sourceUrl) + '">Watch submitted video on Drive</a>';
     }
   } else intelligenceBox.classList.add('hidden');
 
@@ -2742,7 +3054,8 @@ function openViewApp(code) {
     document.getElementById('benefitSemester').value = app.benefit.semester || '';
     document.getElementById('benefitStatus').value = app.benefit.status || 'Active';
     var completionLink = document.getElementById('benefitCompletionLink');
-    completionLink.href = app.benefit.completionUrl || '#';
+    if (app.benefit.completionUrl) completionLink.href = app.benefit.completionUrl;
+    else completionLink.removeAttribute('href');
     completionLink.classList.toggle('hidden', !app.benefit.completionUrl);
     completionLink.classList.toggle('inline-flex', !!app.benefit.completionUrl);
     document.getElementById('benefitAmountWrap').classList.toggle('hidden', app.benefit.type !== 'Stipend');
@@ -2752,7 +3065,7 @@ function openViewApp(code) {
     document.getElementById('benefitCompletionLink').classList.add('hidden');
   }
 
-  var modal = document.getElementById('viewAppModal'); modal.classList.remove('hidden'); modal.classList.add('flex');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
   lucide.createIcons();
 }
 document.getElementById('insertPathfitJustificationBtn').addEventListener('click', function () {
@@ -2905,7 +3218,7 @@ document.getElementById('evaluatorsTableBody').addEventListener('click', functio
 
 // ---------- Partnerships / Collaboration with Culture and Arts Agencies (Art. XIII) ----------
 var PARTNER_FILTER = 'all';
-function partnerStage(status) { return { Prospective:0, 'Proposal Submitted':1, Approved:2, 'Active MOA':3, Completed:4, Declined:4 }[status] || 0; }
+function partnerStage(status) { return { Prospective:0, 'Proposal Submitted':1, Approved:2, 'Active MOA':3, Completed:4 }[status] || 0; }
 function partnerStatusTone(status) { return { Prospective:'is-prospective', 'Proposal Submitted':'is-proposal', Approved:'is-approved', 'Active MOA':'is-active', Completed:'is-completed', Declined:'is-declined' }[status] || 'is-prospective'; }
 function partnerHasEvidence(p) { return !!(p.proposalSummary || p.approvalReference || p.collaborationScope || p.jointCommittee || p.moaSignedDate || p.evaluationReference || p.notes); }
 function partnerEvidenceIssues(p) {
@@ -2928,10 +3241,10 @@ function partnerFilterGroup(p) {
 function partnerFormatDate(value) { return value ? new Date(value + 'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : 'Not recorded'; }
 function partnerInitials(name) { return String(name || 'PO').split(/\s+/).filter(Boolean).slice(0,2).map(function (part) { return part.charAt(0); }).join('').toLocaleUpperCase(); }
 function partnerWorkflowHtml(p) {
+  if (p.status === 'Declined') return '';
   var active = partnerStage(p.status), steps = [['search-check','Survey'],['file-text','Proposal'],['stamp','Approval'],['file-signature','MOA'],['clipboard-check','Evaluation']];
   return '<div class="partner-workflow-track">' + steps.map(function (step,index) {
     var state = index < active ? 'is-complete' : (index === active ? 'is-current' : '');
-    if (p.status === 'Declined' && index === 4) state = 'is-declined';
     return '<div class="partner-workflow-step ' + state + '"><span><i data-lucide="' + step[0] + '"></i></span><small>' + step[1] + '</small></div>';
   }).join('') + '</div>';
 }
@@ -3091,7 +3404,7 @@ document.getElementById('savePartnerBtn').addEventListener('click', function () 
     notes: document.getElementById('partnerNotesInput').value.trim(),
   };
   if (['Proposal Submitted','Approved','Active MOA','Completed'].indexOf(payload.status) !== -1 && !payload.proposal_summary) { showToast('Add the Section 51 proposal summary before advancing this record.', 'error'); return; }
-  if (['Approved','Active MOA','Completed'].indexOf(payload.status) !== -1 && !payload.approval_reference) { showToast('Add the Chancellor/President approval reference before advancing this record.', 'error'); return; }
+  if (['Approved','Active MOA','Completed'].indexOf(payload.status) !== -1 && !payload.approval_reference) { showToast('Add the OCA decision reference before advancing this record.', 'error'); return; }
   if (['Active MOA','Completed'].indexOf(payload.status) !== -1 && (!payload.moa_signed_date || !payload.collaboration_scope)) { showToast('Active or completed formal partnerships require a signed date and MOA scope.', 'error'); return; }
   if (payload.status === 'Completed' && !payload.evaluation_reference) { showToast('Add the joint evaluation report reference before completion.', 'error'); return; }
   if (payload.moa_signed_date && payload.moa_expiry_date && payload.moa_expiry_date < payload.moa_signed_date) { showToast('The MOA expiry/review date cannot be earlier than the signed date.', 'error'); return; }
@@ -3147,9 +3460,17 @@ function closeEquipmentEditors() {
   if (backdrop) backdrop.classList.add('hidden');
   document.body.classList.remove('equipment-modal-open');
 }
+var equipmentCheckoutDialog = document.getElementById('equipmentLoanEditor');
+document.querySelectorAll('[data-close-equipment-loan]').forEach(function (button) {
+  button.addEventListener('click', function () { button.closest('dialog').close(); });
+});
 document.querySelectorAll('[data-open-equipment-editor]').forEach(function (button) {
   button.addEventListener('click', function () {
     var editor = button.dataset.openEquipmentEditor;
+    if (editor === 'equipmentLoanEditor') {
+      openEquipmentCheckout();
+      return;
+    }
     if (editor === 'equipmentItemEditor') resetEquipForm();
     if (editor === 'procurementEditor') resetReqForm();
     if (editor === 'sharingEditor') resetShareForm();
@@ -3157,15 +3478,105 @@ document.querySelectorAll('[data-open-equipment-editor]').forEach(function (butt
     openEquipmentEditor(editor);
   });
 });
-document.querySelectorAll('.equipment-editor-close').forEach(function (button) { button.addEventListener('click', closeEquipmentEditors); });
+document.querySelectorAll('.equipment-editor .equipment-editor-close').forEach(function (button) { button.addEventListener('click', closeEquipmentEditors); });
 document.getElementById('equipmentEditorBackdrop').addEventListener('click', closeEquipmentEditors);
 document.addEventListener('keydown', function (event) { if (event.key === 'Escape') closeEquipmentEditors(); });
-document.querySelectorAll('#equipmentViewTabs [data-equipment-tab]').forEach(function (button) {
+function showEquipmentPanel(target) {
+  var activeTab = target === 'loans' ? 'inventory' : target;
+  document.querySelectorAll('#equipmentViewTabs [data-equipment-tab]').forEach(function (tab) {
+    tab.classList.toggle('is-active', tab.dataset.equipmentTab === activeTab);
+  });
+  document.querySelectorAll('[data-equipment-view]').forEach(function (panel) {
+    panel.classList.toggle('hidden', panel.dataset.equipmentView !== target);
+  });
+  if (target === 'inventory') renderEquipment();
+  if (window.lucide) lucide.createIcons();
+}
+document.querySelectorAll('[data-equipment-tab]').forEach(function (button) {
   button.addEventListener('click', function () {
-    var target = button.dataset.equipmentTab;
-    document.querySelectorAll('#equipmentViewTabs [data-equipment-tab]').forEach(function (tab) { tab.classList.toggle('is-active', tab === button); });
-    document.querySelectorAll('[data-equipment-view]').forEach(function (panel) { panel.classList.toggle('hidden', panel.dataset.equipmentView !== target); });
-    if (window.lucide) lucide.createIcons();
+    showEquipmentPanel(button.dataset.equipmentTab);
+    if (!button.closest('#equipmentViewTabs')) {
+      document.querySelector('[data-equipment-view="' + button.dataset.equipmentTab + '"] h3').focus({ preventScroll: true });
+    }
+  });
+});
+if (requestedEquipmentView === 'loans') showEquipmentPanel('loans');
+var DEFENSE_EQUIPMENT_PREFIX = @json(ARTEMIS_DEFENSE_EQUIPMENT_PREFIX);
+var activeEquipmentLoans = new Map();
+document.querySelectorAll('[data-equipment-return]').forEach(function (button) {
+  activeEquipmentLoans.set(Number(button.dataset.returnEquipmentId), button);
+  button.addEventListener('click', function () { openEquipmentReturn(button); });
+});
+function equipmentCheckoutStates() {
+  var states = new Map(EQUIPMENT_ITEMS.map(function (item) {
+    return [item.id, item.condition === 'Good' ? 'Available' : 'Unavailable'];
+  }));
+  SHARE_REQUESTS.forEach(function (share) {
+    if (share.status === 'Approved' || share.status === 'In Transit') states.set(share.equipmentId, 'Campus transfer');
+  });
+  activeEquipmentLoans.forEach(function (button, id) { states.set(id, 'Borrowed'); });
+  return states;
+}
+function openEquipmentCheckout(inventoryItemId) {
+  var select = document.getElementById('loanEquipmentInput');
+  select.form.reset();
+  select.form.dataset.inventoryItem = inventoryItemId || '';
+  select.form.querySelector('[data-loan-error]').hidden = true;
+  var states = equipmentCheckoutStates();
+  select.options.length = 1;
+  EQUIPMENT_ITEMS.forEach(function (item) {
+    if (states.get(item.id) === 'Available' && (!inventoryItemId || item.id === inventoryItemId)) {
+      select.add(new Option([item.itemName, item.propertyNumber, item.campus].filter(Boolean).join(' · '), item.id));
+    }
+  });
+  var unavailable = select.options.length === 1;
+  select.disabled = unavailable;
+  select.form.querySelector('[type="submit"]').disabled = unavailable;
+  select.form.querySelector('[data-checkout-unavailable]').hidden = !unavailable;
+  if (inventoryItemId && !unavailable) select.value = String(inventoryItemId);
+  equipmentCheckoutDialog.showModal();
+}
+var equipmentReturnDialog = document.getElementById('equipmentReturnEditor');
+var equipmentReturnForm = document.getElementById('equipmentReturnForm');
+function openEquipmentReturn(loanButton, inventoryItemId) {
+  equipmentReturnForm.reset();
+  equipmentReturnForm.dataset.inventoryItem = inventoryItemId || '';
+  equipmentReturnForm.querySelector('[data-loan-error]').hidden = true;
+  equipmentReturnForm.action = loanButton.dataset.equipmentReturn;
+  document.getElementById('equipmentReturnItem').textContent = loanButton.dataset.returnItem;
+  document.getElementById('equipmentReturnBorrower').textContent = loanButton.dataset.returnBorrower;
+  equipmentReturnDialog.showModal();
+}
+document.querySelectorAll('[data-equipment-loan-form]').forEach(function (form) {
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    var submitButton = form.querySelector('[type="submit"]');
+    var error = form.querySelector('[data-loan-error]');
+    var saveError = form === equipmentReturnForm ? 'Could not record the return.' : 'Could not record the checkout.';
+    var fields = Object.fromEntries(new FormData(form));
+    var inventoryItem = form.dataset.inventoryItem;
+    submitButton.disabled = true;
+    error.hidden = true;
+    try {
+      var response = await fetch(form.action, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN},
+        body: JSON.stringify(fields),
+      });
+      if (response.ok) {
+        var destination = new URL(@json(route('admin.dashboard')));
+        destination.searchParams.set('equipment_view', inventoryItem ? 'inventory' : 'loans');
+        destination.searchParams.set('focus', inventoryItem ? 'equipmentInventoryItem-' + inventoryItem : 'equipmentLoanRecords');
+        window.location.assign(destination.href);
+        return;
+      }
+      var result = await response.json();
+      error.textContent = Object.values(result.errors || {}).flat()[0] || result.message || saveError;
+    } catch (failure) {
+      error.textContent = saveError + ' Reload to check the borrowing history before retrying.';
+    }
+    error.hidden = false;
+    submitButton.disabled = false;
   });
 });
 var EQUIP_CONDITION_COLORS = {
@@ -3178,15 +3589,20 @@ function renderEquipment() {
   var items = EQUIPMENT_ITEMS.filter(function (it) { return !query || [it.itemName,it.propertyNumber,it.category,it.campus,it.custodianName,it.location,it.condition].join(' ').toLowerCase().indexOf(query) !== -1; });
   document.getElementById('equipmentResultCount').textContent = items.length + (items.length === 1 ? ' asset' : ' assets');
   if (!items.length) { body.innerHTML = '<tr><td colspan="6" class="equipment-empty-state"><i data-lucide="package-open"></i><strong>No matching assets</strong><span>Adjust the search or add a verified inventory record.</span></td></tr>'; if (window.lucide) lucide.createIcons(); return; }
+  var states = equipmentCheckoutStates();
   body.innerHTML = items.map(function (it) {
     var colors = EQUIP_CONDITION_COLORS[it.condition] || EQUIP_CONDITION_COLORS['Good'];
-    return '<tr>' +
-      '<td><div class="equipment-record-name"><span><i data-lucide="package"></i></span><div><strong>' + escapeHtml(it.itemName) + '</strong><small>' + escapeHtml(it.propertyNumber || 'Property number needs verification') + '</small></div></div></td>' +
+    var availability = states.get(it.id);
+    var loanAction = {Available: 'Borrow', Borrowed: 'Return'}[availability];
+    return '<tr id="equipmentInventoryItem-' + it.id + '">' +
+      '<td><div class="equipment-record-name"><span><i data-lucide="package"></i></span><div><strong>' + escapeHtml(it.itemName) + '</strong><small>' + escapeHtml(it.propertyNumber || 'Property number needs verification') + '</small>' +
+        ((it.propertyNumber || '').startsWith(DEFENSE_EQUIPMENT_PREFIX) ? '<small class="is-warning">Defense sample</small>' : '') + '</div></div></td>' +
       '<td><span class="equipment-category-chip">' + escapeHtml(it.category || 'Unclassified') + '</span><small class="equipment-campus-label">' + escapeHtml(it.campus || 'Campus not recorded') + '</small></td>' +
-      '<td><span class="equipment-condition-chip" style="background:' + colors[0] + ';color:' + colors[1] + ';">' + escapeHtml(it.condition) + '</span></td>' +
+      '<td><span class="equipment-condition-chip" style="background:' + colors[0] + ';color:' + colors[1] + ';">' + escapeHtml(it.condition) + '</span><small class="equipment-table-secondary">' + availability + '</small></td>' +
       '<td><strong class="equipment-table-primary">' + escapeHtml(it.custodianName || 'Custodian not assigned') + '</strong><small class="equipment-table-secondary">' + escapeHtml(it.location || 'Location not recorded') + '</small></td>' +
       '<td><strong class="equipment-table-primary">' + escapeHtml(it.acquisitionDate || 'Date not recorded') + '</strong>' + (it.acquisitionCost !== null ? '<small class="equipment-table-secondary">&#8369;' + Number(it.acquisitionCost).toLocaleString('en-PH',{minimumFractionDigits:2}) + '</small>' : '') + '</td>' +
-      '<td><div class="equipment-row-actions"><button type="button" class="equip-edit-btn" data-id="' + it.id + '"><i data-lucide="pencil"></i>Edit</button>' +
+      '<td><div class="equipment-row-actions equipment-inventory-actions"><button type="button" class="equip-edit-btn" data-id="' + it.id + '"><i data-lucide="pencil"></i>Edit</button>' +
+        (loanAction ? '<button type="button" class="equipment-loan-action" data-inventory-loan="' + it.id + '" aria-haspopup="dialog"><i data-lucide="' + (loanAction === 'Return' ? 'package-check' : 'package-minus') + '" aria-hidden="true"></i>' + loanAction + '</button>' : '') +
         (!it.hasHistory ? '<button type="button" class="equip-delete-btn is-danger" data-id="' + it.id + '"><i data-lucide="trash-2"></i>Delete</button>' : '<span title="Operational history is preserved"><i data-lucide="lock-keyhole"></i>Audited</span>') + '</div>' +
       '</td></tr>';
   }).join('');
@@ -3213,6 +3629,14 @@ function resetEquipForm() {
   document.getElementById('equipConditionInput').disabled = false;
 }
 document.getElementById('equipTableBody').addEventListener('click', function (e) {
+  var loanBtn = e.target.closest('[data-inventory-loan]');
+  if (loanBtn) {
+    var equipmentId = Number(loanBtn.dataset.inventoryLoan);
+    var activeLoan = activeEquipmentLoans.get(equipmentId);
+    if (activeLoan) openEquipmentReturn(activeLoan, equipmentId);
+    else openEquipmentCheckout(equipmentId);
+    return;
+  }
   var editBtn = e.target.closest('.equip-edit-btn');
   if (editBtn) {
     var it = EQUIPMENT_ITEMS.find(function (x) { return x.id === parseInt(editBtn.dataset.id, 10); });
@@ -3269,6 +3693,7 @@ document.getElementById('saveEquipBtn').addEventListener('click', function () {
     source_request_id: document.getElementById('equipSourceRequestInput').value,
     notes: document.getElementById('equipNotesInput').value.trim(),
   };
+  if (!payload.condition_status) { showToast('Select the inspected condition.', 'error'); return; }
   fetch(APP_URL + '/admin/equipment', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); }).then(function (res) {
@@ -3281,7 +3706,10 @@ document.getElementById('saveEquipBtn').addEventListener('click', function () {
     };
     if (id) {
       var idx = EQUIPMENT_ITEMS.findIndex(function (x) { return x.id === id; });
-      if (idx !== -1) EQUIPMENT_ITEMS[idx] = record;
+      if (idx !== -1) {
+        record.hasHistory = record.hasHistory || EQUIPMENT_ITEMS[idx].hasHistory;
+        EQUIPMENT_ITEMS[idx] = record;
+      }
       showToast('Inventory item updated.', 'success');
     } else {
       EQUIPMENT_ITEMS.unshift(record);
@@ -3856,8 +4284,14 @@ function openPublicAppealReviewModern(id) {
   } else if (inDecision) {
     actions = '<section class="appeal-action-panel"><div class="appeal-action-heading"><span><i data-lucide="scale"></i></span><div><small>Final OCA action</small><h4>Record and release the decision</h4><p>The result is locked after approval or rejection.</p></div></div><div class="appeal-note-stack"><div><span>OCA screening reference</span><p>' + escapeHtml(a.ocaScreeningReference || 'Not recorded') + '</p></div><div><span>OCA evaluation reference</span><p>' + escapeHtml(a.ocaEvaluationReference || 'Not recorded') + '</p></div></div><label class="appeal-field"><span>Decision reference <em>Required</em></span><input id="appealOcaDecisionReference" value="' + escapeHtml(a.ocaDecisionReference || '') + '" placeholder="e.g. OCA-DECISION-2026-014"></label><label class="appeal-field"><span>Decision date <em>Required</em></span><input id="appealOcaDecisionDate" type="date" value="' + escapeHtml(a.ocaDecisionDate || new Date().toISOString().slice(0, 10)) + '"></label><label class="appeal-field"><span>Decision basis <em>Required</em></span><textarea id="appealReviewRemarks" rows="5" placeholder="Record the evidence-based reason released to the applicant...">' + escapeHtml(a.remarks || '') + '</textarea></label><div class="appeal-action-buttons"><button type="button" class="appeal-secondary-action appeal-modal-decision-btn" data-decision="reject"><i data-lucide="x-circle"></i>Reject</button><button type="button" class="appeal-primary-action appeal-modal-decision-btn" data-decision="approve"><i data-lucide="badge-check"></i>Approve</button></div></section>';
   } else {
-    var legacyAuthority = (a.legacyCampusTaoReference || a.legacyTaoRemarks || a.legacyPresidentialNote)
-      ? '<div><span>Legacy TAO audit evidence</span><p>' + escapeHtml([a.legacyCampusTaoReference, a.legacyTaoRemarks, a.legacyPresidentialNote].filter(Boolean).join(' · ')) + '</p></div>' : '';
+    var legacyAuthority = [
+      ['Legacy VPAA endorsement', a.vpaaEndorsementReference],
+      ['Legacy President approval', a.presidentApprovalReference],
+      ['Legacy TAO transmittal', [a.taoHandoffReference, a.taoHandoffDate].filter(Boolean).join(' · ')],
+      ['Legacy TAO audit evidence', [a.legacyCampusTaoReference, a.legacyTaoRemarks, a.legacyPresidentialNote].filter(Boolean).join(' · ')],
+    ].filter(function (entry) { return entry[1]; }).map(function (entry) {
+      return '<div><span>' + entry[0] + '</span><p>' + escapeHtml(entry[1]) + '</p></div>';
+    }).join('');
     actions = '<section class="appeal-action-panel is-readonly"><div class="appeal-action-heading"><span><i data-lucide="lock-keyhole"></i></span><div><small>Read-only decision record</small><h4>' + escapeHtml(a.status) + '</h4><p>The final OCA result is locked and preserved for audit.</p></div></div><div class="appeal-saved-checklist">' + savedChecklist + '</div><div class="appeal-note-stack"><div><span>OCA screening reference</span><p>' + escapeHtml(a.ocaScreeningReference || 'Not recorded - legacy evidence gap') + '</p></div><div><span>OCA evaluation reference</span><p>' + escapeHtml(a.ocaEvaluationReference || 'Not recorded - legacy evidence gap') + '</p></div><div><span>OCA decision reference</span><p>' + escapeHtml(a.ocaDecisionReference || 'Not recorded - legacy decision') + '</p></div><div><span>Decision basis</span><p>' + escapeHtml(a.remarks || 'No decision basis recorded') + '</p></div>' + legacyAuthority + '</div></section>';
   }
   var ownershipNotice = ocaOwned
@@ -3961,9 +4395,6 @@ document.getElementById('saveAccommodationBtn').addEventListener('click', functi
     notice_date: document.getElementById('accNoticeDateInput').value,
     competition_date: document.getElementById('accCompetitionDateInput').value,
     communication_reference: document.getElementById('accCommunicationInput').value.trim(),
-    vcaa_reference: document.getElementById('accVcaaInput').value.trim(),
-    chancellor_reference: document.getElementById('accChancellorInput').value.trim(),
-    dean_transmittal_reference: document.getElementById('accDeanInput').value.trim(),
     catchup_plan: document.getElementById('accCatchupInput').value.trim(),
   };
   button.disabled = true;
@@ -3979,7 +4410,7 @@ document.getElementById('saveAccommodationBtn').addEventListener('click', functi
 function renderMentorships() {
   var body = document.getElementById('mentorshipsTableBody');
   if (!body) return;
-  if (!MENTORSHIPS.length) { body.innerHTML = '<div class="academic-empty"><i data-lucide="users"></i><strong>No active mentorships</strong><span>Record a College Dean assignment to begin monitored support.</span></div>'; if (window.lucide) lucide.createIcons(); return; }
+  if (!MENTORSHIPS.length) { body.innerHTML = '<div class="academic-empty"><i data-lucide="users"></i><strong>No active mentorships</strong><span>Record an OCA mentor assignment to begin support.</span></div>'; if (window.lucide) lucide.createIcons(); return; }
   body.innerHTML = MENTORSHIPS.map(function (m) {
     var initials = String(m.studentName || '').split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase();
     return '<article class="academic-mentor-card' + (m.evidenceGap ? ' has-evidence-gap' : '') + '">' +
@@ -3987,8 +4418,10 @@ function renderMentorships() {
       (m.evidenceGap ? '<em><i data-lucide="triangle-alert"></i> Legacy evidence gap</em>' : '<em class="is-complete"><i data-lucide="badge-check"></i> Authority recorded</em>') + '</div>' +
       '<div class="academic-mentor-assignment"><span>Mentor<strong>' + escapeHtml(m.mentorName) + '</strong></span><span>Target<strong>' + escapeHtml(m.targetDate || 'Not recorded') + '</strong></span></div>' +
       '<p>' + escapeHtml(m.supportPlan || 'Legacy record: support plan was not recorded.') + '</p>' +
-      '<div class="academic-reference-row"><span><small>OCA transmittal</small>' + escapeHtml(m.ocaReference || 'Not recorded') + '</span><span><small>Dean assignment</small>' + escapeHtml(m.deanReference || 'Not recorded') + '</span></div>' +
-      '<details class="academic-inline-action"><summary>Complete with evidence <i data-lucide="chevron-down"></i></summary><div><label>Completion evidence<textarea class="mentorship-completion-evidence" rows="2" placeholder="Meetings completed, coursework support, outcome, or documentary reference"></textarea></label><button type="button" class="complete-mentorship-btn" data-id="' + m.id + '"><i data-lucide="circle-check-big"></i> Record completion</button></div></details>' +
+      '<div class="academic-reference-row"><span><small>OCA assignment</small>' + escapeHtml(m.ocaReference || 'Not recorded') + '</span>' + (m.deanReference ? '<span><small>Historical Dean reference</small>' + escapeHtml(m.deanReference) + '</span>' : '') + '</div>' +
+      (m.completesOnClearance
+        ? '<p>Completes when OCA clears academic probation.</p>'
+        : '<details class="academic-inline-action"><summary>Complete with evidence <i data-lucide="chevron-down"></i></summary><div><label>Completion evidence<textarea class="mentorship-completion-evidence" rows="2" placeholder="Meetings completed, coursework support, outcome, or documentary reference"></textarea></label><button type="button" class="complete-mentorship-btn" data-id="' + m.id + '"><i data-lucide="circle-check-big"></i> Record completion</button></div></details>') +
       '</article>';
   }).join('');
   if (window.lucide) lucide.createIcons();
@@ -4017,7 +4450,9 @@ if (academicReportList) academicReportList.addEventListener('click', function (e
   }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); }).then(function (res) {
     if (!res.ok) { showToast(res.data.error || 'Failed to record the grade-evidence finding.', 'error'); btn.disabled = false; return; }
     showToast(decision === 'Verified' ? 'Grade evidence verified.' : 'Grade evidence returned for correction.', 'success');
-    window.location.href = APP_URL + '/admin/dashboard?section=academic';
+    var ledgerUrl = new URL(@json($academicMonitoringReports->url($academicMonitoringReports->currentPage())));
+    ledgerUrl.searchParams.set('focus', row.id);
+    window.location.href = ledgerUrl.toString();
   }).catch(function () { btn.disabled = false; showToast('Failed to record the grade-evidence finding.', 'error'); });
 });
 var probationCaseList = document.getElementById('probationCaseList');
@@ -4045,19 +4480,18 @@ document.getElementById('assignMentorBtn').addEventListener('click', function ()
   var mentorName = document.getElementById('mentorshipNameInput').value.trim();
   var reason = document.getElementById('mentorshipReasonInput').value;
   var ocaReference = document.getElementById('mentorshipOcaReferenceInput').value.trim();
-  var deanReference = document.getElementById('mentorshipDeanReferenceInput').value.trim();
-  var supportPlan = document.getElementById('mentorshipSupportPlanInput').value.trim();
+    var supportPlan = document.getElementById('mentorshipSupportPlanInput').value.trim();
   var targetDate = document.getElementById('mentorshipTargetDateInput').value;
-  if (!studentId || !mentorName || !ocaReference || !deanReference || !supportPlan || !targetDate) { showToast('Complete the student, authority references, mentor, support plan, and target date.', 'error'); return; }
+  if (!studentId || !mentorName || !ocaReference || !supportPlan || !targetDate) { showToast('Complete the student, OCA assignment reference, mentor, support plan, and target date.', 'error'); return; }
   button.disabled = true;
   fetch(APP_URL + '/admin/academic-support', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ csrf_token: CSRF_TOKEN, action: 'assign_mentor', student_user_id: studentId, mentor_name: mentorName, reason: reason, oca_transmittal_reference: ocaReference, dean_assignment_reference: deanReference, support_plan: supportPlan, target_completion_date: targetDate }),
+    body: JSON.stringify({ csrf_token: CSRF_TOKEN, action: 'assign_mentor', student_user_id: studentId, mentor_name: mentorName, reason: reason, oca_transmittal_reference: ocaReference, support_plan: supportPlan, target_completion_date: targetDate }),
   }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); }).then(function (res) {
-    if (!res.ok) { showToast(res.data.error || 'Failed to record the Dean assignment.', 'error'); button.disabled = false; return; }
-    showToast('College Dean mentor assignment recorded.', 'success');
+    if (!res.ok) { showToast(res.data.error || 'Failed to record the mentor assignment.', 'error'); button.disabled = false; return; }
+    showToast('OCA mentor assignment recorded.', 'success');
     window.location.href = APP_URL + '/admin/dashboard?section=academic';
-  }).catch(function () { button.disabled = false; showToast('Failed to record the Dean assignment.', 'error'); });
+  }).catch(function () { button.disabled = false; showToast('Failed to record the mentor assignment.', 'error'); });
 });
 document.getElementById('mentorshipsTableBody').addEventListener('click', function (e) {
   var btn = e.target.closest('.complete-mentorship-btn');
@@ -4106,64 +4540,177 @@ document.querySelectorAll('.trainer-score-slider').forEach(function (s) {
 });
 function renderTrainerEvaluations() {
   var body = document.getElementById('trainerEvalTableBody');
-  if (!body) return;
+  updateTrainerEvaluationCounts();
   if (!TRAINER_EVALUATIONS.length) { body.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-xs text-gray-600">No evaluations yet.</td></tr>'; return; }
   body.innerHTML = TRAINER_EVALUATIONS.map(function (t) {
     return '<tr id="trainer-evaluation-' + t.id + '" class="border-t border-gray-100">' +
-      '<td class="px-4 py-3 text-xs font-medium" style="color:#1a1a2e;">' + t.trainerName + '</td>' +
-      '<td class="px-4 py-3 text-xs text-gray-500">' + (t.discipline || '&mdash;') + '</td>' +
+      '<td class="px-4 py-3 text-xs font-medium" style="color:#1a1a2e;">' + escapeHtml(t.trainerName) + '</td>' +
+      '<td class="px-4 py-3 text-xs text-gray-500">' + (t.discipline ? escapeHtml(t.discipline) : '&mdash;') + '</td>' +
       '<td class="px-4 py-3 text-xs text-gray-500">' + t.totalScore + '/25</td>' +
-      '<td class="px-4 py-3 text-xs text-gray-500">' + t.level + ' (SG ' + t.salaryGrade + ')</td>' +
-      '<td class="px-4 py-3 text-xs"><input type="number" step="0.01" min="0.01" class="trainer-rate-input w-24 px-2 py-1 rounded-lg border border-gray-200 text-xs" data-id="' + t.id + '" value="' + (t.hourlyRate !== null ? t.hourlyRate : '') + '"></td>' +
-      '<td class="px-4 py-3 text-xs"><button type="button" class="trainer-rate-save-btn px-3 py-1.5 rounded-lg text-xs font-semibold" style="background:#DCFCE7; color:#15803D;" data-id="' + t.id + '">Save rate</button></td>' +
+      '<td class="px-4 py-3 text-xs text-gray-500">' + escapeHtml(t.level) + ' (SG ' + t.salaryGrade + ')</td>' +
+      '<td class="px-4 py-3 text-xs"><input type="number" aria-label="Approved hourly rate" step="0.01" min="0.01" max="999999.99" class="trainer-rate-input w-24 px-2 py-1 rounded-lg border border-gray-200 text-xs" value="' + (t.hourlyRate !== null ? t.hourlyRate : '') + '"></td>' +
+      '<td class="px-4 py-3 text-xs"><div class="flex flex-wrap gap-2">' +
+      '<button type="button" data-trainer-eval-action="edit" data-id="' + t.id + '" class="border border-gray-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Edit evaluation</button>' +
+      '<button type="button" data-trainer-eval-action="rate" data-id="' + t.id + '" class="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-60" style="background:#DCFCE7; color:#15803D;">Save rate</button></div></td>' +
       '</tr>';
   }).join('');
 }
-renderTrainerEvaluations();
-
-document.getElementById('evaluateTrainerBtn').addEventListener('click', function () {
-  var trainerSelect = document.getElementById('trainerAccountInput');
-  var trainerUserId = parseInt(trainerSelect.value, 10);
-  if (!trainerUserId) { showToast('Select an active trainer account.', 'error'); return; }
-  var name = trainerSelect.options[trainerSelect.selectedIndex].text.trim();
-  var discipline = document.getElementById('trainerDisciplineInput').value.trim();
-  var payload = { csrf_token: CSRF_TOKEN, action: 'evaluate', trainer_user_id: trainerUserId, discipline: discipline };
-  Object.keys(TRAINER_RUBRIC).forEach(function (key) { payload['score_' + key] = document.getElementById('trainerScore_' + key).value; });
-  fetch(APP_URL + '/admin/trainer-evaluations', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-  }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); }).then(function (res) {
-    if (!res.ok) { showToast(res.data.error || 'Failed to evaluate.', 'error'); return; }
-    var resultBox = document.getElementById('trainerResultBox');
-    resultBox.classList.remove('hidden');
-    resultBox.innerHTML = '<strong>' + res.data.level.name + '</strong> (SG ' + res.data.level.salary_grade + ') &mdash; cumulative score ' + res.data.total_score + '/25.<br>' + res.data.level.education + ' &middot; ' + res.data.level.experience;
-    TRAINER_EVALUATIONS.unshift({
-      id: res.data.evaluation_id, trainerName: name, discipline: discipline || null,
-      totalScore: res.data.total_score, level: res.data.level.name, salaryGrade: res.data.level.salary_grade,
-      hourlyRate: null,
-    });
-    renderTrainerEvaluations();
-    trainerSelect.value = '';
-    document.getElementById('trainerDisciplineInput').value = '';
-    showToast('Evaluation recorded.', 'success');
+function updateTrainerEvaluationCounts() {
+  document.getElementById('trainerEvaluationCount').textContent = TRAINER_EVALUATIONS.length;
+  document.getElementById('trainerApprovedRateCount').textContent = TRAINER_EVALUATIONS.filter(function (t) { return t.hourlyRate !== null; }).length;
+}
+async function postTrainerRecord(url, payload) {
+  var response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify(Object.assign({ csrf_token: CSRF_TOKEN }, payload)),
   });
+  var data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Could not save the trainer record. Try again.');
+  return data;
+}
+
+var trainerEvaluationUrl = @json(route('admin.trainer-evaluations'));
+var trainerEvaluationHeading = document.getElementById('trainerEvaluationHeading');
+var trainerAccountInput = document.getElementById('trainerAccountInput');
+var trainerDisciplineInput = document.getElementById('trainerDisciplineInput');
+var trainerResultBox = document.getElementById('trainerResultBox');
+var trainerEvaluationButton = document.getElementById('evaluateTrainerBtn');
+var cancelTrainerEvaluationEdit = document.getElementById('cancelTrainerEvaluationEdit');
+var currentTrainerEvaluation = null;
+
+var trainerAccountDialog = document.getElementById('trainerAccountDialog');
+var trainerAccountForm = document.getElementById('trainerAccountForm');
+var trainerAccountFeedback = document.getElementById('trainerAccountFeedback');
+var trainerAccountSubmit = trainerAccountForm.querySelector('button[type="submit"]');
+var trainerAccountCloseButtons = trainerAccountDialog.querySelectorAll('[data-trainer-account-close]');
+
+document.getElementById('openTrainerAccountDialog').addEventListener('click', function () {
+  trainerAccountDialog.showModal();
 });
-document.getElementById('trainerEvalTableBody').addEventListener('click', function (e) {
-  var btn = e.target.closest('.trainer-rate-save-btn');
+trainerAccountCloseButtons.forEach(function (button) {
+  button.addEventListener('click', function () { trainerAccountDialog.close(); });
+});
+trainerAccountDialog.addEventListener('cancel', function (event) {
+  if (trainerAccountSubmit.disabled) event.preventDefault();
+});
+trainerAccountDialog.addEventListener('close', function () {
+  trainerAccountForm.reset();
+  trainerAccountFeedback.hidden = true;
+  trainerAccountFeedback.textContent = '';
+});
+
+trainerAccountForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  var form = this;
+  if (trainerAccountSubmit.disabled) return;
+  trainerAccountSubmit.disabled = true;
+  trainerAccountCloseButtons.forEach(function (button) { button.disabled = true; });
+  trainerAccountSubmit.firstElementChild.textContent = 'Creating account…';
+  trainerAccountFeedback.hidden = true;
+  trainerAccountFeedback.textContent = '';
+  var fields = new FormData(form);
+  try {
+    var account = await postTrainerRecord(form.action, {
+      first_name: fields.get('first_name'), last_name: fields.get('last_name'),
+      email: fields.get('email'), password: fields.get('password'),
+    });
+    [trainerAccountInput, document.getElementById('engTrainerInput')].forEach(function (select) {
+      select.add(new Option(account.trainer_name, account.trainer_user_id));
+    });
+    document.getElementById('trainerAccountCount').textContent = trainerAccountInput.options.length - 1;
+    trainerAccountDialog.close();
+    if (!currentTrainerEvaluation) {
+      trainerAccountInput.value = account.trainer_user_id;
+      trainerDisciplineInput.focus();
+    }
+    showToast('Trainer account created.', 'success');
+  } catch (error) {
+    trainerAccountFeedback.hidden = false;
+    trainerAccountFeedback.textContent = error.message || 'Could not create the trainer account.';
+  } finally {
+    trainerAccountSubmit.disabled = false;
+    trainerAccountCloseButtons.forEach(function (button) { button.disabled = false; });
+    trainerAccountSubmit.firstElementChild.textContent = 'Create trainer account';
+  }
+});
+
+function setTrainerEvaluationForm(record) {
+  currentTrainerEvaluation = record;
+  trainerEvaluationHeading.textContent = record ? 'Edit evaluation' : 'New evaluation';
+  document.getElementById('trainerAccountSelection').classList.toggle('hidden', !!record);
+  var name = document.getElementById('trainerEvaluationName');
+  name.textContent = record ? record.trainerName : '';
+  name.classList.toggle('hidden', !record);
+  cancelTrainerEvaluationEdit.classList.toggle('hidden', !record);
+  trainerResultBox.classList.add('hidden');
+  trainerDisciplineInput.value = record ? record.discipline || '' : '';
+  Object.keys(TRAINER_RUBRIC).forEach(function (key) {
+    var score = record ? record.scores['score_' + key] : 3;
+    document.getElementById('trainerScore_' + key).value = score;
+    document.getElementById('trainerScoreVal_' + key).textContent = score;
+  });
+}
+
+trainerEvaluationButton.addEventListener('click', async function () {
+  var record = currentTrainerEvaluation;
+  if (!record && !trainerAccountInput.value) { showToast('Select an active trainer account.', 'error'); return; }
+  var discipline = trainerDisciplineInput.value.trim();
+  var scores = {};
+  Object.keys(TRAINER_RUBRIC).forEach(function (key) { scores['score_' + key] = document.getElementById('trainerScore_' + key).value; });
+  var target = record ? { action: 'update', evaluation_id: record.id } : { action: 'evaluate', trainer_user_id: trainerAccountInput.value };
+  trainerEvaluationButton.disabled = true;
+  cancelTrainerEvaluationEdit.disabled = true;
+  try {
+    var data = await postTrainerRecord(trainerEvaluationUrl, Object.assign({ discipline: discipline }, target, scores));
+    var entry = {
+      id: data.evaluation_id, trainerName: data.trainer_name, discipline: discipline, scores: scores,
+      totalScore: data.total_score, level: data.level.name, salaryGrade: data.level.salary_grade,
+      hourlyRate: record ? record.hourlyRate : null,
+    };
+    if (record) TRAINER_EVALUATIONS[TRAINER_EVALUATIONS.indexOf(record)] = entry;
+    else TRAINER_EVALUATIONS.unshift(entry);
+    renderTrainerEvaluations();
+    if (!record) trainerAccountInput.value = '';
+    setTrainerEvaluationForm(null);
+    trainerResultBox.classList.remove('hidden');
+    trainerResultBox.innerHTML = '<strong>' + escapeHtml(data.level.name) + '</strong> (SG ' + data.level.salary_grade + ') &mdash; cumulative score ' + data.total_score + '/25.<br>' + escapeHtml(data.level.education) + ' &middot; ' + escapeHtml(data.level.experience);
+    showToast(record ? 'Evaluation updated.' : 'Evaluation recorded.', 'success');
+  } catch (error) {
+    showToast(error.message || 'Could not save the evaluation.', 'error');
+  } finally {
+    trainerEvaluationButton.disabled = false;
+    cancelTrainerEvaluationEdit.disabled = false;
+  }
+});
+cancelTrainerEvaluationEdit.addEventListener('click', function () { setTrainerEvaluationForm(null); });
+document.getElementById('trainerEvalTableBody').addEventListener('click', async function (e) {
+  var btn = e.target.closest('[data-trainer-eval-action]');
   if (!btn) return;
   var id = parseInt(btn.dataset.id, 10);
   var t = TRAINER_EVALUATIONS.find(function (x) { return x.id === id; });
   if (!t) return;
-  var rateInput = document.querySelector('.trainer-rate-input[data-id="' + id + '"]');
-  fetch(APP_URL + '/admin/trainer-evaluations', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ csrf_token: CSRF_TOKEN, action: 'set_honorarium', evaluation_id: id, hourly_rate: rateInput.value }),
-  }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); }).then(function (res) {
-    if (!res.ok) { showToast(res.data.error || 'Failed to save the approved rate.', 'error'); return; }
-    t.hourlyRate = rateInput.value !== '' ? parseFloat(rateInput.value) : null;
-    renderTrainerEvaluations();
+  if (btn.dataset.trainerEvalAction === 'edit') {
+    if (trainerEvaluationButton.disabled) return;
+    setTrainerEvaluationForm(t);
+    trainerEvaluationHeading.focus();
+    return;
+  }
+  var rateInput = btn.closest('tr').querySelector('.trainer-rate-input');
+  btn.disabled = true;
+  try {
+    var data = await postTrainerRecord(trainerEvaluationUrl, { action: 'set_honorarium', evaluation_id: id, hourly_rate: rateInput.value });
+    TRAINER_EVALUATIONS.find(function (record) { return record.id === id; }).hourlyRate = data.hourly_rate;
+    document.querySelector('#trainer-evaluation-' + id + ' .trainer-rate-input').value = data.hourly_rate;
+    updateTrainerEvaluationCounts();
     showToast('Approved hourly rate saved.', 'success');
-  });
+  } catch (error) {
+    showToast(error.message || 'Could not save the approved rate.', 'error');
+  } finally {
+    btn.disabled = false;
+  }
 });
+renderTrainerEvaluations();
 
 // ---------- Resource Persons/Facilitators/Judges Honoraria (Art. VI Sec. 18) ----------
 function renderHonoraria() {
@@ -4222,7 +4769,34 @@ document.getElementById('honorariaTableBody').addEventListener('click', function
 });
 
 // ---------- RPAG Member Strength & Talent Development ----------
-var talentMatchState = { query: '', membership: 'Active', mode: 'members' };
+async function refreshRpagOnboardingQueue() {
+  if (rpagQueueRequest) rpagQueueRequest.abort();
+  var request = new AbortController();
+  rpagQueueRequest = request;
+  try {
+    var response = await fetch(@json(route('admin.rpag-members.onboarding-queue')), { signal: request.signal });
+    if (!response.ok || response.redirected) return;
+    var queue = await response.text();
+    if (rpagQueueRequest !== request) return;
+    var container = document.getElementById('rpagOnboardingQueue');
+    if (container.contains(document.activeElement)) return;
+    container.innerHTML = queue;
+    lucide.createIcons();
+  } catch (error) {
+    // Keep the server-rendered queue available if the refresh fails.
+  }
+}
+
+var talentMatchState = { query: '', mode: 'members', membership: { members: 'Active', fit: 'All' } };
+if (requestedSection === 'talent' && dashboardQuery.has('rpag_member')) {
+  var savedRpagProfile = PERFORMERS.find(function (profile) { return profile.profileId === Number(dashboardQuery.get('rpag_member')); });
+  if (savedRpagProfile) {
+    talentMatchState.query = savedRpagProfile.studentId || savedRpagProfile.name;
+    talentMatchState.membership.members = savedRpagProfile.activeMember ? 'Active' : 'Inactive';
+    document.getElementById('talentMatchSearch').value = talentMatchState.query;
+    document.getElementById('talentMatchStatus').value = talentMatchState.membership.members;
+  }
+}
 function talentMatchInitials(name) {
   return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() || 'SA';
 }
@@ -4234,6 +4808,10 @@ function talentDateLabel(value) {
 }
 function talentMode(mode) {
   talentMatchState.mode = mode;
+  var filter = document.getElementById('talentMatchStatus');
+  filter.value = talentMatchState.membership[mode];
+  filter.querySelector('[value="All"]').textContent = mode === 'fit' ? 'All profiles' : 'All members';
+  document.getElementById('talentModeDescription').classList.toggle('hidden', mode !== 'fit');
   document.querySelectorAll('[data-talent-mode]').forEach(function (button) {
     var active = button.dataset.talentMode === mode;
     button.classList.toggle('is-active', active);
@@ -4242,27 +4820,41 @@ function talentMode(mode) {
   renderTalentMatch();
 }
 function talentProfileHeader(p) {
+  var membershipLabel = p.activeMember ? 'Active member' : (p.hasMembershipRecord ? 'Inactive member' : 'No membership record');
   return '<header class="talent-profile-header"><div class="talent-profile-identity"><span class="talent-avatar">' + escapeHtml(talentMatchInitials(p.name)) + '</span><div><h3>' + escapeHtml(p.name) + '</h3><p>' + escapeHtml(p.studentId || 'No student ID') + ' <span>&bull;</span> ' + escapeHtml(p.course || 'Course not recorded') + '</p></div></div>' +
-    '<span class="talent-member-status ' + (p.activeMember ? 'is-active' : 'is-inactive') + '"><i data-lucide="' + (p.activeMember ? 'user-check' : 'user-round-minus') + '"></i>' + (p.activeMember ? 'Active member' : 'Inactive') + '</span></header>';
+    '<span class="talent-member-status ' + (p.activeMember ? 'is-active' : 'is-inactive') + '"><i data-lucide="' + (p.activeMember ? 'user-check' : 'user-round-minus') + '"></i>' + membershipLabel + '</span></header>';
+}
+function rpagMissingEvidence(profile) {
+  return ((profile.memberStrength || {}).evidenceChecks || []).filter(function (check) {
+    return check.state === 'missing';
+  });
 }
 function talentMemberCard(p, performerIndex) {
   var strength = p.memberStrength || {};
-  var metrics = strength.metrics || {};
-  var checks = strength.evidenceChecks || [];
-  var exactSemesters = p.activeSemesters == null ? 'Needs verification' : p.activeSemesters + ' semester' + (p.activeSemesters === 1 ? '' : 's');
-  var legacyNote = p.activeSemesters == null && p.yearsActive != null ? '<span class="rpag-legacy-note"><i data-lucide="history"></i>Legacy value: ' + p.yearsActive + ' year' + (p.yearsActive === 1 ? '' : 's') + ' (not used as exact evidence)</span>' : '';
-  var missingChecks = checks.filter(function (check) { return check.state !== 'verified' && check.state !== 'optional'; }).map(function (check) { return check.label; });
-  var reviewLabel = metrics.reviewIsRecent ? 'Development review is current' : 'Development review is due';
-  var missingLabel = missingChecks.length ? missingChecks.join(' · ') : reviewLabel;
+  var facts = [p.troupe || 'Group not recorded', p.memberRole];
+  if (p.activeSemesters != null) facts.push(p.activeSemesters + ' verified semester' + (p.activeSemesters === 1 ? '' : 's'));
+  var membershipChecks = (strength.evidenceChecks || []).filter(function (check) {
+    return check.key === 'membership_record' || check.key === 'semester_record';
+  });
+  var membershipVerified = p.activeMember && membershipChecks.length === 2 && membershipChecks.every(function (check) {
+    return check.state === 'verified';
+  });
+  var missingEvidence = rpagMissingEvidence(p);
+  var statusLabel = membershipVerified ? 'Membership verified' : (strength.classification || 'Needs verification');
+  var statusTone = membershipVerified ? 'verified' : (strength.tone || 'verification');
+  var evidenceSummary = '';
+  if (membershipVerified) {
+    if (missingEvidence.some(function (check) { return check.key === 'progress_review'; })) evidenceSummary = 'Progress review pending';
+  } else if (missingEvidence.length) {
+    evidenceSummary = missingEvidence.length + ' check' + (missingEvidence.length === 1 ? '' : 's') + ' pending';
+  }
 
   return '<article class="talent-match-card rpag-member-card">' + talentProfileHeader(p) +
-    '<section class="rpag-member-summary"><div class="rpag-classification-row"><span class="rpag-classification is-' + escapeHtml(strength.tone || 'verification') + '"><i data-lucide="award"></i>' + escapeHtml(strength.classification || 'Needs verification') + '</span><span class="rpag-evidence-percent"><b>' + Number(strength.evidenceCompleteness || 0) + '%</b> complete</span></div>' +
-    '<div class="rpag-member-facts"><span><small>RPAG / group</small><strong>' + escapeHtml(p.troupe || 'Not recorded') + '</strong></span><span><small>Current role</small><strong>' + escapeHtml(p.memberRole || 'Not recorded') + '</strong></span><span><small>Verified service</small><strong>' + escapeHtml(exactSemesters) + '</strong></span></div>' + legacyNote +
-    '<div class="rpag-evidence-progress" aria-label="' + Number(strength.evidenceCompleteness || 0) + '% member record complete"><span style="width:' + Math.max(0, Math.min(100, Number(strength.evidenceCompleteness || 0))) + '%"></span></div>' +
-    '<div class="rpag-required-record ' + (missingChecks.length ? 'needs-record' : 'is-current') + '"><i data-lucide="' + (missingChecks.length ? 'circle-alert' : 'circle-check-big') + '"></i><div><small>' + (missingChecks.length ? 'Complete next' : 'Record status') + '</small><strong>' + escapeHtml(missingLabel) + '</strong></div></div></section>' +
-    '<section class="rpag-next-action"><i data-lucide="route"></i><div><span>Next OCA action</span><p>' + escapeHtml(strength.recommendedAction || 'Verify the current member record.') + '</p></div></section>' +
-    '<div class="rpag-card-actions"><button type="button" class="rpag-manage-trigger" data-profile-index="' + performerIndex + '"><i data-lucide="folder-open"></i>Open member record</button><button type="button" class="rpag-fit-trigger" data-profile-index="' + performerIndex + '"><i data-lucide="sparkles"></i>View talent fit</button></div>' +
-    '<footer class="talent-match-footer"><span><i data-lucide="shield-check"></i>OCA confirms membership and development actions</span></footer></article>';
+    '<section class="rpag-member-summary"><p class="rpag-member-facts">' + escapeHtml(facts.filter(Boolean).join(' · ')) + '</p>' +
+    '<div class="rpag-classification-row"><span class="rpag-classification is-' + escapeHtml(statusTone) + '">' +
+    (membershipVerified ? '<i data-lucide="badge-check" aria-hidden="true"></i>' : '') + escapeHtml(statusLabel) + '</span>' +
+    (evidenceSummary ? '<span class="rpag-evidence-percent">' + evidenceSummary + '</span>' : '') + '</div></section>' +
+    '<div class="rpag-card-actions"><button type="button" class="rpag-manage-trigger" data-profile-index="' + performerIndex + '" aria-haspopup="dialog"><i data-lucide="folder-open" aria-hidden="true"></i>Open member record</button><button type="button" class="rpag-fit-trigger" data-profile-index="' + performerIndex + '"><i data-lucide="sparkles" aria-hidden="true"></i>View talent fit</button></div></article>';
 }
 function talentFitCard(p, performerIndex) {
   var top = p.placement.length ? p.placement[0] : null;
@@ -4290,10 +4882,12 @@ function renderTalentMatch() {
   document.getElementById('talentDisciplineCount').textContent = disciplineCount;
 
   var query = talentMatchState.query.toLowerCase();
+  var membership = talentMatchState.membership[talentMatchState.mode];
   var visibleProfiles = PERFORMERS.filter(function (p) {
-    var matchesMembership = talentMatchState.membership === 'All' || (talentMatchState.membership === 'Active' ? p.activeMember : !p.activeMember);
+    var fitsMode = talentMatchState.mode === 'members' ? p.hasMembershipRecord : p.placement.length > 0 || query !== '';
+    var matchesMembership = membership === 'All' || (membership === 'Active' ? p.activeMember : p.hasMembershipRecord && !p.activeMember);
     var searchable = [p.name, p.studentId, p.course, p.troupe, p.memberRole, (p.memberStrength || {}).classification].concat(p.placement.map(function (fit) { return fit.category; })).join(' ').toLowerCase();
-    return matchesMembership && (!query || searchable.indexOf(query) !== -1);
+    return fitsMode && matchesMembership && (!query || searchable.indexOf(query) !== -1);
   });
   document.getElementById('talentMatchResultCount').textContent = visibleProfiles.length + ' profile' + (visibleProfiles.length === 1 ? '' : 's');
 
@@ -4309,7 +4903,7 @@ function renderTalentMatch() {
 }
 document.querySelectorAll('[data-talent-mode]').forEach(function (button) { button.addEventListener('click', function () { talentMode(button.dataset.talentMode); }); });
 document.getElementById('talentMatchSearch').addEventListener('input', function () { talentMatchState.query = this.value.trim(); renderTalentMatch(); });
-document.getElementById('talentMatchStatus').addEventListener('change', function () { talentMatchState.membership = this.value; renderTalentMatch(); });
+document.getElementById('talentMatchStatus').addEventListener('change', function () { talentMatchState.membership[talentMatchState.mode] = this.value; renderTalentMatch(); });
 renderTalentMatch();
 
 var talentAlternativesModal = document.getElementById('talentAlternativesModal');
@@ -4351,7 +4945,14 @@ document.getElementById('talentMatchList').addEventListener('click', function (e
   var manageTrigger = event.target.closest('.rpag-manage-trigger');
   if (manageTrigger) { openRpagMemberModal(parseInt(manageTrigger.dataset.profileIndex, 10), manageTrigger); return; }
   var fitTrigger = event.target.closest('.rpag-fit-trigger');
-  if (fitTrigger) { talentMode('fit'); document.getElementById('talentMatchList').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (fitTrigger) {
+    var profile = PERFORMERS[Number(fitTrigger.dataset.profileIndex)];
+    talentMatchState.query = profile.studentId || profile.name;
+    talentMatchState.membership.fit = 'All';
+    document.getElementById('talentMatchSearch').value = talentMatchState.query;
+    talentMode('fit');
+    document.getElementById('talentFitMode').focus();
+  }
 });
 talentAlternativesModal.querySelectorAll('[data-talent-modal-close]').forEach(function (button) { button.addEventListener('click', closeTalentAlternatives); });
 talentAlternativesClose.addEventListener('click', closeTalentAlternatives);
@@ -4393,6 +4994,13 @@ function openRpagMemberModal(profileIndex, opener) {
   document.getElementById('rpagMemberAvatar').textContent = talentMatchInitials(profile.name);
   document.getElementById('rpagMemberTitle').textContent = profile.name;
   document.getElementById('rpagMemberMeta').textContent = (profile.studentId || 'No student ID') + ' · ' + (profile.troupe || 'RPAG group not recorded');
+  var strength = profile.memberStrength || {};
+  document.getElementById('rpagDevelopmentStatus').textContent = strength.classification || 'Development review';
+  var missingEvidence = rpagMissingEvidence(profile).map(function (check) { return check.label; });
+  document.getElementById('rpagMemberNextAction').textContent = strength.recommendedAction || 'Verify the current member record.';
+  var evidenceNote = document.getElementById('rpagMemberEvidenceNote');
+  evidenceNote.hidden = missingEvidence.length === 0;
+  evidenceNote.textContent = missingEvidence.join(' · ');
   document.getElementById('rpagLegacyTenure').textContent = profile.yearsActive == null ? 'Legacy tenure: not recorded' : 'Legacy tenure: ' + profile.yearsActive + ' year' + (profile.yearsActive === 1 ? '' : 's') + ' (context only)';
   document.getElementById('rpagActiveMember').checked = !!profile.activeMember;
   document.getElementById('rpagStandingStatus').value = profile.standingStatus || (profile.activeMember ? 'Needs Verification' : 'Inactive');
@@ -4431,25 +5039,336 @@ function rpagResponseError(data) {
   }
   return (data && data.message) || 'The RPAG record could not be saved.';
 }
-async function rpagPost(path, payload, button) {
+async function rpagPost(path, payload, button, feedback) {
   var original = button.innerHTML;
+  var redirecting = false;
   button.disabled = true;
   button.innerHTML = '<i data-lucide="loader-circle"></i>Saving…';
   lucide.createIcons();
+  function report(message, state) {
+    if (feedback) {
+      feedback.textContent = message;
+      feedback.dataset.state = state;
+      feedback.hidden = false;
+    } else {
+      showToast(message, state);
+    }
+  }
   try {
     var response = await fetch(APP_URL + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN }, body: JSON.stringify(Object.assign({ csrf_token: CSRF_TOKEN }, payload)) });
     var data = await response.json();
-    if (!response.ok) { showToast(rpagResponseError(data), 'error'); return; }
-    showToast(data.message || 'RPAG record saved.', 'success');
-    setTimeout(function () { window.location.href = APP_URL + '/admin/dashboard?section=talent'; }, 550);
+    if (!response.ok) { report(rpagResponseError(data), 'error'); return; }
+    report(data.message || 'RPAG record saved.', 'success');
+    var profileId = data.profile_id || payload.profile_id;
+    var destination = APP_URL + '/admin/dashboard?section=talent' + (profileId ? '&rpag_member=' + encodeURIComponent(profileId) : '');
+    redirecting = true;
+    setTimeout(function () { window.location.href = destination; }, 550);
+    return true;
   } catch (error) {
-    showToast('The RPAG record could not be saved. Check the server connection.', 'error');
+    report('The RPAG record could not be saved. Check the server connection.', 'error');
   } finally {
-    button.disabled = false;
-    button.innerHTML = original;
-    lucide.createIcons();
+    if (!redirecting) {
+      button.disabled = false;
+      button.innerHTML = original;
+      lucide.createIcons();
+    }
   }
 }
+var rpagAddDialog = document.getElementById('rpagAddMemberDialog');
+var rpagAddForm = document.getElementById('rpagAddMemberForm');
+var rpagAddNumber = rpagAddForm.elements.student_number;
+var rpagStudentSearch = document.getElementById('rpagStudentSearch');
+var rpagStudentMatches = document.getElementById('rpagStudentMatches');
+var rpagStudentOptions = document.getElementById('rpagStudentOptions');
+var rpagStudentEmpty = document.getElementById('rpagStudentEmpty');
+var rpagStudentSearchStatus = document.getElementById('rpagStudentSearchStatus');
+var rpagExistingMembership = document.getElementById('rpagExistingMembership');
+var rpagExistingFields = rpagExistingMembership.querySelector('fieldset');
+var rpagAddSave = rpagAddForm.querySelector('button[type="submit"]');
+var rpagAddFeedback = document.getElementById('rpagAddFeedback');
+var rpagRecommendation = document.getElementById('rpagAddRecommendation');
+var rpagLookupRequest = null;
+var rpagStudentSearchRequest = null;
+var rpagStudentSearchTimer;
+var rpagStudentChoices = [];
+var rpagStudentChoiceIndex = -1;
+var rpagAddSaving = false;
+
+function showRpagRecommendation(data) {
+  rpagRecommendation.dataset.state = data.status || '';
+  var student = document.getElementById('rpagRecommendationStudent');
+  student.textContent = data.student_name || '';
+  student.hidden = !data.student_name;
+  var heading = document.getElementById('rpagRecommendationHeading');
+  heading.textContent = data.heading || '';
+  heading.hidden = !data.heading;
+  document.getElementById('rpagRecommendationDescription').textContent = data.description;
+  var evidence = document.getElementById('rpagRecommendationEvidence');
+  evidence.replaceChildren();
+  (data.evidence || []).forEach(function (reason) {
+    var item = document.createElement('li');
+    item.textContent = reason;
+    evidence.append(item);
+  });
+  evidence.hidden = !evidence.childElementCount;
+  var action = document.getElementById('rpagRecommendationAction');
+  action.hidden = !data.action;
+  if (data.action) {
+    action.href = data.action.url;
+    action.textContent = data.action.label;
+    if (data.action.onboarding_id) action.dataset.rpagOnboarding = data.action.onboarding_id;
+    else delete action.dataset.rpagOnboarding;
+  } else {
+    action.removeAttribute('href');
+    action.textContent = '';
+    delete action.dataset.rpagOnboarding;
+  }
+}
+
+function resetRpagRecommendation() {
+  if (rpagLookupRequest) rpagLookupRequest.abort();
+  rpagLookupRequest = null;
+  rpagAddNumber.value = '';
+  rpagExistingMembership.open = false;
+  rpagExistingMembership.hidden = true;
+  rpagExistingFields.querySelectorAll('input').forEach(function (input) { input.value = ''; });
+  updateRpagExistingMembership();
+  rpagAddFeedback.hidden = true;
+  showRpagRecommendation({ description: 'Choose a matching student to check their audition and membership records.' });
+}
+
+function updateRpagExistingMembership() {
+  var showFields = !rpagExistingMembership.hidden && rpagExistingMembership.open;
+  rpagExistingFields.disabled = !showFields;
+  rpagAddSave.hidden = !showFields;
+  rpagAddSave.disabled = !showFields || rpagAddSaving;
+}
+
+function closeRpagStudentMatches() {
+  clearTimeout(rpagStudentSearchTimer);
+  if (rpagStudentSearchRequest) rpagStudentSearchRequest.abort();
+  rpagStudentSearchRequest = null;
+  rpagStudentChoices = [];
+  rpagStudentChoiceIndex = -1;
+  rpagStudentOptions.replaceChildren();
+  rpagStudentMatches.hidden = true;
+  rpagStudentSearch.setAttribute('aria-expanded', 'false');
+  rpagStudentSearch.removeAttribute('aria-activedescendant');
+  rpagStudentSearchStatus.textContent = '';
+}
+
+function showRpagStudentMatches(students, emptyMessage) {
+  rpagStudentChoices = students;
+  rpagStudentChoiceIndex = -1;
+  rpagStudentOptions.replaceChildren();
+  students.forEach(function (student, index) {
+    var row = document.createElement('li');
+    row.dataset.studentChoice = index;
+    row.id = 'rpag-student-choice-' + index;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', 'false');
+    var name = document.createElement('strong');
+    name.textContent = student.name;
+    var number = document.createElement('span');
+    number.textContent = student.student_number;
+    row.append(name, number);
+    rpagStudentOptions.append(row);
+  });
+  rpagStudentEmpty.hidden = students.length > 0;
+  rpagStudentEmpty.textContent = emptyMessage;
+  rpagStudentMatches.hidden = false;
+  rpagStudentSearch.setAttribute('aria-expanded', 'true');
+  rpagStudentSearch.removeAttribute('aria-activedescendant');
+  rpagStudentSearchStatus.textContent = students.length ? students.length + ' matching students.' : emptyMessage;
+}
+
+function selectRpagStudent(student) {
+  if (!student) return;
+  closeRpagStudentMatches();
+  resetRpagRecommendation();
+  rpagStudentSearch.value = student.student_number;
+  rpagAddNumber.value = student.student_number;
+  checkRpagStudent();
+}
+
+async function searchRpagStudents(selectExact) {
+  var query = rpagStudentSearch.value.trim();
+  closeRpagStudentMatches();
+  if (query.length < 2 || rpagAddNumber.value || rpagAddSaving) return;
+  var request = new AbortController();
+  rpagStudentSearchRequest = request;
+  try {
+    var response = await fetch(@json(route('admin.rpag-members.student-search')), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+      body: JSON.stringify({ query: query }),
+      signal: request.signal,
+    });
+    if (!response.ok) throw new Error();
+    var data = await response.json();
+    if (rpagStudentSearchRequest !== request) return;
+    var exact = data.students.find(function (student) { return student.student_number.toLowerCase() === query.toLowerCase(); });
+    if (selectExact && (exact || data.students.length === 1)) {
+      selectRpagStudent(exact || data.students[0]);
+      return;
+    }
+    showRpagStudentMatches(data.students, 'No matching students.');
+  } catch (error) {
+    if (rpagStudentSearchRequest === request) showRpagStudentMatches([], 'Could not search students. Try again.');
+  } finally {
+    if (rpagStudentSearchRequest === request) rpagStudentSearchRequest = null;
+  }
+}
+
+async function checkRpagStudent() {
+  if (rpagAddSaving || rpagLookupRequest || !rpagAddNumber.value) return;
+  rpagLookupRequest = new AbortController();
+  var lookup = rpagLookupRequest;
+  showRpagRecommendation({ description: 'Checking student records…' });
+  try {
+    var response = await fetch(@json(route('admin.rpag-members.recommendation')), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+      body: JSON.stringify({ student_number: rpagAddNumber.value.trim() }),
+      signal: lookup.signal,
+    });
+    var data = await response.json();
+    if (rpagLookupRequest !== lookup) return;
+    showRpagRecommendation(response.ok ? data : { status: 'error', description: rpagResponseError(data) });
+    rpagExistingMembership.hidden = !response.ok || !['fit', 'needs-evidence'].includes(data.status);
+    updateRpagExistingMembership();
+  } catch (error) {
+    if (rpagLookupRequest === lookup) {
+      showRpagRecommendation({ status: 'error', description: 'Could not check the records. Try again.' });
+    }
+  } finally {
+    if (rpagLookupRequest === lookup) {
+      rpagLookupRequest = null;
+    }
+  }
+}
+
+document.getElementById('openRpagAddMember').addEventListener('click', function () { rpagAddDialog.showModal(); });
+rpagAddDialog.querySelectorAll('[data-rpag-add-close]').forEach(function (button) {
+  button.addEventListener('click', function () { if (!rpagAddSaving) rpagAddDialog.close(); });
+});
+rpagAddDialog.addEventListener('cancel', function (event) {
+  if (rpagAddSaving) event.preventDefault();
+});
+rpagAddDialog.addEventListener('close', function () {
+  rpagAddForm.reset();
+  closeRpagStudentMatches();
+  resetRpagRecommendation();
+});
+rpagStudentSearch.addEventListener('input', function () {
+  resetRpagRecommendation();
+  closeRpagStudentMatches();
+  rpagStudentSearchTimer = setTimeout(function () { searchRpagStudents(false); }, 200);
+});
+rpagStudentSearch.addEventListener('blur', closeRpagStudentMatches);
+rpagStudentOptions.addEventListener('mousedown', function (event) { event.preventDefault(); });
+rpagStudentOptions.addEventListener('click', function (event) {
+  var option = event.target.closest('[data-student-choice]');
+  if (option) selectRpagStudent(rpagStudentChoices[Number(option.dataset.studentChoice)]);
+});
+rpagStudentSearch.addEventListener('keydown', function (event) {
+  if (event.key === 'Escape' && !rpagStudentMatches.hidden) {
+    event.preventDefault();
+    closeRpagStudentMatches();
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    if (rpagStudentChoiceIndex >= 0) selectRpagStudent(rpagStudentChoices[rpagStudentChoiceIndex]);
+    else if (rpagStudentChoices.length === 1) selectRpagStudent(rpagStudentChoices[0]);
+    else if (rpagAddNumber.value) checkRpagStudent();
+    else searchRpagStudents(true);
+  } else if (rpagStudentChoices.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    event.preventDefault();
+    var step = event.key === 'ArrowDown' ? 1 : -1;
+    var last = rpagStudentChoices.length - 1;
+    rpagStudentChoiceIndex = rpagStudentChoiceIndex < 0 && step < 0 ? last : Math.max(0, Math.min(last, rpagStudentChoiceIndex + step));
+    Array.from(rpagStudentOptions.children).forEach(function (row, index) {
+      row.setAttribute('aria-selected', String(index === rpagStudentChoiceIndex));
+    });
+    var active = rpagStudentOptions.children[rpagStudentChoiceIndex];
+    rpagStudentSearch.setAttribute('aria-activedescendant', active.id);
+    active.scrollIntoView({ block: 'nearest' });
+  }
+});
+rpagExistingMembership.addEventListener('toggle', updateRpagExistingMembership);
+rpagAddForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  if (rpagAddSave.disabled || !rpagAddNumber.value) return;
+  rpagAddSaving = true;
+  rpagStudentSearch.readOnly = true;
+  rpagAddFeedback.hidden = true;
+  if (!await rpagPost(this.getAttribute('action'), Object.fromEntries(new FormData(this)), rpagAddSave, rpagAddFeedback)) {
+    rpagAddSaving = false;
+    rpagStudentSearch.readOnly = false;
+    updateRpagExistingMembership();
+  }
+});
+
+var rpagOnboardingDialog = document.getElementById('rpagOnboardingDialog');
+var rpagOnboardingRequest = null;
+
+function syncRpagOnboardingFields() {
+  var form = rpagOnboardingDialog.querySelector('[data-rpag-onboarding-form]');
+  if (!form) return;
+  var fields = Array.from(form.querySelectorAll('input[required]'));
+  var filled = fields.filter(function (field) { return field.value.trim() !== ''; }).length;
+  form.querySelector('[data-onboarding-progress]').textContent = filled + ' of ' + fields.length + ' fields recorded.';
+  var orientation = form.elements.orientation_date.value;
+  var accepted = form.dataset.acceptedOn;
+  form.elements.certificate_issued_on.min = orientation && orientation > accepted ? orientation : accepted;
+}
+
+function rpagOnboardingMessage(message) {
+  rpagOnboardingDialog.innerHTML = '<header class="rpag-add-dialog-header"><h3 id="rpagOnboardingDialogTitle">RPAG onboarding</h3>' +
+    '<button type="button" class="rpag-add-secondary" data-rpag-onboarding-close>Close</button></header>' +
+    '<div class="rpag-add-dialog-body"><p role="status"></p></div>';
+  rpagOnboardingDialog.querySelector('[role="status"]').textContent = message;
+}
+
+document.addEventListener('click', async function (event) {
+  var link = event.target.closest('a[data-rpag-onboarding]');
+  if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (rpagAddSaving || rpagOnboardingDialog.open) return;
+  if (rpagAddDialog.open) rpagAddDialog.close();
+  rpagOnboardingMessage('Loading the onboarding record…');
+  rpagOnboardingDialog.showModal();
+  var request = new AbortController();
+  rpagOnboardingRequest = request;
+  try {
+    var route = @json(route('admin.rpag-members.onboarding.show', ['applicationId' => '__id__']));
+    var response = await fetch(route.replace('__id__', link.dataset.rpagOnboarding), { signal: request.signal });
+    if (!response.ok || response.redirected) throw new Error();
+    var form = await response.text();
+    if (rpagOnboardingRequest !== request) return;
+    rpagOnboardingDialog.innerHTML = form;
+    syncRpagOnboardingFields();
+    rpagOnboardingDialog.querySelector('[data-rpag-onboarding-close]').focus();
+    lucide.createIcons();
+  } catch (error) {
+    if (rpagOnboardingRequest === request) rpagOnboardingMessage('Could not open the onboarding record. Close this dialog and try again.');
+  } finally {
+    if (rpagOnboardingRequest === request) rpagOnboardingRequest = null;
+  }
+});
+rpagOnboardingDialog.addEventListener('click', function (event) {
+  if (event.target.closest('[data-rpag-onboarding-close]')) rpagOnboardingDialog.close();
+});
+rpagOnboardingDialog.addEventListener('close', function () {
+  if (rpagOnboardingRequest) rpagOnboardingRequest.abort();
+  rpagOnboardingRequest = null;
+});
+rpagOnboardingDialog.addEventListener('input', syncRpagOnboardingFields);
+if (rpagOnboardingDialog.querySelector('[data-onboarding-record]')) {
+  syncRpagOnboardingFields();
+  rpagOnboardingDialog.showModal();
+  rpagOnboardingDialog.querySelector('[aria-invalid="true"]')?.focus();
+}
+
 document.querySelectorAll('[data-rpag-tab]').forEach(function (button) { button.addEventListener('click', function () { rpagSwitchTab(button.dataset.rpagTab); }); });
 rpagMemberModal.querySelectorAll('[data-rpag-modal-close]').forEach(function (element) { element.addEventListener('click', closeRpagMemberModal); });
 rpagMemberClose.addEventListener('click', closeRpagMemberModal);
@@ -4505,37 +5424,29 @@ document.addEventListener('keydown', function (event) { if (event.key === 'Escap
 
 // ---------- Compliance (BatStateU-WI-OCA-09) ----------
 var COMPLIANCE_FILTER = 'all';
-var COMPLIANCE_OCA_STATUSES = ['Submitted', 'OCA Review'];
+
 var COMPLIANCE_CLOSED_STATUSES = ['Invalid - Closed', 'Written Warning Issued', 'Decision Communicated', 'Resolved'];
-var COMPLIANCE_EXTERNAL_STATUSES = ['Referred to Chancellor', 'Grievance Board'];
+
 
 function complianceInitials(name) {
   return String(name || '?').trim().split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() || '?';
 }
 function complianceIsClosed(status) { return COMPLIANCE_CLOSED_STATUSES.indexOf(status) !== -1; }
 function complianceGroup(c) {
-  if (COMPLIANCE_OCA_STATUSES.indexOf(c.status) !== -1) return 'oca';
+  if (c.status === 'Submitted') return 'oca';
   if (complianceIsClosed(c.status)) return 'closed';
-  return 'dean';
+  return 'decision';
 }
 function complianceStatusTone(status) {
   if (status === 'Submitted') return 'is-new';
   if (status === 'OCA Review') return 'is-oca';
   if (complianceIsClosed(status)) return 'is-closed';
-  if (COMPLIANCE_EXTERNAL_STATUSES.indexOf(status) !== -1) return 'is-external';
   return 'is-dean';
 }
 function complianceStage(status) {
   if (status === 'Submitted') return 0;
-  if (status === 'OCA Review') return 1;
-  if (['Endorsed to Dean', 'Dean Review', 'Under Investigation'].indexOf(status) !== -1) return 2;
-  return 3;
-}
-function complianceOwner(c) {
-  if (COMPLIANCE_OCA_STATUSES.indexOf(c.status) !== -1) return { icon: 'shield-check', label: 'OCA Administrator', detail: c.status === 'Submitted' ? 'Review the report and document follow-up.' : 'Prepare and record the BatStateU-EN-04 endorsement.' };
-  if (complianceIsClosed(c.status)) return { icon: 'archive', label: 'Terminal outcome', detail: 'No further OCA action. The case remains available for audit.' };
-  if (COMPLIANCE_EXTERNAL_STATUSES.indexOf(c.status) !== -1) return { icon: 'landmark', label: 'External process / College Dean record', detail: 'The Chancellor or Grievance Board acts externally; the College Dean records the authorized outcome.' };
-  return { icon: 'building-2', label: 'College Dean', detail: 'OCA monitors the endorsed record; the next decision belongs to the assigned College Dean.' };
+  if (!complianceIsClosed(status)) return 1;
+  return 2;
 }
 function complianceMatchesFilter(c) {
   var query = document.getElementById('complianceSearch').value.toLocaleLowerCase().trim();
@@ -4544,7 +5455,7 @@ function complianceMatchesFilter(c) {
 }
 function complianceWorkflowHtml(status) {
   var activeStage = complianceStage(status);
-  var steps = [['inbox', 'Received'], ['clipboard-check', 'OCA review'], ['building-2', 'Dean action'], ['badge-check', 'Outcome']];
+  var steps = [['inbox', 'Received'], ['clipboard-check', 'OCA review'], ['badge-check', 'Outcome']];
   return '<div class="compliance-workflow-track" aria-label="Case workflow">' + steps.map(function (step, index) {
     var state = index < activeStage ? 'is-complete' : (index === activeStage ? 'is-current' : '');
     return '<div class="compliance-workflow-step ' + state + '"><span><i data-lucide="' + step[0] + '"></i></span><small>' + step[1] + '</small></div>';
@@ -4554,11 +5465,12 @@ function complianceActionHtml(c) {
   if (c.status === 'Submitted') {
     return '<div class="compliance-action-panel is-oca"><div class="compliance-action-title"><span><i data-lucide="clipboard-pen-line"></i></span><div><strong>Complete OCA review</strong><small>Record the review, evidence check, and follow-up with the reporting party.</small></div></div><label for="oca-review-' + c.id + '">OCA review and follow-up notes</label><textarea id="oca-review-' + c.id + '" class="oca-review-notes" rows="3" placeholder="Summarize verification steps and relevant findings&hellip;">' + escapeHtml(c.ocaReviewNotes || '') + '</textarea><button type="button" class="complaint-workflow-btn" data-id="' + c.id + '" data-action="start_review"><i data-lucide="arrow-right"></i><span>Mark review complete</span></button></div>';
   }
-  if (c.status === 'OCA Review') {
-    return '<div class="compliance-action-panel is-endorsement"><div class="compliance-action-title"><span><i data-lucide="send"></i></span><div><strong>Endorse to the College Dean</strong><small>Use the official endorsement record before transferring workflow authority.</small></div></div><label for="endorsement-' + c.id + '">BatStateU-EN-04 reference</label><input id="endorsement-' + c.id + '" class="endorsement-reference" placeholder="Enter endorsement control / reference number" value="' + escapeHtml(c.endorsementReference || '') + '"><button type="button" class="complaint-workflow-btn" data-id="' + c.id + '" data-action="endorse"><i data-lucide="send"></i><span>Endorse to College Dean</span></button></div>';
-  }
-  var owner = complianceOwner(c);
-  return '<div class="compliance-owner-panel"><span><i data-lucide="' + owner.icon + '"></i></span><div><small>Current workflow owner</small><strong>' + escapeHtml(owner.label) + '</strong><p>' + escapeHtml(owner.detail) + '</p></div></div>';
+  if (complianceIsClosed(c.status)) return c.finalDecision
+    ? '<div class="compliance-incident"><span>Recorded outcome</span><p>' + escapeHtml(c.finalDecision) + '</p></div>' : '';
+  return '<div class="compliance-action-panel is-oca"><div class="compliance-action-title"><span><i data-lucide="clipboard-check"></i></span><div><strong>Record OCA decision</strong><small>Choose an outcome and document the evidence or reason.</small></div></div>' +
+    '<label for="outcome-' + c.id + '">Outcome</label><select id="outcome-' + c.id + '" class="compliance-outcome modern-input"><option value="">Choose an outcome</option><option value="Resolved">Resolved</option><option value="Invalid - Closed">Invalid complaint</option></select>' +
+    '<label for="basis-' + c.id + '">Decision basis</label><textarea id="basis-' + c.id + '" class="compliance-decision-basis" rows="3"></textarea>' +
+    '<button type="button" class="complaint-workflow-btn" data-id="' + c.id + '" data-action="decide"><i data-lucide="check"></i><span>Save OCA decision</span></button></div>';
 }
 function complianceEvidenceHtml(c) {
   var items = [];
@@ -4569,7 +5481,7 @@ function complianceEvidenceHtml(c) {
 function updateComplianceSummary() {
   document.getElementById('complianceTotalCount').textContent = FACULTY_COMPLAINTS.length;
   document.getElementById('complianceOcaCount').textContent = FACULTY_COMPLAINTS.filter(function (c) { return complianceGroup(c) === 'oca'; }).length;
-  document.getElementById('complianceDeanCount').textContent = FACULTY_COMPLAINTS.filter(function (c) { return complianceGroup(c) === 'dean'; }).length;
+  document.getElementById('complianceDecisionCount').textContent = FACULTY_COMPLAINTS.filter(function (c) { return complianceGroup(c) === 'decision'; }).length;
   document.getElementById('complianceClosedCount').textContent = FACULTY_COMPLAINTS.filter(function (c) { return complianceGroup(c) === 'closed'; }).length;
 }
 function renderComplaints() {
@@ -4587,9 +5499,11 @@ function renderComplaints() {
     return '<article id="compliance-case-' + c.id + '" class="compliance-case-card" data-complaint-card data-complaint-id="' + c.id + '">' +
       '<header class="compliance-case-header"><div class="compliance-person"><span class="compliance-avatar">' + escapeHtml(complianceInitials(c.facultyName)) + '</span><div><span class="compliance-case-id">Case #' + c.id + '</span><h4>' + escapeHtml(c.facultyName) + '</h4><p>' + escapeHtml(c.college || 'College not recorded') + '</p></div></div><div class="compliance-case-badges"><span class="compliance-status ' + complianceStatusTone(c.status) + '">' + escapeHtml(c.status) + '</span><span class="compliance-pattern ' + (c.escalationLevel === 'Repeated Violation' ? 'is-repeat' : '') + '"><i data-lucide="' + (c.escalationLevel === 'Repeated Violation' ? 'triangle-alert' : 'flag') + '"></i>' + escapeHtml(c.escalationLevel) + '</span></div></header>' +
       '<div class="compliance-case-body">' + complianceWorkflowHtml(c.status) +
-        '<div class="compliance-case-facts"><div><span>Reporting party</span><strong>' + escapeHtml(c.complainantName || 'Legacy record - not captured') + '</strong></div><div><span>RPAG group</span><strong>' + escapeHtml(c.rpagGroup || 'Not specified') + '</strong></div><div><span>Filed</span><strong>' + escapeHtml(c.filedDate || 'Date unavailable') + '</strong></div><div><span>Workflow stage</span><strong>Step ' + (stage + 1) + ' of 4</strong></div></div>' +
+        '<div class="compliance-case-facts"><div><span>Reporting party</span><strong>' + escapeHtml(c.complainantName || 'Legacy record - not captured') + '</strong></div><div><span>RPAG group</span><strong>' + escapeHtml(c.rpagGroup || 'Not specified') + '</strong></div><div><span>Filed</span><strong>' + escapeHtml(c.filedDate || 'Date unavailable') + '</strong></div><div><span>Workflow stage</span><strong>Step ' + (stage + 1) + ' of 3</strong></div></div>' +
         '<div class="compliance-incident"><span><i data-lucide="notebook-tabs"></i>Reported incident</span><p>' + escapeHtml(c.description || 'No incident description captured in this legacy record.') + '</p></div>' +
-        complianceEvidenceHtml(c) + complianceActionHtml(c) + '</div>' +
+        complianceEvidenceHtml(c) +
+        (c.ocaReviewNotes ? '<div class="compliance-incident"><span>OCA review notes</span><p>' + escapeHtml(c.ocaReviewNotes) + '</p></div>' : '') +
+        complianceActionHtml(c) + '</div>' +
       '<footer class="compliance-case-footer"><span>WI-OCA-09</span></footer>' +
     '</article>';
   }).join('');
@@ -4610,6 +5524,8 @@ document.getElementById('complianceFilters').addEventListener('click', function 
 renderComplaints();
 
 document.getElementById('logComplaintBtn').addEventListener('click', function () {
+  var button = this;
+  if (button.disabled) return;
   var name = document.getElementById('complaintFacultyInput').value.trim();
   var complainant = document.getElementById('complaintComplainantInput').value.trim();
   var college = document.getElementById('complaintCollegeInput').value.trim();
@@ -4622,6 +5538,7 @@ document.getElementById('logComplaintBtn').addEventListener('click', function ()
     description: description, evidence_reference: document.getElementById('complaintEvidenceInput').value.trim(),
     witness_statements: document.getElementById('complaintWitnessInput').value.trim(),
   };
+  button.disabled = true;
   fetch(APP_URL + '/admin/faculty-complaints', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); }).then(function (res) {
@@ -4643,7 +5560,9 @@ document.getElementById('logComplaintBtn').addEventListener('click', function ()
     document.getElementById('complaintEvidenceInput').value = '';
     document.getElementById('complaintWitnessInput').value = '';
     showToast('Complaint logged (' + res.data.escalation_level + ').', res.data.escalation_level === 'Repeated Violation' ? 'error' : 'info');
-  });
+  }).catch(function () {
+    showToast('Could not save the complaint. Check the case list before retrying.', 'error');
+  }).finally(function () { button.disabled = false; });
 });
 document.getElementById('complaintsCaseList').addEventListener('click', function (e) {
   var button = e.target.closest('.complaint-workflow-btn');
@@ -4651,7 +5570,11 @@ document.getElementById('complaintsCaseList').addEventListener('click', function
   var id = parseInt(button.dataset.id, 10), row = button.closest('[data-complaint-card]');
   var payload = { csrf_token: CSRF_TOKEN, action: button.dataset.action, complaint_id: id };
   if (button.dataset.action === 'start_review') payload.oca_review_notes = row.querySelector('.oca-review-notes').value.trim();
-  if (button.dataset.action === 'endorse') payload.endorsement_reference = row.querySelector('.endorsement-reference').value.trim();
+  if (button.dataset.action === 'decide') {
+    payload.outcome = row.querySelector('.compliance-outcome').value;
+    payload.decision_basis = row.querySelector('.compliance-decision-basis').value.trim();
+    if (!payload.outcome || !payload.decision_basis) { showToast('Choose an outcome and enter the OCA decision basis.', 'error'); return; }
+  }
   button.disabled = true;
   fetch(APP_URL + '/admin/faculty-complaints', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -4659,9 +5582,16 @@ document.getElementById('complaintsCaseList').addEventListener('click', function
   }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); }).then(function (res) {
     if (!res.ok) { button.disabled = false; showToast(res.data.error || 'Failed to advance workflow.', 'error'); return; }
     var c = FACULTY_COMPLAINTS.find(function (x) { return x.id === id; });
-    if (c) c.status = res.data.status;
+    if (c) {
+      c.status = res.data.status;
+      if (payload.action === 'start_review') c.ocaReviewNotes = payload.oca_review_notes;
+      if (payload.action === 'decide') c.finalDecision = payload.decision_basis;
+    }
     renderComplaints();
     showToast('Complaint advanced to ' + res.data.status + '.', 'success');
+  }).catch(function () {
+    button.disabled = false;
+    showToast('Could not save the case update. Reload to check its status before retrying.', 'error');
   });
 });
 
@@ -4713,10 +5643,10 @@ document.getElementById('viewAdvanceBtn').addEventListener('click', function () 
   if (!currentViewCode || state.processingCode) return;
   var code = currentViewCode;
   var app = findApp(code);
-  if (app.stage !== 1 && app.typeCode !== 'audition_recruitment') {
+  if (app.typeCode === 'pathfit_exemption' || (app.stage !== 1 && app.typeCode !== 'audition_recruitment')) {
     var modal = document.getElementById('viewAppModal');
     modal.classList.add('hidden'); modal.classList.remove('flex');
-    openRemarks(code, 'advance');
+    openRemarks(code, app.typeCode === 'pathfit_exemption' ? 'pathfit_qualify' : 'advance');
     return;
   }
   var button = this;
@@ -4740,7 +5670,18 @@ document.getElementById('viewAdvanceBtn').addEventListener('click', function () 
 });
 document.getElementById('viewApproveBtn').addEventListener('click', function () { if (!currentViewCode) return; var m = document.getElementById('viewAppModal'); m.classList.add('hidden'); m.classList.remove('flex'); approveApp(currentViewCode); });
 document.getElementById('viewRejectBtn').addEventListener('click', function () { if (!currentViewCode) return; var m = document.getElementById('viewAppModal'); m.classList.add('hidden'); m.classList.remove('flex'); rejectApp(currentViewCode); });
-document.getElementById('viewCorrectionBtn').addEventListener('click', function () { if (!currentViewCode) return; var m = document.getElementById('viewAppModal'); m.classList.add('hidden'); m.classList.remove('flex'); openRemarks(currentViewCode, 'request_correction'); });
+document.getElementById('viewCorrectionBtn').addEventListener('click', function () {
+  if (!currentViewCode) return;
+  var modal = document.getElementById('viewAppModal');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
+  openRemarks(currentViewCode, findApp(currentViewCode).typeCode === 'pathfit_exemption' ? 'pathfit_request_evidence' : 'request_correction');
+});
+document.getElementById('viewPathfitTransmitBtn').addEventListener('click', function () {
+  if (!currentViewCode) return;
+  var modal = document.getElementById('viewAppModal');
+  modal.classList.add('hidden'); modal.classList.remove('flex');
+  openRemarks(currentViewCode, 'pathfit_transmit_grade');
+});
 document.getElementById('viewAddRemarkBtn').addEventListener('click', function () { var m = document.getElementById('viewAppModal'); m.classList.add('hidden'); m.classList.remove('flex'); openRemarks(currentViewCode); });
 document.getElementById('viewAppAssistantBox').addEventListener('click', async function (event) {
   var button = event.target.closest('[data-assistant-action="screen"]');
@@ -4818,6 +5759,21 @@ function openRemarks(code, action) {
       placeholder: 'Specify exactly what the Student Artist must correct or upload...',
       save: 'Request Corrections',
     },
+    pathfit_qualify: {
+      title: 'Record Initial PATHFit Qualification',
+      placeholder: 'Record the evidence reviewed and the basis for initial qualification...',
+      save: 'Confirm Initial Qualification',
+    },
+    pathfit_request_evidence: {
+      title: 'Request Additional PATHFit Evidence',
+      placeholder: 'Describe the final evidence the student needs to submit...',
+      save: 'Send Evidence Request',
+    },
+    pathfit_transmit_grade: {
+      title: 'Record PATHFit Grade Transmittal',
+      placeholder: 'Enter the transmittal reference or recipient...',
+      save: 'Record Grade Transmittal',
+    },
     remark: {
       title: 'Add / Edit OCA Note',
       placeholder: 'Enter an administrative note for this application...',
@@ -4883,7 +5839,9 @@ document.getElementById('remarksSaveBtn').addEventListener('click', function () 
   reviewAction(code, action, text, decisionPayload).then(function (res) {
     if (!res.ok) { showToast(res.data.error || 'Failed to update the application.', 'error'); saveButton.disabled = false; state.processingCode = null; return; }
     var app = findApp(code);
-    app.remarks = text;
+    if (action !== 'pathfit_transmit_grade') app.remarks = text;
+    if (res.data.transmittalStatus) app.pathfitGradeStatus = res.data.transmittalStatus;
+    if (action === 'approve' && app.typeCode === 'pathfit_exemption') app.pathfitGradeStatus = 'Pending';
     if (res.data.status) app.status = res.data.status;
     if (res.data.stage) app.stage = res.data.stage;
     if (action === 'request_correction') app.status = 'Incomplete';
@@ -4896,12 +5854,15 @@ document.getElementById('remarksSaveBtn').addEventListener('click', function () 
       approve: app.typeCode === 'audition_recruitment' ? 'Accepted panel result recorded and released.' : 'Application approved by OCA.',
       reject: app.typeCode === 'audition_recruitment' ? 'Not-accepted panel result recorded and released.' : 'Application rejected with an OCA decision record.',
       request_correction: 'Correction request sent to the Student Artist.',
+      pathfit_qualify: 'Initial PATHFit qualification recorded.',
+      pathfit_request_evidence: 'Additional PATHFit evidence requested.',
+      pathfit_transmit_grade: 'PATHFit grade transmittal recorded.',
       remark: 'OCA note saved and sent to the Student Artist.',
     };
     showToast(messages[action] || messages.remark, action === 'reject' ? 'error' : (action === 'request_correction' || action === 'remark' ? 'info' : 'success'));
     remarksModal.classList.add('hidden'); remarksModal.classList.remove('flex');
     state.processingCode = null;
-    if (action === 'advance') openViewApp(code);
+    if (action === 'advance' || app.typeCode === 'pathfit_exemption') openViewApp(code);
   }).catch(function () {
     saveButton.disabled = false;
     state.processingCode = null;
@@ -4942,23 +5903,46 @@ function exportCsv() {
   showToast('Applications exported as CSV.', 'info');
 }
 document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
-document.getElementById('exportCsvBtn2').addEventListener('click', function () {
-  var type = document.getElementById('reportTypeInput').value;
-  window.location.href = APP_URL + '/admin/reports/export?type=' + encodeURIComponent(type);
-});
+var reportType = document.getElementById('reportTypeInput');
+var reportDateRange = document.getElementById('reportDateRange');
+var reportDateHelp = document.getElementById('reportDateHelp');
+var reportDateFrom = document.getElementById('reportDateFrom');
+var reportDateTo = document.getElementById('reportDateTo');
+function updateReportDateRange() {
+  var dateLabel = reportType.selectedOptions[0].dataset.dateLabel;
+  reportDateRange.hidden = !dateLabel;
+  reportDateRange.disabled = !dateLabel;
+  reportDateHelp.textContent = dateLabel
+    ? dateLabel + '. Leave both dates blank to export all records.'
+    : 'QEO uses the reporting periods in the scorecard.';
+}
+function updateReportDateValidity() {
+  var invalid = reportDateFrom.value && reportDateTo.value && reportDateFrom.value > reportDateTo.value;
+  reportDateTo.setCustomValidity(invalid ? 'Choose an end date on or after the start date.' : '');
+}
+reportType.addEventListener('change', updateReportDateRange);
+reportDateFrom.addEventListener('input', updateReportDateValidity);
+reportDateTo.addEventListener('input', updateReportDateValidity);
+updateReportDateRange();
+updateReportDateValidity();
 
 // ---------- Events ----------
 function eventStatusTone(status) {
   return { Planning:'is-planning', Upcoming:'is-upcoming', Ongoing:'is-ongoing', Completed:'is-completed', Cancelled:'is-cancelled' }[status] || 'is-planning';
 }
 function eventFilterGroup(ev) {
-  if (ev.status === 'Upcoming' || ev.status === 'Ongoing') return 'active';
+  if (ev.status === 'Upcoming' || ev.status === 'Ongoing') {
+    return ev.rawDate < EVENT_TODAY && (!ev.rawEndDate || ev.rawEndDate < EVENT_TODAY) ? 'closeout' : 'active';
+  }
   return String(ev.status || '').toLocaleLowerCase();
 }
 function eventStage(status) {
   return { Planning:0, Upcoming:1, Ongoing:2, Completed:3, Cancelled:3 }[status] || 0;
 }
 function eventStatusCount(ev, status) { return ev.registrations.filter(function (registration) { return registration.status === status; }).length; }
+function eventCheckinIsOpen(ev) {
+  return eventFilterGroup(ev) === 'active';
+}
 function updateEventSummary() {
   document.getElementById('eventsTotalCount').textContent = EVENTS.length;
   document.getElementById('eventsActiveCount').textContent = EVENTS.filter(function (ev) { return eventFilterGroup(ev) === 'active'; }).length;
@@ -4978,37 +5962,49 @@ function renderEvents() {
   var grid = document.getElementById('eventsGrid');
   var query = document.getElementById('eventsSearch').value.toLocaleLowerCase().trim();
   var visible = EVENTS.filter(function (ev) {
-    var text = [ev.title, ev.eventType, ev.location, ev.audience, ev.status].join(' ').toLocaleLowerCase();
+    var text = [ev.title, ev.eventType, ev.location, ev.audience, ev.status,
+      eventFilterGroup(ev) === 'closeout' ? 'Needs closeout' : ''].join(' ').toLocaleLowerCase();
     return (!query || text.indexOf(query) !== -1) && (EVENT_FILTER === 'all' || eventFilterGroup(ev) === EVENT_FILTER);
   });
   document.getElementById('eventsResultCount').textContent = visible.length + ' of ' + EVENTS.length + ' event' + (EVENTS.length === 1 ? '' : 's');
   updateEventSummary();
   if (!visible.length) { grid.innerHTML = '<div class="events-empty"><span><i data-lucide="calendar-x-2"></i></span><strong>No matching event records</strong><p>Try another keyword or change the status filter.</p></div>'; lucide.createIcons(); return; }
   grid.innerHTML = visible.map(function (ev) {
+    var rosterCount = String(ev.registrations.length);
+    if (ev.practiceRosterUrl) rosterCount += ' official';
     var date = new Date(ev.rawDate + 'T00:00:00');
     var registered = eventStatusCount(ev, 'Registered'), attended = eventStatusCount(ev, 'Attended'), absent = eventStatusCount(ev, 'Absent'), cancelled = eventStatusCount(ev, 'Cancelled');
     var finalized = attended + absent;
     var attendanceRate = finalized ? Math.round(attended / finalized * 100) : 0;
     var attempts = ev.checkinAttempts || [];
+    var needsCloseout = eventFilterGroup(ev) === 'closeout';
     var rejectedAttempts = attempts.filter(function (attempt) { return attempt.outcome === 'Rejected' || attempt.outcome === 'Duplicate'; }).length;
     var canDelete = (ev.status === 'Planning' || ev.status === 'Upcoming') && ev.registrations.length === 0 && attempts.length === 0;
     return '<article id="admin-event-' + ev.id + '" class="event-operation-card">'
-      + '<header><div class="event-date-tile"><span>' + date.toLocaleDateString('en-US',{month:'short'}).toUpperCase() + '</span><strong>' + date.getDate() + '</strong><small>' + date.getFullYear() + '</small></div><div class="event-card-title"><span>' + escapeHtml(ev.eventType || 'Event') + '</span><h4>' + escapeHtml(ev.title) + '</h4><p><i data-lucide="map-pin"></i>' + escapeHtml(ev.location || 'Venue not recorded') + (ev.time ? ' <b>&middot;</b> <i data-lucide="clock-3"></i>' + escapeHtml(ev.time) : '') + '</p></div><span class="event-status ' + eventStatusTone(ev.status) + '">' + escapeHtml(ev.status) + '</span></header>'
+      + '<header><div class="event-date-tile"><span>' + date.toLocaleDateString('en-US',{month:'short'}).toUpperCase() + '</span><strong>' + date.getDate() + '</strong><small>' + date.getFullYear() + '</small></div><div class="event-card-title"><span>' + escapeHtml(ev.eventType || 'Event') + '</span><h4>' + escapeHtml(ev.title) + '</h4><p><i data-lucide="map-pin"></i>' + escapeHtml(ev.location || 'Venue not recorded') + (ev.time ? ' <b>&middot;</b> <i data-lucide="clock-3"></i>' + escapeHtml(ev.time) : '') + '</p></div><span class="event-status ' + (needsCloseout ? 'is-planning' : eventStatusTone(ev.status)) + '">' + (needsCloseout ? 'Needs closeout' : escapeHtml(ev.status)) + '</span></header>'
       + '<div class="event-card-body">' + eventWorkflowHtml(ev)
       + '<div class="event-gate-chips">' + (ev.requiresTravel ? '<span class="is-travel"><i data-lucide="bus-front"></i>Travel acknowledgment</span>' : '<span><i data-lucide="map-pin-check"></i>Standard venue</span>') + (ev.requiresTypeCode ? '<span class="is-restricted"><i data-lucide="shield-check"></i>Approved ' + escapeHtml(ev.requiresTypeCode) + ' only</span>' : '<span><i data-lucide="users-round"></i>' + escapeHtml(ev.audience || 'All Student Artists') + '</span>') + '</div>'
       + (ev.publishAt && ev.status !== 'Planning' ? '<p class="event-description">Calendar publication · ' + escapeHtml(ev.publishAt.slice(0,16).replace('T',' ')) + ' (Philippine time)</p>' : '')
       + (ev.description ? '<p class="event-description">' + escapeHtml(ev.description) + '</p>' : '')
       + (ev.sourceUrl && /^https?:\/\//i.test(ev.sourceUrl) ? '<p class="event-description"><a href="' + escapeHtml(ev.sourceUrl) + '" target="_blank" rel="noopener noreferrer">View official source ↗</a><br>' + escapeHtml(ev.registrationNote || '') + '</p>' : '')
-      + '<div class="event-attendance-metrics"><div><span>Active RSVPs</span><strong>' + (registered + attended) + '<small>' + (ev.attendees === null ? ' / expected count not published' : ' / ' + ev.attendees + ' expected') + '</small></strong></div><div><span>Attended</span><strong>' + attended + '</strong></div><div><span>Absent</span><strong>' + absent + '</strong></div><div><span>Attendance rate</span><strong>' + (finalized ? attendanceRate + '%' : '—') + '</strong></div></div>'
+      + '<div class="event-attendance-metrics"><div><span>Active RSVPs</span><strong>' + (registered + attended) + '<small>' + (ev.attendees === null ? ' / expected count not published' : ' / ' + ev.attendees + ' expected') + '</small></strong></div><div><span>Attended</span><strong>' + attended + '</strong></div><div><span>Absent</span><strong>' + absent + '</strong></div>'
+      + '<div><span>Attendance rate</span><strong>' + (finalized ? attendanceRate + '%' : '—') + '</strong></div></div>'
       + '<div class="event-capacity-track"><span style="width:' + Math.min(100, ev.attendees > 0 ? ((registered + attended) / ev.attendees * 100) : 0) + '%"></span></div>'
       + (ev.competitionResult ? '<div class="event-outcome"><i data-lucide="trophy"></i><div><span>Post-competition outcome</span><p>' + escapeHtml(ev.competitionResult) + '</p></div></div>' : '')
       + (rejectedAttempts ? '<div class="event-checkin-warning"><i data-lucide="shield-alert"></i>' + rejectedAttempts + ' rejected or duplicate QR attempt' + (rejectedAttempts === 1 ? '' : 's') + ' recorded</div>' : '')
-      + '</div><footer><button class="event-attendees-btn" data-id="' + ev.id + '"><i data-lucide="users"></i><span>Manage roster</span><b>' + ev.registrations.length + '</b></button><div><button class="event-edit-btn" data-id="' + ev.id + '"><i data-lucide="pencil"></i>Edit</button>' + (canDelete ? '<button class="event-delete-btn" data-id="' + ev.id + '" aria-label="Delete empty event"><i data-lucide="trash-2"></i></button>' : '<span class="event-history-lock" title="Operational history is preserved"><i data-lucide="lock-keyhole"></i></span>') + '</div></footer></article>';
+      + '</div><footer><div><button class="event-attendees-btn" data-id="' + ev.id + '"><i data-lucide="users"></i><span>Manage roster</span><b>' + rosterCount + '</b></button>'
+      + (eventCheckinIsOpen(ev) && (ev.registrationMode ?? 'internal') === 'internal' ? '<button class="event-attendees-btn event-qr-btn" data-id="' + ev.id + '"><i data-lucide="qr-code"></i>QR check-in</button>' : '')
+      + '</div><div>' + '<button class="event-edit-btn" data-id="' + ev.id + '"><i data-lucide="pencil"></i>Edit</button>' + (canDelete ? '<button class="event-delete-btn" data-id="' + ev.id + '" aria-label="Delete empty event"><i data-lucide="trash-2"></i></button>' : '<span class="event-history-lock" title="Operational history is preserved"><i data-lucide="lock-keyhole"></i></span>') + '</div></footer></article>';
   }).join('');
   lucide.createIcons();
   document.querySelectorAll('.event-edit-btn').forEach(function (b) { b.addEventListener('click', function () { openEditEvent(parseInt(b.dataset.id, 10)); }); });
   document.querySelectorAll('.event-delete-btn').forEach(function (b) { b.addEventListener('click', function () { openDeleteEvent(parseInt(b.dataset.id, 10)); }); });
-  document.querySelectorAll('.event-attendees-btn').forEach(function (b) { b.addEventListener('click', function () { openAttendeesModal(parseInt(b.dataset.id, 10)); }); });
+  grid.querySelectorAll('.event-attendees-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      openAttendeesModal(Number(b.dataset.id));
+      if (b.classList.contains('event-qr-btn')) openScanMode();
+    });
+  });
 }
 document.getElementById('eventsSearch').addEventListener('input', renderEvents);
 document.getElementById('eventsFilters').addEventListener('click', function (event) {
@@ -5033,7 +6029,7 @@ function configureEventStatusOptions(currentStatus) {
     option.hidden = allowed.indexOf(option.value) === -1;
   });
 }
-document.getElementById('addEventBtn').addEventListener('click', function () {
+document.getElementById('addEventBtn')?.addEventListener('click', function () {
   document.getElementById('eventModalTitle').textContent = 'Create a new event';
   document.getElementById('eventSaveLabel').textContent = 'Save event';
   document.getElementById('eventIdInput').value = ''; document.getElementById('eventTitleInput').value = ''; document.getElementById('eventDateInput').value = '';
@@ -5139,13 +6135,46 @@ var attendeesModal = document.getElementById('attendeesModal');
 var ATTENDEE_STATUS_BG = { Registered: '#DBEAFE', Attended: '#DCFCE7', Absent: '#FEE2E2', Cancelled: '#F3F4F6' };
 var ATTENDEE_STATUS_TEXT = { Registered: '#1D4ED8', Attended: '#15803D', Absent: '#B91C1C', Cancelled: '#6B7280' };
 var currentAttendeesEventId = null;
+var practiceRosterRequest;
 function openAttendeesModal(id) {
   var ev = EVENTS.find(function (e) { return e.id === id; });
   if (!ev) return;
   currentAttendeesEventId = id;
   document.getElementById('attendeesModalSubtitle').textContent = ev.title;
   renderAttendees(ev);
+  loadPracticeRoster(ev);
   attendeesModal.classList.remove('hidden'); attendeesModal.classList.add('flex');
+}
+async function loadPracticeRoster(ev) {
+  practiceRosterRequest?.abort();
+  var section = document.getElementById('practiceRosterSection');
+  var count = document.getElementById('practiceRosterCount');
+  var list = document.getElementById('practiceRosterList');
+  list.replaceChildren();
+  section.classList.toggle('hidden', !ev.practiceRosterUrl);
+  if (!ev.practiceRosterUrl) return;
+
+  var request = new AbortController();
+  practiceRosterRequest = request;
+  count.textContent = 'Loading practice RSVPs…';
+  try {
+    var response = await fetch(ev.practiceRosterUrl, { signal: request.signal, headers: { Accept: 'application/json' } });
+    if (!response.ok) throw new Error('Unable to load practice RSVPs.');
+    var data = await response.json();
+    if (request.signal.aborted) return;
+    var participants = data.participants;
+    count.textContent = participants.length
+      ? participants.length + ' practice RSVP' + (participants.length === 1 ? '' : 's')
+      : 'No practice RSVPs yet';
+    list.innerHTML = participants.map(function (participant) {
+      var details = [participant.idNumber, participant.registeredAt].filter(Boolean).join(' · ');
+      return '<li class="event-roster-row"><span class="event-roster-avatar" aria-hidden="true">' +
+        escapeHtml(complianceInitials(participant.name)) + '</span><div class="event-roster-person"><strong>' +
+        escapeHtml(participant.name) + '</strong><p>' + escapeHtml(details) + '</p></div></li>';
+    }).join('');
+  } catch (error) {
+    if (!request.signal.aborted) count.textContent = 'Unable to load practice RSVPs. Reopen the roster to retry.';
+  }
 }
 function renderAttendees(ev) {
   var body = document.getElementById('attendeesTableBody');
@@ -5157,25 +6186,31 @@ function renderAttendees(ev) {
   document.getElementById('attendeeCancelledCount').textContent = counts.Cancelled;
   document.getElementById('attendeeRosterCount').textContent = ev.registrations.length + ' record' + (ev.registrations.length === 1 ? '' : 's');
   if (!ev.registrations.length) {
-    body.innerHTML = '<div class="event-roster-empty"><i data-lucide="user-round-x"></i><strong>No RSVP records yet</strong><p>Student Artists will appear here after a valid registration.</p></div>';
+    var emptyRoster = ev.status === 'Upcoming' && (ev.registrationMode ?? 'internal') === 'internal'
+      ? '<p>Students appear here after submitting their RSVP for this event.</p><a class="event-attendees-btn" href="' + APP_URL + '/events?event=' + ev.id + '" target="_blank" rel="noopener">Open event registration page</a>'
+      : (ev.registrationMode === 'closed' ? '<p>Official registration is closed for this event.</p>' : '');
+    body.innerHTML = '<div class="event-roster-empty"><i data-lucide="user-round-x"></i><strong>No official RSVP records yet</strong>' + emptyRoster + '</div>';
   } else {
     body.innerHTML = ev.registrations.map(function (r) {
       var canMark = r.status !== 'Cancelled' && ev.status !== 'Planning' && ev.status !== 'Cancelled';
-      return '<article class="event-roster-row"><span class="event-roster-avatar">' + escapeHtml(complianceInitials(r.name)) + '</span><div class="event-roster-person"><div><strong>' + escapeHtml(r.name) + '</strong><span class="event-roster-status is-' + r.status.toLocaleLowerCase() + '">' + escapeHtml(r.status) + '</span></div><p>' + escapeHtml(r.idNumber || 'No ID') + (r.course ? ' &middot; ' + escapeHtml(r.course) : '') + '</p><div class="event-roster-gates">' + (r.travelAcknowledged ? '<span><i data-lucide="bus-front"></i>Travel acknowledged</span>' : '') + (r.conductAcknowledged ? '<span><i data-lucide="badge-check"></i>Conduct acknowledged</span>' : '') + '</div>' + (r.notes ? '<small>' + escapeHtml(r.notes) + '</small>' : '') + '</div><div class="event-roster-actions">' + (canMark ? '<button class="attendee-mark-btn is-attended" data-id="' + r.attendanceId + '" data-status="Attended"><i data-lucide="user-check"></i>Attended</button><button class="attendee-mark-btn is-absent" data-id="' + r.attendanceId + '" data-status="Absent"><i data-lucide="user-x"></i>Absent</button>' : '<span><i data-lucide="lock-keyhole"></i>Read only</span>') + '</div></article>';
+      var identity = '<p>' + escapeHtml(r.idNumber || 'No ID') + (r.course ? ' &middot; ' + escapeHtml(r.course) : '') + '</p>';
+      return '<article class="event-roster-row"><span class="event-roster-avatar">' + escapeHtml(complianceInitials(r.name)) + '</span><div class="event-roster-person"><div><strong>' + escapeHtml(r.name) + '</strong><span class="event-roster-status is-' + r.status.toLocaleLowerCase() + '">' + escapeHtml(r.status) + '</span></div>' + identity + '<div class="event-roster-gates">' + (r.travelAcknowledged ? '<span><i data-lucide="bus-front"></i>Travel acknowledged</span>' : '') + (r.conductAcknowledged ? '<span><i data-lucide="badge-check"></i>Conduct acknowledged</span>' : '') + '</div>' + (r.notes ? '<small>' + escapeHtml(r.notes) + '</small>' : '') + '</div><div class="event-roster-actions">' + (canMark ? '<button class="attendee-mark-btn is-attended" data-id="' + r.attendanceId + '" data-status="Attended"><i data-lucide="user-check"></i>Attended</button><button class="attendee-mark-btn is-absent" data-id="' + r.attendanceId + '" data-status="Absent"><i data-lucide="user-x"></i>Absent</button>' : '<span><i data-lucide="lock-keyhole"></i>Read only</span>') + '</div></article>';
     }).join('');
   }
   var attempts = ev.checkinAttempts || [];
-  document.getElementById('checkinAuditList').innerHTML = attempts.length ? attempts.slice(0, 12).map(function (attempt) {
-    return '<article class="event-audit-row is-' + attempt.outcome.toLocaleLowerCase() + '"><span><i data-lucide="' + (attempt.outcome === 'Accepted' ? 'circle-check' : (attempt.outcome === 'Duplicate' ? 'copy-check' : 'circle-x')) + '"></i></span><div><strong>' + escapeHtml(attempt.outcome) + (attempt.studentName ? ' &middot; ' + escapeHtml(attempt.studentName) : '') + '</strong><p>' + escapeHtml(attempt.reason) + '</p><small>' + escapeHtml(attempt.attemptedAt) + (attempt.checkedByName ? ' &middot; ' + escapeHtml(attempt.checkedByName) : '') + '</small></div></article>';
-  }).join('') : '<div class="event-audit-empty"><i data-lucide="scan-line"></i><strong>No QR attempts yet</strong><p>Accepted, rejected, and duplicate scans are recorded here.</p></div>';
+  document.getElementById('checkinAuditList').innerHTML = attempts.length ? attempts.slice(0, 12).map(eventQrAttemptHtml).join('') : '<div class="event-audit-empty"><i data-lucide="scan-line"></i><strong>No official QR attempts yet</strong><p>Accepted, rejected, and duplicate scans are recorded here.</p></div>';
   var scanButton = document.getElementById('openScanModeBtn');
-  var scanOpen = ev.status === 'Upcoming' || ev.status === 'Ongoing';
+  var scanOpen = eventCheckinIsOpen(ev);
   scanButton.disabled = !scanOpen;
   scanButton.querySelector('span').textContent = scanOpen ? 'Open QR scanner' : 'Scanner closed for this status';
   lucide.createIcons();
   document.querySelectorAll('.attendee-mark-btn').forEach(function (b) {
     b.addEventListener('click', function () { markAttendance(parseInt(b.dataset.id, 10), b.dataset.status); });
   });
+}
+function eventQrAttemptHtml(attempt) {
+  var icon = { Accepted:'circle-check', Duplicate:'copy-check' }[attempt.outcome] || 'circle-x';
+  return '<article class="event-audit-row is-' + escapeHtml(attempt.outcome.toLowerCase()) + '"><span><i data-lucide="' + icon + '"></i></span><div><strong>' + escapeHtml(attempt.outcome) + (attempt.studentName ? ' &middot; ' + escapeHtml(attempt.studentName) : '') + '</strong>' + (attempt.reason ? '<p>' + escapeHtml(attempt.reason) + '</p>' : '') + '<small>' + escapeHtml(attempt.attemptedAt) + (attempt.checkedByName ? ' &middot; ' + escapeHtml(attempt.checkedByName) : '') + '</small></div></article>';
 }
 function markAttendance(attendanceId, status) {
   fetch(APP_URL + '/admin/events/attendance', {
@@ -5216,7 +6251,8 @@ function setScanStatus(message, tone) {
 function openScanMode() {
   if (!currentAttendeesEventId) return;
   var ev = EVENTS.find(function (e) { return e.id === currentAttendeesEventId; });
-  document.getElementById('scanModalSubtitle').textContent = ev ? ev.title : '';
+  if (!ev || !eventCheckinIsOpen(ev)) return;
+  document.getElementById('scanModalSubtitle').textContent = ev.title;
   attendeesModal.classList.add('hidden'); attendeesModal.classList.remove('flex');
   scanModal.classList.remove('hidden'); scanModal.classList.add('flex');
 
@@ -5367,13 +6403,21 @@ function openEditAnn(id) {
 document.getElementById('annModalCloseBtn').addEventListener('click', function () { annModal.classList.add('hidden'); annModal.classList.remove('flex'); });
 document.getElementById('annCancelBtn').addEventListener('click', function () { annModal.classList.add('hidden'); annModal.classList.remove('flex'); });
 document.getElementById('annSaveBtn').addEventListener('click', function () {
-  var title = document.getElementById('annTitleInput').value.trim();
-  if (!title) return;
+  var button = this;
+  if (button.disabled) return;
+  var titleInput = document.getElementById('annTitleInput');
+  var title = titleInput.value.trim();
+  if (!title) {
+    showToast('Enter an announcement title.', 'error');
+    titleInput.focus();
+    return;
+  }
   var id = parseInt(document.getElementById('annIdInput').value, 10) || 0;
   var content = document.getElementById('annContentInput').value.trim();
   var type = document.getElementById('annTypeInput').value;
   var audience = document.getElementById('annAudienceInput').value;
   var isUrgent = document.getElementById('annUrgentInput').checked;
+  button.disabled = true;
   fetch(APP_URL + '/admin/announcements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csrf_token: CSRF_TOKEN, action: 'save', announcement_id: id, title: title, content: content, type: type, audience: audience, is_urgent: isUrgent }) })
     .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
     .then(function (res) {
@@ -5389,7 +6433,9 @@ document.getElementById('annSaveBtn').addEventListener('click', function () {
       }
       renderAnnouncements();
       annModal.classList.add('hidden'); annModal.classList.remove('flex');
-    });
+    })
+    .catch(function () { showToast('Failed to save announcement. Please try again.', 'error'); })
+    .finally(function () { button.disabled = false; });
 });
 function deleteAnn(id) {
   openConfirm('Delete Announcement?', 'This announcement will be permanently removed.', function () { doDeleteAnn(id); });
@@ -5406,7 +6452,9 @@ function doDeleteAnn(id) {
 }
 
 // ---------- Settings (persisted server-side: `settings` table + this admin's own users row) ----------
-document.getElementById('saveSettingsBtn').addEventListener('click', function () {
+var settingsSaveLabel = document.getElementById('saveSettingsLabel');
+var settingsSaveTimer;
+document.getElementById('saveSettingsBtn').addEventListener('click', async function () {
   var btn = this;
   var payload = {
     csrf_token: CSRF_TOKEN,
@@ -5420,15 +6468,34 @@ document.getElementById('saveSettingsBtn').addEventListener('click', function ()
     slaUnderReviewDays: document.getElementById('set_slaUnderReview').value,
     slaEvaluationDays: document.getElementById('set_slaEvaluation').value,
   };
-  fetch(APP_URL + '/admin/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-    .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
-    .then(function (res) {
-      if (!res.ok) { showToast(res.data.error || 'Failed to save settings.', 'error'); return; }
-      document.getElementById('saveSettingsLabel').textContent = 'Saved!';
-      btn.style.background = '#22C55E';
-      showToast('Settings saved successfully.', 'success');
-      setTimeout(function () { document.getElementById('saveSettingsLabel').textContent = 'Save Changes'; btn.style.background = '#B11226'; }, 2000);
+  clearTimeout(settingsSaveTimer);
+  btn.disabled = true;
+  settingsSaveLabel.textContent = 'Saving…';
+  btn.style.background = '#B11226';
+  try {
+    var response = await fetch(@json(route('admin.settings.save')), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload),
     });
+    var result = await response.json();
+    if (!response.ok || result.success !== true) {
+      showToast(result.error || 'Failed to save settings.', 'error');
+      return;
+    }
+    settingsSaveLabel.textContent = 'Saved!';
+    btn.style.background = '#15803D';
+    showToast('Settings saved successfully.', 'success');
+    settingsSaveTimer = setTimeout(function () {
+      settingsSaveLabel.textContent = 'Save Changes';
+      btn.style.background = '#B11226';
+    }, 2000);
+  } catch (error) {
+    showToast('Could not save settings. Try again.', 'error');
+  } finally {
+    btn.disabled = false;
+    if (settingsSaveLabel.textContent !== 'Saved!') settingsSaveLabel.textContent = 'Save Changes';
+  }
 });
 
 // ---------- Charts ----------
@@ -5536,6 +6603,11 @@ qeoMeasurementDialog.addEventListener('click', function (event) {
     qeoMeasurementDialog.close();
   }
 });
+function openQeoEvidenceRecord(id) {
+  var url = new URL(@json(route('admin.dashboard', ['section' => 'kpi'])));
+  url.searchParams.set('focus', 'qeo-evidence-' + id);
+  window.location.assign(url.href);
+}
 document.getElementById('saveQeoEvidenceBtn').addEventListener('click', function () {
   var button = this;
   var payload = {
@@ -5562,9 +6634,24 @@ document.getElementById('saveQeoEvidenceBtn').addEventListener('click', function
     .then(function (r) { return r.json().then(function (data) { return { ok:r.ok, data:data }; }); })
     .then(function (res) {
       if (!res.ok) { showToast(res.data.error || 'Failed to save QEO evidence.', 'error'); button.disabled = false; return; }
-      showToast('QEO evidence recorded.', 'success');
-      window.location.href = APP_URL + '/admin/dashboard?section=kpi';
+      openQeoEvidenceRecord(res.data.measurement_id);
     }).catch(function () { showToast('Failed to save QEO evidence.', 'error'); button.disabled = false; });
+});
+document.querySelector('.qeo-ledger-list').addEventListener('click', function (event) {
+  var button = event.target.closest('[data-qeo-verify]');
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  fetch(button.dataset.qeoVerify, {
+    method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+  }).then(function (r) { return r.json().then(function (data) { return { ok:r.ok, data:data }; }); })
+    .then(function (res) {
+      if (!res.ok) {
+        showToast(res.data.error || 'Failed to verify QEO evidence.', 'error');
+        button.disabled = false;
+        return;
+      }
+      openQeoEvidenceRecord(res.data.measurement_id);
+    }).catch(function () { showToast('Failed to verify QEO evidence.', 'error'); button.disabled = false; });
 });
 
 // Chart color roles: slate = neutral volume (not a status), green/red/amber/blue/purple = reserved status hues
@@ -5618,9 +6705,16 @@ new Chart(document.getElementById('monthlyVolumeChart'), {
   options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 8, boxHeight: 8, color: '#6B7280', usePointStyle: true, pointStyle: 'circle' } } }, scales: { x: { ticks: { font: { size: 11 }, color: CHART_MUTED }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: { size: 11 }, color: CHART_MUTED, precision: 0 }, grid: { color: CHART_GRID } } } },
 });
 
-// Initial render
-renderApplications();
 var auditionUrl = new URL(window.location.href);
+var initialApplicationStatus = auditionUrl.searchParams.get('status');
+var applicationStatusSelect = document.getElementById('statusFilterSelect');
+if (requestedSection === 'applications' && Array.from(applicationStatusSelect.options).some(function (option) {
+  return option.value === initialApplicationStatus;
+})) {
+  applicationStatusSelect.value = initialApplicationStatus;
+  state.filterStatus = initialApplicationStatus;
+}
+renderApplications();
 var decisionId = auditionUrl.searchParams.get('audition_decision');
 var auditionId = decisionId || auditionUrl.searchParams.get('video_screening');
 if (requestedSection === 'applications' && /^\d+$/.test(auditionId || '')) {

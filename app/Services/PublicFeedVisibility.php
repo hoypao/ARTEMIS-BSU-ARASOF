@@ -24,17 +24,25 @@ final class PublicFeedVisibility
 
     public static function event(array $record): bool
     {
-        if (($record['status'] ?? '') === 'Planning'
+        $status = $record['status'] ?? '';
+        if ($status === 'Planning'
+            || ($status === 'Cancelled' && empty($record['publish_at']))
             || (!empty($record['publish_at']) && $record['publish_at'] > now()->toDateTimeString())) {
             return false;
+        }
+        if (EventRegistration::isDefenseSample($record)) {
+            return EventRegistration::practiceWindowIsOpen();
         }
         return !self::isSample($record) || self::isRescheduledSample($record);
     }
 
     /** Legacy application reminders have no recipient field; match their reference to the owner. */
-    public static function studentAnnouncement(array $record, array $ownedApplicationCodes): bool
+    public static function studentAnnouncement(array $record, array $ownedApplicationCodes, bool $hasActiveRpagMembership = false): bool
     {
-        if (self::isSample($record) || self::isRetiredPathfitAnnouncement($record) || !in_array($record['audience'] ?? '', ['All Students', 'Cultural Artists', 'Active Members'], true)) {
+        $audience = $record['audience'] ?? '';
+        if (self::isSample($record) || self::isRetiredPathfitAnnouncement($record)
+            || !in_array($audience, ['All Students', 'Cultural Artists', 'Active Members'], true)
+            || ($audience === 'Active Members' && !$hasActiveRpagMembership)) {
             return false;
         }
         $text = ($record['title'] ?? '') . ' ' . ($record['content'] ?? '');

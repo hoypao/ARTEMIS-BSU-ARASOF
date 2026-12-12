@@ -187,11 +187,16 @@ function get_user_approved_application_type_ids(PDO $pdo, int $userId): array
 // Private document storage
 // ---------------------------------------------------------------------
 
+function artemis_upload_root(): string
+{
+    return ARTEMIS_UPLOAD_PATH;
+}
+
 /**
  * Convert the legacy database value (uploads/documents/...) to its private
  * on-disk location. Reject traversal, absolute paths, and unrelated prefixes.
  */
-function artemis_document_storage_path(string $storedPath): ?string
+function artemis_document_storage_path(string $storedPath, ?string $storageRoot = null): ?string
 {
     $normalized = str_replace('\\', '/', trim($storedPath));
     $prefix = 'uploads/documents/';
@@ -210,14 +215,15 @@ function artemis_document_storage_path(string $storedPath): ?string
         }
     }
 
-    return rtrim(ARTEMIS_UPLOAD_PATH, '/\\') . DIRECTORY_SEPARATOR . implode(DIRECTORY_SEPARATOR, $segments);
+    return rtrim($storageRoot ?? artemis_upload_root(), '/\\') . DIRECTORY_SEPARATOR . implode(DIRECTORY_SEPARATOR, $segments);
 }
 
 /** Resolve an existing private document while keeping it inside the private root. */
-function resolve_artemis_document_path(string $storedPath): ?string
+function resolve_artemis_document_path(string $storedPath, ?string $storageRoot = null): ?string
 {
-    $candidate = artemis_document_storage_path($storedPath);
-    $root = realpath(ARTEMIS_UPLOAD_PATH);
+    $storageRoot ??= artemis_upload_root();
+    $candidate = artemis_document_storage_path($storedPath, $storageRoot);
+    $root = realpath($storageRoot);
     $path = $candidate !== null ? realpath($candidate) : false;
     if ($root === false || $path === false || !is_file($path)) {
         return null;

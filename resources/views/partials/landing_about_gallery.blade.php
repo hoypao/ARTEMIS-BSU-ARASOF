@@ -26,5 +26,5 @@
     </div>
   </div>
   <span class="sr-only" data-gallery-announcement aria-live="polite"></span>
-  <?php if (($sessionUser['role'] ?? '') === 'admin'): ?><a class="about-gallery-manage" href="<?= e(APP_URL) ?>/admin/dashboard?section=settings#landingGalleryManager"><i data-lucide="images" aria-hidden="true"></i>Manage photos</a><?php endif; ?>
+  <?php if (($sessionUser['role'] ?? '') === 'admin'): ?><a class="about-gallery-manage" href="{{ route('admin.dashboard', ['section' => 'settings', 'focus' => 'gallery']) }}"><i data-lucide="images" aria-hidden="true"></i>Manage photos</a><?php endif; ?>
 </div>

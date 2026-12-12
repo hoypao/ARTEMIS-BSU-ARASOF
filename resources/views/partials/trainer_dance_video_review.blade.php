@@ -1,23 +1,25 @@
 @php
-    $videoDoc = collect($a['audition_documents'] ?? [])->first(fn ($doc) => str_contains($doc['document_type'], 'Video'));
     $music = ($videoFindings['discipline'] ?? 'Dance') !== 'Dance';
     $criteria = \App\Services\AuditionIntelligenceService::performanceRubric($music);
-    $driveUrl = $videoFindings['sourceUrl'] ?? null;
-    $videoUrl = $driveUrl ?: ($videoDoc ? route('applications.documents.view', ['documentId' => $videoDoc['document_id']]) : null);
-    $seekUrl = fn ($seconds) => $driveUrl ? $driveUrl.(str_contains($driveUrl, '?') ? '&' : '?').'t='.(int) $seconds.'s' : $videoUrl.'#t='.$seconds;
+    $driveUrl = $videoDoc ? null : $driveUrl;
+    $seekUrl = fn ($seconds) => $driveUrl
+        ? $driveUrl.(str_contains($driveUrl, '?') ? '&' : '?').'t='.(int) $seconds.'s'
+        : $videoUrl.'#t='.$seconds;
     $observations = collect($videoFindings['observations'] ?? [])
         ->sortBy(fn ($observation) => (float) $observation['timestampSeconds'])
         ->groupBy(fn ($observation) => (string) $observation['timestampSeconds']);
     $audio = $videoFindings['audioEvidence'] ?? null;
+    $danceRhythm = $videoFindings['danceRhythm'] ?? null;
     $routineChecks = $videoFindings['routineChecks'] ?? [];
     $hasAudioDetails = !empty($audio['cueChecks']) || !empty($audio['pitchChecks']) || ($videoUrl && !empty($audio['attacks']));
     $videoStatus = $intelligence['video_status'] ?? 'Awaiting evidence';
     $pending = $videoStatus === \App\Jobs\ReviewAuditionVideo::PENDING;
-    $statusLabel = match ($videoStatus) {
-        \App\Jobs\ReviewAuditionVideo::PENDING => 'AI review pending',
-        \App\Jobs\ReviewAuditionVideo::MANUAL_REVIEW => 'Trainer scoring needed',
-        'AI Scored - Human Confirmation Required' => 'Trainer confirmation needed',
-        default => $videoStatus,
+    $statusLabel = match (true) {
+        $pending => 'AI review pending',
+        count($suggestions) === count($criteria) => 'Trainer confirmation needed',
+        !empty($suggestions) => 'Partial AI review',
+        $videoStatus === 'Needs Better Evidence' => 'Video could not be read',
+        default => 'Trainer scoring needed',
     };
 @endphp
 
@@ -30,9 +32,36 @@
       <h4>{{ $statusLabel }}</h4>
       @if ($pending)
         <p class="evidence-meta">You can score the video now or refresh the page later for AI suggestions.</p>
-      @elseif ($videoStatus === \App\Jobs\ReviewAuditionVideo::MANUAL_REVIEW)
+      @elseif ($videoStatus === 'Needs Better Evidence')
+        <p class="evidence-meta">Check the video evidence before scoring.</p>
+      @elseif (empty($suggestions))
         <p class="evidence-meta">AI scores are unavailable. Use the video to score each criterion.</p>
+      @elseif (count($suggestions) < count($criteria))
+        <p class="evidence-meta">AI suggestions for {{ count($suggestions) }} of {{ count($criteria) }} criteria. Use the video to complete the rubric.</p>
+      @elseif (!($showEvidenceScores ?? true))
+        <p class="evidence-meta">Latest AI advisory total <strong>{{ round(array_sum($suggestions), 1) }}/100</strong></p>
       @endif
+      @if ($danceRhythm)
+        <p class="evidence-meta">{{ $danceRhythm['status'] }}
+          @isset($danceRhythm['alignedMotionCount'])
+            &middot; estimated pulse {{ $danceRhythm['tempoBpm'] }} BPM
+            &middot; {{ $danceRhythm['alignedMotionCount'] }} of {{ $danceRhythm['motionEventCount'] }} movement peaks within 50 ms
+            {{ $danceRhythm['subdivisions'] === 2 ? 'of a beat or supported subdivision' : 'of a beat' }}
+          @elseif (isset($danceRhythm['tempoBpm']))
+            &middot; about {{ $danceRhythm['tempoBpm'] }} BPM &middot; {{ $danceRhythm['beatCount'] }} beats
+          @endisset
+        </p>
+      @endif
+      @isset($danceRhythm['accentAlignment'])
+        <p class="evidence-meta">
+          {{ $danceRhythm['accentAlignment']['stable']
+            ? 'Movement response to audible accents passed the ±50 ms alignment check.'
+            : 'Musicality needs trainer review. The movement-to-accent estimate varied under the ±50 ms alignment check.' }}
+        </p>
+      @endisset
+      @isset($videoFindings['verifiedPerformanceStartSeconds'])
+        <p class="evidence-meta">Preparation before {{ number_format($videoFindings['verifiedPerformanceStartSeconds'], 1) }} seconds was excluded.</p>
+      @endisset
     </div>
     @isset($videoFindings['confidence'])
       <div class="evidence-confidence"><strong>{{ $videoFindings['confidence'] }}%</strong><small>Model confidence</small></div>
@@ -72,7 +101,7 @@
           @endphp
           <li>
             @if ($videoUrl)
-              <a class="evidence-timecode" href="{{ $seekUrl($seconds) }}" target="_blank" rel="noopener" aria-label="Play at {{ $timestamp }}">{{ $timestamp }}</a>
+              <a class="evidence-timecode" href="{{ $seekUrl($seconds) }}" @if (!$driveUrl) data-video-time="{{ $seconds }}" @endif target="_blank" rel="noopener" aria-label="Play at {{ $timestamp }}">{{ $timestamp }}</a>
             @else
               <span class="evidence-timecode">{{ $timestamp }}</span>
             @endif
@@ -102,7 +131,7 @@
             <li>
               <strong>{{ $cue['cue'] }}</strong>
               @if ($videoUrl)
-                <a class="evidence-timecode" href="{{ $seekUrl($cue['timestampSeconds']) }}" target="_blank" rel="noopener">{{ gmdate('i:s', (int) $cue['timestampSeconds']) }}</a>
+                <a class="evidence-timecode" href="{{ $seekUrl($cue['timestampSeconds']) }}" @if (!$driveUrl) data-video-time="{{ $cue['timestampSeconds'] }}" @endif target="_blank" rel="noopener">{{ gmdate('i:s', (int) $cue['timestampSeconds']) }}</a>
               @endif
               <p>{{ $cue['finding'] }}</p>
             </li>
@@ -126,7 +155,7 @@
             <li>
               <strong>{{ $cue['cue'] }}</strong> &middot; expected at {{ $cue['timestampSeconds'] }} s
               @if ($cue['detectedSeconds'] !== null && $videoUrl)
-                <p>Closest volume change <a class="evidence-timecode" href="{{ $seekUrl($cue['detectedSeconds']) }}" target="_blank" rel="noopener">{{ $cue['detectedSeconds'] }} s</a> ({{ $cue['offsetMs'] }} ms from cue).</p>
+                <p>Closest volume change <a class="evidence-timecode" href="{{ $seekUrl($cue['detectedSeconds']) }}" @if (!$driveUrl) data-video-time="{{ $cue['detectedSeconds'] }}" @endif target="_blank" rel="noopener">{{ $cue['detectedSeconds'] }} s</a> ({{ $cue['offsetMs'] }} ms from cue).</p>
               @else
                 <p>No matching marker within half a second. Listen to confirm the entry.</p>
               @endif
@@ -145,7 +174,7 @@
             <p class="evidence-meta">Markers may include accompaniment or room noise.</p>
             <div class="evidence-volume-links">
               @foreach ($audio['attacks'] as $seconds)
-                <a class="evidence-timecode" href="{{ $seekUrl($seconds) }}" target="_blank" rel="noopener">{{ number_format($seconds, 2) }} s</a>
+                <a class="evidence-timecode" href="{{ $seekUrl($seconds) }}" @if (!$driveUrl) data-video-time="{{ $seconds }}" @endif target="_blank" rel="noopener">{{ number_format($seconds, 2) }} s</a>
               @endforeach
             </div>
           </div>

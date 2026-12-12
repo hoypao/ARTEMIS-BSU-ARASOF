@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Services\AuditionOnboarding;
 use App\Services\AuditionVideoNotifications;
+use App\Services\BantogPracticeRoster;
+use App\Support\StudentSrCode;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Port of admin_dashboard.php — queries and pre-computes everything up front
@@ -31,7 +34,7 @@ class AdminDashboardController extends Controller
             return response()->json(['error' => 'Invalid application status filter.'], 422);
         }
 
-        $where = [];
+        $where = ['u.graduation_archived_at IS NULL'];
         $params = [];
         if ($query !== '') {
             $where[] = "(a.application_code LIKE :q1 OR u.id_number LIKE :q2 OR CONCAT(u.first_name,' ',u.last_name) LIKE :q3 OR t.name LIKE :q4)";
@@ -67,16 +70,99 @@ class AdminDashboardController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        $onboardingRecords = AuditionOnboarding::records()
-            ->join('users as student', 'student.user_id', '=', 'a.user_id')
-            ->addSelect('student.first_name', 'student.last_name', 'o.evaluation_reference', 'o.revision')
-            ->simplePaginate(12, ['*'], 'onboarding_page')
-            ->appends(['section' => 'audition-calls'])
-            ->fragment('audition-onboarding');
+        if ($request->routeIs('admin.dashboard') && $request->query('section') === 'events') {
+            return redirect()->route('admin.events.index');
+        }
 
-        return view('pages.admin_dashboard', $this->dashboardData() + compact('onboardingRecords'));
+        $initialEventsSection = $request->routeIs('admin.events.index');
+
+        $focus = $request->query('focus');
+        if ($request->query('section') === 'audition-calls' && is_string($focus)) {
+            if (preg_match('/^onboarding-(\d+)$/D', $focus, $legacy)) {
+                return redirect(AuditionOnboarding::reviewUrl((int) $legacy[1]));
+            }
+            if ($focus === 'audition-onboarding') {
+                return redirect()->route('admin.dashboard', ['section' => 'talent']);
+            }
+        }
+        $onboardingId = $request->query('section') === 'talent' ? $request->integer('onboarding') : 0;
+        $selectedOnboarding = $onboardingId > 0 && !$request->boolean('practice_onboarding')
+            ? AuditionOnboarding::adminRecord($onboardingId)
+            : null;
+        $confirmedOnboarding = AuditionOnboarding::adminRecords()->whereNotNull('o.confirmed_at')
+            ->reorder('o.confirmed_at', 'desc')->orderByDesc('a.application_id')
+            ->simplePaginate(12, ['*'], 'onboarding_page')
+            ->appends(['section' => 'talent', 'focus' => 'rpag-onboarding-history']);
+        $queue = AuditionOnboarding::partitionQueue(AuditionOnboarding::pendingQueue());
+        $viewData = $this->dashboardData() + $queue + compact(
+            'selectedOnboarding', 'confirmedOnboarding', 'onboardingId', 'initialEventsSection',
+        );
+        $archiveSection = $request->query('section') === 'student-archive';
+        if ($archiveSection) {
+            $viewData += $this->studentArchiveData($request);
+        }
+
+        return $archiveSection
+            ? response()->view('pages.admin_dashboard', $viewData)->header('Cache-Control', 'no-store, private')
+            : view('pages.admin_dashboard', $viewData);
+    }
+
+    private function studentArchiveData(Request $request): array
+    {
+        $input = $request->query('sr_code');
+        $srCode = is_string($input) ? mb_substr(trim($input), 0, 100) : '';
+        $srCodeYear = now()->year;
+        $students = DB::table('users as u')->where('u.role', 'student')
+            ->select('u.user_id', 'u.id_number', 'u.first_name', 'u.last_name', 'u.course', 'u.graduation_archived_at');
+        $archiveStudent = $srCode !== '' && mb_strlen($srCode) <= 20
+            ? (clone $students)->where('u.id_number', $srCode)
+                ->leftJoin('users as officer', 'officer.user_id', '=', 'u.graduation_archived_by')
+                ->selectRaw("CONCAT_WS(' ', officer.first_name, officer.last_name) as archived_by")->first()
+            : null;
+        $srCodeExpiry = StudentSrCode::expiryYear($archiveStudent?->id_number);
+        $archiveFilter = match ($request->query('archive_filter')) {
+            'expired' => 'expired',
+            'archived' => 'archived',
+            default => $archiveStudent?->graduation_archived_at ? 'archived' : 'expired',
+        };
+        if ($archiveFilter === 'archived') {
+            $students->whereNotNull('u.graduation_archived_at')->orderByDesc('u.graduation_archived_at');
+        } else {
+            $students->where('u.status', 'inactive')->whereNull('u.graduation_archived_at')
+                ->whereRaw('u.id_number REGEXP ?', ['^'.StudentSrCode::PATTERN.'$'])
+                ->whereRaw('CAST(LEFT(u.id_number, 2) AS UNSIGNED) <= ?', [
+                    $srCodeYear - StudentSrCode::CENTURY - StudentSrCode::VALID_YEARS,
+                ])->orderBy('u.id_number');
+        }
+        $archiveDirectory = $students->orderByDesc('u.user_id')->simplePaginate(15, ['*'], 'archive_page')
+            ->appends(['section' => 'student-archive', 'sr_code' => $srCode, 'archive_filter' => $archiveFilter]);
+        $archiveRecords = [];
+
+        if ($archiveStudent?->graduation_archived_at) {
+            $connection = DB::connection();
+            $studentId = $archiveStudent->user_id;
+            $archiveRecords = [
+                'applications' => $connection->table('applications as a')->where('a.user_id', $studentId)
+                    ->join('application_types as t', 't.type_id', '=', 'a.type_id')
+                    ->leftJoin('application_decision_records as d', 'd.application_id', '=', 'a.application_id')
+                    ->latest('a.submitted_at')->get(['a.application_id', 'a.application_code', 'a.status', 'a.submitted_at', 't.name', 'd.reference_number']),
+                'documents' => $connection->table('application_documents as doc')->join('applications as a', 'a.application_id', '=', 'doc.application_id')
+                    ->where('a.user_id', $studentId)->orderBy('doc.uploaded_at')
+                    ->get(['doc.application_id', 'doc.document_id', 'doc.document_type', 'doc.file_name', 'doc.superseded_at'])->groupBy('application_id'),
+                'membership' => $connection->table('performer_profiles')->where('user_id', $studentId)
+                    ->first(['troupe_name', 'membership_certificate_reference', 'membership_verified_at']),
+                'attendance' => $connection->table('event_attendance as a')->join('events as e', 'e.event_id', '=', 'a.event_id')
+                    ->where('a.user_id', $studentId)->latest('e.event_date')->get(['e.title', 'e.event_date', 'a.status']),
+                'benefits' => $connection->table('benefit_records')->where('user_id', $studentId)->latest('granted_at')
+                    ->get(['benefit_id', 'benefit_type', 'status', 'granted_at', 'completion_file_path']),
+                'grades' => $connection->table('academic_monitoring_reports')->where('user_id', $studentId)->latest('submitted_at')
+                    ->get(['report_id', 'term', 'academic_year', 'verification_status', 'grade_document_path']),
+            ];
+        }
+
+        return compact('srCode', 'srCodeYear', 'srCodeExpiry', 'archiveDirectory', 'archiveFilter', 'archiveStudent', 'archiveRecords');
     }
 
     public function attention()
@@ -118,6 +204,7 @@ class AdminDashboardController extends Controller
              JOIN users u ON u.user_id = a.user_id
              LEFT JOIN users rv ON rv.user_id = a.reviewed_by
              LEFT JOIN audition_calls c ON c.audition_call_id = a.audition_call_id
+             WHERE u.graduation_archived_at IS NULL
              ORDER BY a.submitted_at DESC"
         );
         $applications = $stmt->fetchAll();
@@ -314,12 +401,22 @@ class AdminDashboardController extends Controller
             'SELECT e.*,
                 ((e.source_request_id IS NOT NULL)
                  OR EXISTS(SELECT 1 FROM equipment_maintenance_records m WHERE m.equipment_id=e.equipment_id)
+                 OR EXISTS(SELECT 1 FROM equipment_loans l WHERE l.equipment_id=e.equipment_id)
                  OR EXISTS(SELECT 1 FROM resource_share_requests s WHERE s.equipment_id=e.equipment_id)
                  OR EXISTS(SELECT 1 FROM equipment_loss_reports r WHERE r.equipment_id=e.equipment_id)) has_history
              FROM equipment_items e ORDER BY e.updated_at DESC'
         )->fetchAll();
         $procurementRequests = $pdo->query('SELECT * FROM procurement_requests ORDER BY updated_at DESC')->fetchAll();
         $equipmentConditionCounts = summarize_equipment_conditions($equipmentItems);
+        $equipmentLoans = $pdo->query(
+            "SELECT l.*, e.item_name, e.property_number,
+                    CONCAT_WS(' ', issuer.first_name, issuer.last_name) released_by_name,
+                    CONCAT_WS(' ', receiver.first_name, receiver.last_name) received_by_name
+             FROM equipment_loans l JOIN equipment_items e ON e.equipment_id=l.equipment_id
+             LEFT JOIN users issuer ON issuer.user_id=l.released_by
+             LEFT JOIN users receiver ON receiver.user_id=l.received_by
+             ORDER BY l.returned_at IS NOT NULL, l.loan_id DESC"
+        )->fetchAll();
         $equipmentMaintenanceRecords = $pdo->query(
             'SELECT m.*, e.item_name, CONCAT(u.first_name," ",u.last_name) recorded_by_name
              FROM equipment_maintenance_records m JOIN equipment_items e ON e.equipment_id=m.equipment_id
@@ -369,21 +466,28 @@ class AdminDashboardController extends Controller
         $probationStudents = $pdo->query(
             "SELECT p.user_id, p.probation_reason, p.probation_started_at, u.first_name, u.last_name, u.id_number, u.course
              FROM performer_profiles p JOIN users u ON u.user_id = p.user_id
-             WHERE p.probation_status = 'Probation' ORDER BY p.probation_started_at DESC"
+             WHERE p.probation_status = 'Probation' AND u.graduation_archived_at IS NULL ORDER BY p.probation_started_at DESC"
         )->fetchAll();
         $activeMentorships = $pdo->query(
-            "SELECT m.*, u.first_name, u.last_name, u.id_number
+            "SELECT m.*, u.first_name, u.last_name, u.id_number, p.probation_status
              FROM student_mentorships m JOIN users u ON u.user_id = m.student_user_id
-             WHERE m.status = 'Active' ORDER BY m.assigned_at DESC"
+             LEFT JOIN performer_profiles p ON p.user_id = m.student_user_id
+             WHERE m.status = 'Active' AND u.graduation_archived_at IS NULL ORDER BY m.assigned_at DESC"
         )->fetchAll();
-        $studentRoster = $pdo->query("SELECT user_id, first_name, last_name, id_number, course FROM users WHERE role = 'student' ORDER BY last_name, first_name")->fetchAll();
-        $academicMonitoringReports = $pdo->query(
-            "SELECT r.*, u.first_name, u.last_name, u.id_number, u.course,
-                    CONCAT_WS(' ', verifier.first_name, verifier.last_name) AS verified_by_name
-             FROM academic_monitoring_reports r JOIN users u ON u.user_id = r.user_id
-             LEFT JOIN users verifier ON verifier.user_id = r.verified_by
-             ORDER BY r.submitted_at DESC, r.report_id DESC LIMIT 50"
-        )->fetchAll();
+        $studentRoster = $pdo->query("SELECT user_id, first_name, last_name, id_number, course FROM users WHERE role = 'student' AND graduation_archived_at IS NULL ORDER BY last_name, first_name")->fetchAll();
+        $gradeLedger = DB::table('academic_monitoring_reports as r')
+            ->join('users as u', 'u.user_id', '=', 'r.user_id')
+            ->leftJoin('users as verifier', 'verifier.user_id', '=', 'r.verified_by')
+            ->select('r.*', 'u.first_name', 'u.last_name', 'u.id_number', 'u.course')
+            ->selectRaw("CONCAT_WS(' ', verifier.first_name, verifier.last_name) AS verified_by_name")
+            ->orderByDesc('r.submitted_at')
+            ->orderByDesc('r.report_id');
+        $academicMonitoringReports = (clone $gradeLedger)->paginate(8, ['*'], 'grade_page')
+            ->through(fn ($report) => (array) $report)
+            ->appends(['section' => 'academic', 'focus' => 'academicGradeLedger']);
+        $recentGradeNotifications = $academicMonitoringReports->onFirstPage()
+            ? array_slice($academicMonitoringReports->items(), 0, 4)
+            : $gradeLedger->limit(4)->get()->map(fn ($report) => (array) $report)->all();
         $academicAccommodations = $pdo->query(
             "SELECT a.*, CONCAT(u.first_name,' ',u.last_name) student_name,u.id_number,e.title event_title
              FROM academic_accommodations a JOIN users u ON u.user_id=a.student_user_id
@@ -403,7 +507,7 @@ class AdminDashboardController extends Controller
             )->fetchColumn(),
             'legacy_mentor_evidence_gaps' => (int) $pdo->query(
                 "SELECT COUNT(*) FROM student_mentorships WHERE status = 'Active'
-                 AND (oca_transmittal_reference IS NULL OR dean_assignment_reference IS NULL OR support_plan IS NULL)"
+                 AND (oca_transmittal_reference IS NULL OR support_plan IS NULL)"
             )->fetchColumn(),
             'failing_report_status_gaps' => (int) $pdo->query(
                 "SELECT COUNT(DISTINCT r.user_id) FROM academic_monitoring_reports r
@@ -510,6 +614,7 @@ class AdminDashboardController extends Controller
         $stmt = $pdo->query(
             "SELECT p.*, u.first_name, u.last_name, u.id_number, u.course
              FROM performer_profiles p JOIN users u ON u.user_id = p.user_id
+             WHERE u.graduation_archived_at IS NULL
              ORDER BY u.last_name, u.first_name"
         );
         foreach ($stmt->fetchAll() as $p) {
@@ -542,6 +647,7 @@ class AdminDashboardController extends Controller
                 'studentId' => $p['id_number'],
                 'course' => $p['course'],
                 'troupe' => $p['troupe_name'],
+                'hasMembershipRecord' => AuditionOnboarding::hasMembershipRecord((object) $p),
                 'activeMember' => (bool) $p['active_member'],
                 'yearsActive' => $p['years_active'] !== null ? (int) $p['years_active'] : null,
                 'membershipStartedAt' => $p['membership_started_at'],
@@ -582,12 +688,25 @@ class AdminDashboardController extends Controller
         $complaintColleges = collect($facultyComplaints)->pluck('college')->filter()->unique()->sort()->values();
 
         // QEO KPI Tracker data (BatStateU-QEO-OCA-03).
-        $qeoKpis = compute_qeo_kpis($pdo);
-        $qeoEvidenceRecords = $pdo->query(
-            'SELECT q.*, CONCAT(u.first_name," ",u.last_name) recorded_by_name
-             FROM qeo_measurements q LEFT JOIN users u ON u.user_id=q.recorded_by
-             ORDER BY q.measurement_date DESC, q.measurement_id DESC LIMIT 30'
-        )->fetchAll();
+        $qeoVerificationAvailable = qeo_evidence_verification_available();
+        $qeoKpis = compute_qeo_kpis($pdo, $qeoVerificationAvailable);
+        $qeoLedger = DB::table('qeo_measurements as q')
+            ->leftJoin('users as recorder', 'recorder.user_id', '=', 'q.recorded_by')
+            ->select('q.*')
+            ->selectRaw("CONCAT_WS(' ', recorder.first_name, recorder.last_name) AS recorded_by_name");
+        if ($qeoVerificationAvailable) {
+            $qeoLedger->leftJoin('users as verifier', 'verifier.user_id', '=', 'q.verified_by')
+                ->selectRaw("CONCAT_WS(' ', verifier.first_name, verifier.last_name) AS verified_by_name");
+            $pendingQeoEvidence = (clone $qeoLedger)->where('q.verification_status', 'Pending')
+                ->orderByDesc('q.measurement_id')->get();
+            $recentQeoEvidence = $qeoLedger->whereIn('q.verification_status', ['Verified', 'Legacy'])
+                ->orderByRaw('COALESCE(q.verified_at, q.created_at) DESC')
+                ->orderByDesc('q.measurement_id')->limit(30)->get();
+            $qeoEvidenceRecords = $pendingQeoEvidence->concat($recentQeoEvidence)->map(fn ($record) => (array) $record)->all();
+        } else {
+            $qeoEvidenceRecords = $qeoLedger->orderByDesc('q.measurement_date')->orderByDesc('q.measurement_id')
+                ->limit(30)->get()->map(fn ($record) => (array) $record)->all();
+        }
 
         // Settings tab — real values from the DB, not the client-only localStorage
         // placeholder the page used to fall back to.
@@ -673,17 +792,27 @@ class AdminDashboardController extends Controller
              WHERE t.code='stipend' AND a.status <> 'Rejected'
              ORDER BY a.submitted_at DESC,a.application_id DESC"
         )->fetchAll();
-        $stipendAttendance = $pdo->query(
-            "SELECT s.*,a.application_code,CONCAT(u.first_name,' ',u.last_name) student_name,e.title event_title,
-                    CONCAT(tr.first_name,' ',tr.last_name) trainer_name,td.original_name AS trainer_document_name,
-                    td.verification_status AS trainer_document_status,
-                    (SELECT r.correction_note FROM trainer_record_corrections r WHERE r.record_kind='students' AND r.record_id=s.attendance_id ORDER BY r.id DESC LIMIT 1) trainer_correction_note
-             FROM stipend_attendance_entries s JOIN applications a ON a.application_id=s.application_id
-             JOIN users u ON u.user_id=s.student_user_id LEFT JOIN events e ON e.event_id=s.event_id
-             LEFT JOIN users tr ON tr.user_id=s.trainer_user_id
-             LEFT JOIN trainer_documents td ON td.document_id=s.trainer_document_id
-             ORDER BY (s.verification_status='Submitted') DESC,s.updated_at DESC,s.attendance_id DESC LIMIT 100"
-        )->fetchAll();
+        $trainerStipendReports = DB::table('stipend_attendance_entries as s')
+            ->whereNotNull('s.trainer_user_id');
+        $pendingTrainerStipendReports = (clone $trainerStipendReports)
+            ->where('s.verification_status', 'Submitted')->count();
+        $trainerSubmittedAttendance = $trainerStipendReports
+            ->join('users as u', 'u.user_id', '=', 's.student_user_id')
+            ->leftJoin('events as e', 'e.event_id', '=', 's.event_id')
+            ->leftJoin('users as tr', 'tr.user_id', '=', 's.trainer_user_id')
+            ->leftJoin('trainer_documents as td', 'td.document_id', '=', 's.trainer_document_id')
+            ->select('s.*', 'e.title as event_title', 'td.verification_status as trainer_document_status')
+            ->selectRaw("CONCAT(u.first_name, ' ', u.last_name) as student_name, CONCAT(tr.first_name, ' ', tr.last_name) as trainer_name")
+            ->selectSub(function ($query) {
+                $query->from('trainer_record_corrections as r')->select('r.correction_note')
+                    ->where('r.record_kind', 'students')->whereColumn('r.record_id', 's.attendance_id')
+                    ->orderByDesc('r.id')->limit(1);
+            }, 'trainer_correction_note')
+            ->orderByRaw("(s.verification_status = 'Submitted') DESC")
+            ->orderByDesc('s.updated_at')->orderByDesc('s.attendance_id')
+            ->paginate(30, ['*'], 'stipend_attendance_page')
+            ->through(fn ($report) => (array) $report)
+            ->appends(['section' => 'finance', 'focus' => 'stipendAttendanceQueue']);
         $policyRegistry = artemis_policy_registry();
         $officialTalentPolicy = artemis_official_talent_policy();
 
@@ -724,15 +853,17 @@ class AdminDashboardController extends Controller
             $monthlyData[] = ['month' => $label, 'submitted' => $submitted, 'approved' => $approved, 'rejected' => $rejected, 'rate' => ($approved + $rejected) > 0 ? round($approved / ($approved + $rejected) * 100) : 0];
         }
 
-        $activeArtists = (int) $pdo->query('SELECT COUNT(*) FROM performer_profiles WHERE active_member = 1')->fetchColumn();
-        $upcomingEventCount = (int) $pdo->query("SELECT COUNT(*) FROM events WHERE status IN ('Upcoming','Planning')")->fetchColumn();
-
+        $activeArtists = (int) $pdo->query('SELECT COUNT(*) FROM performer_profiles p JOIN users u ON u.user_id = p.user_id WHERE p.active_member = 1 AND u.graduation_archived_at IS NULL')->fetchColumn();
+        $eventToday = now('Asia/Manila')->toDateString();
         $events = $pdo->query(
             'SELECT e.*, t.code AS requires_type_code FROM events e
              LEFT JOIN application_types t ON t.type_id = e.requires_application_type_id
              ORDER BY e.event_date ASC'
         )->fetchAll();
-        $eventScheduleConflicts = detect_event_schedule_conflicts($events);
+        $currentSchedule = array_filter($events, fn ($event) => !\App\Services\EventSchedule::needsCloseout($event, $eventToday));
+        $upcomingEventCount = count(array_filter($currentSchedule, fn ($event) => $event['status'] === 'Upcoming'));
+        $eventScheduleConflicts = detect_event_schedule_conflicts($currentSchedule);
+        $bantogPracticeRosterAvailable = BantogPracticeRoster::isAvailable();
 
         // Who RSVP'd to each event, so the admin can mark real Attended/Absent
         // outcomes after the fact instead of only seeing the expected headcount.
@@ -965,7 +1096,7 @@ class AdminDashboardController extends Controller
 
         // Events: upcoming/ongoing program records, not synthetic reminders.
         $eventNotificationCount = 0;
-        foreach ($events as $event) {
+        foreach ($currentSchedule as $event) {
             if (!in_array($event['status'] ?? '', ['Planning', 'Upcoming', 'Ongoing'], true)) continue;
             $addModuleNotification(
                 $notifItems, 'event-' . (int) $event['event_id'] . '-' . strtolower((string) $event['status']),
@@ -1040,7 +1171,7 @@ class AdminDashboardController extends Controller
         }
 
         // Academic support: student-submitted grade evidence awaiting or completing OCA verification.
-        foreach (array_slice($academicMonitoringReports, 0, 4) as $report) {
+        foreach ($recentGradeNotifications as $report) {
             $studentName = trim($report['first_name'] . ' ' . $report['last_name']);
             $addModuleNotification(
                 $notifItems, 'academic-report-' . (int) $report['report_id'] . '-' . strtolower((string) ($report['verification_status'] ?? 'submitted')),
@@ -1084,11 +1215,14 @@ class AdminDashboardController extends Controller
         }
 
         $eventStatusCounts = ['Planning' => 0, 'Upcoming' => 0, 'Ongoing' => 0, 'Completed' => 0, 'Cancelled' => 0];
+        $eventCloseoutCount = count($events) - count($currentSchedule);
         $eventTypeCounts = [];
         $completedEventIds = [];
         foreach ($events as $event) {
             $status = $event['status'] ?? 'Planning';
-            if (isset($eventStatusCounts[$status])) $eventStatusCounts[$status]++;
+            if (isset($eventStatusCounts[$status]) && !\App\Services\EventSchedule::needsCloseout($event, $eventToday)) {
+                $eventStatusCounts[$status]++;
+            }
             if ($status === 'Completed') $completedEventIds[(int) $event['event_id']] = true;
             if ($status !== 'Cancelled') {
                 $type = trim((string) ($event['event_type'] ?? 'Other')) ?: 'Other';
@@ -1196,8 +1330,9 @@ class AdminDashboardController extends Controller
         $priorityDomainCount = count(array_filter($dashboardPriorities, fn (array $priority): bool => $priority['value'] > 0));
 
 
+        $dashboardOpenCount = (int) ($workflowOptimization['openCount'] ?? 0);
         $dashboardKpis = [
-            ['Open application workflow', (int) ($workflowOptimization['openCount'] ?? 0), (int) ($workflowOptimization['overdueCount'] ?? 0) . ' overdue stage(s)', 'files', 'applications', 'blue'],
+            ['Open application workflow', $dashboardOpenCount, (int) ($workflowOptimization['overdueCount'] ?? 0) . ' overdue stage(s)', 'files', 'applications', 'blue'],
             ['Active RPAG members', $activeMemberCount, $memberParticipationCoverage . '% with recent participation', 'users-round', 'talent', 'green'],
             ['Scheduled events', $scheduledEventCount, count($eventScheduleConflicts) . ' recorded conflict(s)', 'calendar-days', 'events', 'purple'],
             ['Equipment ready', $equipmentReadyRate . '%', (int) ($resourceOperations['attentionCount'] ?? 0) . ' item(s) need attention', 'package-check', 'equipment', 'gold'],
@@ -1211,6 +1346,17 @@ class AdminDashboardController extends Controller
             $dashboardServiceCounts[$service] = ($dashboardServiceCounts[$service] ?? 0) + 1;
             $dashboardServiceLabels[$service] ??= $application['type_name'];
         }
+        $recentApplications = array_map(fn ($app) => [
+            'code' => $app['application_code'],
+            'key' => $app['application_code'],
+            'name' => trim($app['first_name'] . ' ' . $app['last_name']),
+            'studentId' => $app['id_number'],
+            'type' => $app['type_name'],
+            'status' => $app['status'],
+            'submittedAt' => $app['submitted_at'],
+        ], $applications);
+        usort($recentApplications, fn ($a, $b) => strcmp((string) $b['submittedAt'], (string) $a['submittedAt']));
+        $recentApplications = array_slice($recentApplications, 0, 5);
         $dashboardServiceTotals = [];
         foreach ($dashboardServiceCounts as $service => $count) {
             $dashboardServiceTotals[] = ['label' => $dashboardServiceLabels[$service], 'count' => $count];
@@ -1218,7 +1364,7 @@ class AdminDashboardController extends Controller
         $attentionSnapshot = [
             'areaCount' => $priorityDomainCount,
             'priorities' => array_values(array_filter($dashboardPriorities, fn (array $priority): bool => $priority['value'] > 0)),
-            'openApplications' => (int) ($workflowOptimization['openCount'] ?? 0),
+            'openApplications' => $dashboardOpenCount,
             'overdueApplications' => (int) ($workflowOptimization['overdueCount'] ?? 0),
             'kpis' => $dashboardKpis,
             'analytics' => [

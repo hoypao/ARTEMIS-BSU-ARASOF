@@ -4,10 +4,11 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
 use Throwable;
 
-/** Executes the role-separated BatStateU-WI-OCA-09 complaint workflow. */
+/** Records OCA's review and disposition of faculty compliance cases. */
 class FacultyComplianceController extends Controller
 {
     public function update(Request $request): JsonResponse
@@ -15,6 +16,9 @@ class FacultyComplianceController extends Controller
         $input = $request->json()->all() ?: [];
         $action = $input['action'] ?? '';
         $actor = current_user();
+        if (($actor['role'] ?? null) !== 'admin') {
+            return response()->json(['error' => 'Only OCA may review or decide faculty compliance cases.'], 403);
+        }
         $pdo = getDB();
 
         if ($action === 'log') {
@@ -37,28 +41,7 @@ class FacultyComplianceController extends Controller
                 return response()->json(['error' => 'Complaint not found.'], 404);
             }
 
-            $isOca = $actor['role'] === 'admin';
-            $isDean = $actor['role'] === 'college_dean';
-            if (!$isOca && (!$isDean || $complaint['college'] !== ($actor['college'] ?? null))) {
-                if ($ownsTransaction) $pdo->rollBack();
-                return response()->json(['error' => 'This complaint is not assigned to your college.'], 403);
-            }
-
-            $ocaActions = ['start_review', 'endorse'];
-            $deanActions = ['assess_validity', 'record_investigation', 'issue_warning', 'refer_chancellor', 'record_board', 'communicate_decision'];
-            if ((in_array($action, $ocaActions, true) && !$isOca)
-                || (in_array($action, $deanActions, true) && !$isDean)) {
-                if ($ownsTransaction) $pdo->rollBack();
-                return response()->json(['error' => 'This workflow action belongs to a different responsible office.'], 403);
-            }
-
-            [$toStatus, $historyAction, $historyNotes, $updates] = $this->resolveAction(
-                $action,
-                $input,
-                $complaint,
-                $isOca,
-                $isDean
-            );
+            [$toStatus, $historyAction, $historyNotes, $updates] = $this->resolveAction($action, $input, $complaint);
 
             $fields = ['status = :status', 'updated_by = :updated_by', 'updated_at = NOW()'];
             $params = ['id' => $id, 'status' => $toStatus, 'updated_by' => $actor['user_id']];
@@ -100,23 +83,28 @@ class FacultyComplianceController extends Controller
 
     private function logComplaint(array $input, array $actor, \PDO $pdo): JsonResponse
     {
-        if ($actor['role'] !== 'admin') {
-            return response()->json(['error' => 'Only OCA may receive and log a formal complaint.'], 403);
+        $validation = Validator::make($input, [
+            'faculty_name' => 'required|string|max:150',
+            'college' => 'required|string|max:150',
+            'rpag_group' => 'nullable|string|max:150',
+            'complainant_name' => 'required|string|max:150',
+            'description' => 'required|string',
+            'evidence_reference' => 'nullable|string',
+            'witness_statements' => 'nullable|string',
+        ], [], ['college' => 'faculty college', 'rpag_group' => 'RPAG group', 'description' => 'incident description']);
+        if ($validation->fails()) {
+            return response()->json(['error' => $validation->errors()->first()], 422);
         }
 
-        $facultyName = trim($input['faculty_name'] ?? '');
-        $college = trim($input['college'] ?? '');
+        $facultyName = trim($input['faculty_name']);
+        $college = trim($input['college']);
         $rpagGroup = trim($input['rpag_group'] ?? '');
-        $complainantName = trim($input['complainant_name'] ?? '');
-        $description = trim($input['description'] ?? '');
+        $complainantName = trim($input['complainant_name']);
+        $description = trim($input['description']);
         $evidenceReference = trim($input['evidence_reference'] ?? '');
         $witnessStatements = trim($input['witness_statements'] ?? '');
 
-        if ($facultyName === '' || $college === '' || $complainantName === '' || $description === '') {
-            return response()->json(['error' => 'Complainant, faculty name, college, and incident description are required.'], 422);
-        }
-
-        $level = determine_escalation_level($pdo, $facultyName);
+        $level = determine_escalation_level($pdo, $facultyName, $college);
         $ownsTransaction = !$pdo->inTransaction();
         if ($ownsTransaction) $pdo->beginTransaction();
         try {
@@ -153,82 +141,35 @@ class FacultyComplianceController extends Controller
             'success' => true,
             'complaint_id' => $id,
             'escalation_level' => $level,
-            'recommended_action' => escalation_recommended_action($level),
+            'recommended_action' => $level === 'Repeated Violation'
+                ? 'OCA reviews the previous reports and documents its decision.'
+                : 'OCA reviews the report and documents its decision.',
         ]);
     }
 
     /** @return array{string,string,?string,array<string,mixed>} */
-    private function resolveAction(
-        string $action,
-        array $input,
-        array $complaint,
-        bool $isOca,
-        bool $isDean
-    ): array {
+    private function resolveAction(string $action, array $input, array $complaint): array
+    {
         $status = $complaint['status'];
 
         if ($action === 'start_review') {
-            $notes = trim($input['oca_review_notes'] ?? '');
-            $this->require($isOca && $status === 'Submitted' && $notes !== '', 'OCA review notes are required before starting review.');
+            $notes = trim((string) ($input['oca_review_notes'] ?? ''));
+            $this->require($status === 'Submitted' && $notes !== '', 'Record the OCA review notes for this submitted case.');
             return ['OCA Review', 'Complaint reviewed by OCA', $notes, ['oca_review_notes' => $notes]];
         }
 
-        if ($action === 'endorse') {
-            $reference = trim($input['endorsement_reference'] ?? '');
-            $this->require($isOca && $status === 'OCA Review' && $reference !== '', 'A reviewed complaint and BatStateU-EN-04 endorsement reference are required.');
-            return ['Endorsed to Dean', 'Complaint endorsed to College Dean', $reference, ['endorsement_reference' => $reference, 'endorsed_at' => '__NOW__']];
+        if ($action === 'decide') {
+            $outcome = $input['outcome'] ?? '';
+            $basis = trim((string) ($input['decision_basis'] ?? ''));
+            $this->require(
+                $status !== 'Submitted' && !faculty_compliance_is_complete($status)
+                    && in_array($outcome, ['Resolved', 'Invalid - Closed'], true) && $basis !== '',
+                'Review the case and record the OCA outcome and decision basis.'
+            );
+            return [$outcome, 'OCA recorded the case outcome', $basis, ['final_decision' => $basis]];
         }
 
-        if ($action === 'assess_validity') {
-            $decision = $input['validity_decision'] ?? '';
-            $notes = trim($input['validity_notes'] ?? '');
-            $allowedStatus = in_array($status, ['Endorsed to Dean', 'Dean Review'], true)
-                || ($status === 'Submitted' && empty($complaint['complainant_name']));
-            $this->require($isDean && $allowedStatus && in_array($decision, ['Valid', 'Invalid'], true) && $notes !== '', 'Record a supported Valid or Invalid finding for this endorsed complaint.');
-            $toStatus = $decision === 'Valid' ? 'Under Investigation' : 'Invalid - Closed';
-            $updates = ['validity_decision' => $decision, 'validity_notes' => $notes, 'validity_decided_at' => '__NOW__'];
-            if ($decision === 'Invalid') {
-                $updates['oca_informed_at'] = '__NOW__';
-            }
-            return [$toStatus, $decision === 'Valid' ? 'Complaint confirmed valid by College Dean' : 'Complaint found invalid and closed by College Dean', $notes, $updates];
-        }
-
-        if ($action === 'record_investigation') {
-            $findings = trim($input['investigation_findings'] ?? '');
-            $level = $input['escalation_level'] ?? '';
-            $validLevel = in_array($level, ['First Violation', 'Repeated Violation'], true);
-            $this->require($isDean && $status === 'Under Investigation' && $complaint['validity_decision'] === 'Valid' && $findings !== '' && $validLevel, 'Complete the investigation findings and offense determination.');
-            return ['Under Investigation', 'Dean investigation completed', $findings, ['investigation_findings' => $findings, 'investigated_at' => '__NOW__', 'escalation_level' => $level]];
-        }
-
-        if ($action === 'issue_warning') {
-            $reference = trim($input['warning_reference'] ?? '');
-            $ready = $status === 'Under Investigation' && !empty($complaint['investigation_findings']) && $complaint['escalation_level'] === 'First Violation';
-            $this->require($isDean && $ready && $reference !== '', 'A completed first-offense investigation and written-warning reference are required.');
-            return ['Written Warning Issued', 'First-offense written warning issued; OCA Head informed', $reference, ['warning_reference' => $reference, 'warning_issued_at' => '__NOW__', 'oca_informed_at' => '__NOW__']];
-        }
-
-        if ($action === 'refer_chancellor') {
-            $reference = trim($input['chancellor_referral_reference'] ?? '');
-            $ready = $status === 'Under Investigation' && !empty($complaint['investigation_findings']) && $complaint['escalation_level'] === 'Repeated Violation';
-            $this->require($isDean && $ready && $reference !== '', 'A completed repeated-offense investigation and Chancellor referral reference are required.');
-            return ['Referred to Chancellor', 'Initial findings referred to Chancellor', $reference, ['chancellor_referral_reference' => $reference, 'chancellor_referred_at' => '__NOW__']];
-        }
-
-        if ($action === 'record_board') {
-            $details = trim($input['grievance_board_details'] ?? '');
-            $this->require($isDean && $status === 'Referred to Chancellor' && $details !== '', 'Record the externally formed Chancellor and HRMO Grievance Board details.');
-            return ['Grievance Board', 'Chancellor and HRMO Grievance Board formation recorded', $details, ['grievance_board_details' => $details]];
-        }
-
-        if ($action === 'communicate_decision') {
-            $decision = trim($input['final_decision'] ?? '');
-            $disciplinaryAction = trim($input['disciplinary_action'] ?? '');
-            $this->require($isDean && $status === 'Grievance Board' && $decision !== '' && $disciplinaryAction !== '', 'The Grievance Board outcome and disciplinary action are required before communication.');
-            return ['Decision Communicated', 'Decision and disciplinary action communicated; OCA Head informed', $decision . "\n" . $disciplinaryAction, ['final_decision' => $decision, 'disciplinary_action' => $disciplinaryAction, 'decision_communicated_at' => '__NOW__', 'oca_informed_at' => '__NOW__']];
-        }
-
-        throw new InvalidArgumentException('Invalid workflow action.');
+        throw new InvalidArgumentException('Unknown OCA workflow action.');
     }
 
     private function require(bool $condition, string $message): void

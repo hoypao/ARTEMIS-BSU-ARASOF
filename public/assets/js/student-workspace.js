@@ -29,6 +29,7 @@
   var periodSelect = preview.querySelector('[data-grade-period]');
   var rows = preview.querySelector('[data-grade-rows]');
   var manualPeriodFields = gradeForm.querySelectorAll('[data-grade-manual-period]');
+  var submitButton = gradeForm.querySelector('button[type="submit"]');
   var periods = [];
   var checking = null;
 
@@ -39,17 +40,24 @@
     semester.value = selection.semester;
     gwa.value = selection.gwa || '';
     gwa.readOnly = selection.gwa !== null;
+    var checks = selection.checks || [];
+    notice.textContent = checks.length
+      ? 'Needs OCA review. ' + checks.join(' ')
+      : 'BatStateU format matched. Check the autofilled details against your file before submitting.';
     rows.replaceChildren();
     selection.courses.forEach(function (course) {
       var row = document.createElement('li');
       var grade = document.createElement('strong');
       grade.textContent = course.grade;
-      row.append(course.code + ' · ' + course.title, grade);
+      row.append(course.code + ' · ' + course.title + ' · ' + course.credits + ' unit(s)', grade);
       rows.append(row);
     });
   }
 
   periodSelect.addEventListener('change', showGradePeriod);
+  gradeForm.addEventListener('submit', function (event) {
+    if (checking) event.preventDefault();
+  });
   file.addEventListener('change', async function () {
     if (checking) checking.abort();
     checking = null;
@@ -58,16 +66,19 @@
     notice.classList.remove('is-error');
     preview.hidden = true;
     manualPeriodFields.forEach(function (field) { field.hidden = false; });
+    if (periods.length) year.value = '';
     periods = [];
     if (gwa.readOnly) gwa.value = '';
     gwa.readOnly = false;
+    submitButton.disabled = false;
     if (!file.files.length) return;
 
     notice.textContent = 'Checking grade report…';
     notice.hidden = false;
     var controller = new AbortController();
     checking = controller;
-    var timeout = setTimeout(function () { controller.abort(); }, 23000);
+    submitButton.disabled = true;
+    var timeout = setTimeout(function () { controller.abort(); }, 35000);
     var data = new FormData();
     data.append('csrf_token', gradeForm.elements.csrf_token.value);
     data.append('grade_document', file.files[0]);
@@ -87,10 +98,10 @@
         return;
       }
       periods = review.periods;
-      notice.textContent = periods.length
-        ? 'Choose the semester you want to submit. OCA verifies the imported grades.'
-        : 'Enter the semester details for OCA review.';
-      if (!periods.length) return;
+      if (!periods.length) {
+        notice.textContent = review.message || 'Enter the semester details for OCA review.';
+        return;
+      }
 
       periodSelect.replaceChildren();
       periods.forEach(function (period, index) {
@@ -108,7 +119,10 @@
       if (checking === controller) notice.textContent = 'Preview unavailable. The file will be checked when you submit.';
     } finally {
       clearTimeout(timeout);
-      if (checking === controller) checking = null;
+      if (checking === controller) {
+        checking = null;
+        submitButton.disabled = false;
+      }
     }
   });
 })();

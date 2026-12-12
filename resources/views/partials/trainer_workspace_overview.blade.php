@@ -21,8 +21,8 @@
     <span class="admin-command-eyebrow">Trainer overview</span>
     <h2 id="trainerGreeting">Welcome back, <span>{{ $trainer['first_name'] ?: $fullName }}.</span></h2>
     <div class="overview-actions">
-      <a class="trainer-overview-link" href="#trainerMembers">View RPAG roster <i data-lucide="arrow-down" aria-hidden="true"></i></a>
-      <a class="trainer-overview-link" href="#applicationInsightsTitle">Application analytics <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+      <a class="trainer-overview-link" href="{{ route('trainer.dashboard', ['focus' => 'trainerMembers']) }}" data-scroll-to="trainerMembers">View RPAG roster <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+      <a class="trainer-overview-link" href="{{ route('trainer.dashboard', ['focus' => 'applicationInsightsTitle']) }}" data-scroll-to="applicationInsightsTitle">Application analytics <i data-lucide="arrow-down" aria-hidden="true"></i></a>
     </div>
   </div>
   <aside class="admin-command-attention" aria-label="Training follow-ups">
@@ -48,7 +48,7 @@
 <section class="admin-command-kpis trainer-command-kpis" aria-label="Trainer workspace summary">
   @foreach ($trainerMetrics as $metric)
     @if (isset($metric['target']))
-      <a class="admin-command-kpi is-{{ $metric['tone'] }}" href="#{{ $metric['target'] }}">
+      <a class="admin-command-kpi is-{{ $metric['tone'] }}" href="{{ route('trainer.dashboard', ['focus' => $metric['target']]) }}" data-scroll-to="{{ $metric['target'] }}">
     @else
       <button type="button" class="admin-command-kpi is-{{ $metric['tone'] }}" data-tab-link="{{ $metric['tab'] }}"
         @isset($metric['service']) data-trainer-service="{{ $metric['service'] }}" @endisset>

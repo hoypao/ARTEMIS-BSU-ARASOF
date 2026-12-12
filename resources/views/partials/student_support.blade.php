@@ -32,7 +32,7 @@
         <summary><span><i data-lucide="upload-cloud"></i><strong>Submit grade evidence</strong><small>Midterm or final report</small></span><i data-lucide="chevron-down"></i></summary>
         <form method="POST" action="{{ route('academic.report.submit') }}" enctype="multipart/form-data" data-grade-report-preview="{{ route('academic.report.preview') }}">
           <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-          <label class="is-wide">Report of Grades<input type="file" name="grade_document" accept=".pdf,.jpg,.jpeg,.png" required><small>Use the BatStateU portal PDF when available, up to 10 MB.</small></label>
+          <label class="is-wide">Report of Grades<input type="file" name="grade_document" accept=".pdf,.jpg,.jpeg,.png" required><small>Upload a BatStateU ARASOF-Nasugbu PDF or a clear photo. Maximum 10 MB.</small></label>
           <p class="is-wide student-grade-file-status" data-grade-file-status role="status" hidden></p>
           <div class="is-wide student-grade-preview" data-grade-import hidden>
             <label>Semester to import<select data-grade-period></select></label>
@@ -58,6 +58,9 @@
               <p><?= e($report['semester']) ?> Semester<?= $report['gwa'] !== null ? ' · GWA '.e($gradeImport['gwa'] ?? $report['gwa']) : '' ?></p>
               <small><?= $report['has_failing_grade'] ? ($reportStatus === 'Verified' ? 'Failing grade confirmed' : 'Possible failing grade reported') : 'Grade evidence submitted' ?></small>
               @include('partials.academic_report_courses', ['courses' => $gradeImport['courses'] ?? []])
+              @if ($reportStatus === 'Submitted' && !empty($gradeImport['checks']))
+                <small>OCA will review the flagged details in this upload.</small>
+              @endif
               <?php if (!empty($report['verification_notes'])): ?><em><?= e($report['verification_notes']) ?></em><?php endif; ?>
             </div>
             <div>
@@ -76,7 +79,7 @@
       </header>
       <div class="student-guidance-note">
         <i data-lucide="file-signature"></i>
-        <div><strong>Request first; OCA validates</strong><p>Request at least five days before the activity. An official letter follows OCA review.</p></div>
+        <div><strong>Request at least five days before the activity</strong><p>You can open the official letter here once OCA approves the request.</p></div>
       </div>
       <details class="student-form-drawer" <?= !$excuseLetterRequests ? 'open' : '' ?>>
         <summary><span><i data-lucide="file-plus-2"></i><strong>Request class excuse</strong><small>Official registered events only</small></span><i data-lucide="chevron-down"></i></summary>
@@ -99,11 +102,10 @@
               <?php if ($request['oca_note']): ?><em><?= e($request['oca_note']) ?></em><?php endif; ?>
             </div>
             <div>
-              <b><?= e($request['status']) ?></b>
+              <b>{{ $request['status'] }}</b>
               <?php if ($request['status'] === 'Approved'): ?>
-                <a href="<?= e(route('academic.excuse.show', ['requestId' => $request['request_id']])) ?>" target="_blank" rel="noopener">Open letter</a>
-                @if (!empty($request['acknowledged_at']))<small>Adviser acknowledged · {{ $request['acknowledged_at'] }}</small>
-                @elseif (!empty($request['forwarded_at']))<small>Forwarded to adviser · {{ $request['forwarded_at'] }}</small>@endif
+                <a href="{{ route('academic.excuse.show', ['requestId' => $request['request_id']]) }}" target="_blank" rel="noopener">Open official letter</a>
+                @if (!empty($request['acknowledged_at']))<small>Adviser acknowledged &middot; {{ $request['acknowledged_at'] }}</small>@endif
               <?php elseif ($request['status'] === 'Submitted'): ?>
                 <form method="POST" action="<?= e(route('academic.excuse.cancel')) ?>">
                   <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
@@ -133,7 +135,7 @@
         </div>
       <?php endif; ?>
       <?php if (!$activeMentorships): ?>
-        <div class="student-empty-state"><i data-lucide="user-round-check"></i><strong>No active mentorship</strong><span>A College Dean-assigned mentor will appear here when support is recorded.</span></div>
+        <div class="student-empty-state"><i data-lucide="user-round-check"></i><strong>No active mentorship</strong><span>Your OCA mentor assignment will appear here.</span></div>
       <?php else: ?>
         <div class="student-mentor-list">
           <?php foreach ($activeMentorships as $mentorship): ?>
@@ -143,7 +145,7 @@
                 <div><dt>Support plan</dt><dd><?= e($mentorship['support_plan'] ?? 'Legacy record: not recorded') ?></dd></div>
                 <div><dt>Target</dt><dd><?= !empty($mentorship['target_completion_date']) ? e(format_date($mentorship['target_completion_date'], 'M j, Y')) : 'Not recorded' ?></dd></div>
               </dl>
-              <small>OCA: <?= e($mentorship['oca_transmittal_reference'] ?? 'Not recorded') ?> &middot; Dean: <?= e($mentorship['dean_assignment_reference'] ?? 'Not recorded') ?></small>
+              <small>OCA assignment: {{ $mentorship['oca_transmittal_reference'] ?? 'Not recorded' }} @if ($mentorship['dean_assignment_reference']) &middot; Historical Dean reference: {{ $mentorship['dean_assignment_reference'] }} @endif</small>
             </article>
           <?php endforeach; ?>
         </div>

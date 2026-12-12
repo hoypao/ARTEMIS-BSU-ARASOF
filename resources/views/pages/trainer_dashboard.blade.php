@@ -96,6 +96,7 @@ if ($pendingAttendanceCount > 0) {
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/modern.css?v=<?= filemtime(public_path('assets/css/modern.css')) ?>">
 <script src="<?= APP_URL ?>/assets/js/shell-scroll.js" defer></script>
 <script src="<?= APP_URL ?>/assets/js/modern.js?v=<?= filemtime(public_path('assets/js/modern.js')) ?>" defer></script>
+@include('partials.section_navigation')
 <style>
   /* `clip` rather than `hidden`: both stop sideways scrolling, but `hidden`
      makes html/body a scroll container, which silently kills position:sticky
@@ -338,20 +339,22 @@ if ($pendingAttendanceCount > 0) {
               $usesPerformanceRubric = $intelligence && ($musicReview || (int) $a['is_dance_application'] === 1);
               $suggestions = \App\Services\AuditionIntelligenceService::supportedRubricSuggestions($videoFindings, $intelligence['video_duration_seconds'] ?? null);
               $rubricScores = is_array($a['rubric_scores'] ?? null) ? $a['rubric_scores'] : [];
+              $reviewKey = $a['application_id'];
+              $auditionDocumentRoute = 'applications.documents.view';
             ?>
-            <article id="review-{{ $a['application_id'] }}" class="trainer-rating-card" data-evaluation-state="<?= e($a['queue_state']) ?>" data-evaluation-search="<?= e(mb_strtolower(implode(' ', [$a['first_name'], $a['last_name'], $a['id_number'], $a['application_code'], $a['audition_call_code'], $a['audition_call_title'], $a['talent_categories']]))) ?>">
+            <article id="review-{{ $reviewKey }}" class="trainer-rating-card" data-evaluation-state="<?= e($a['queue_state']) ?>" data-evaluation-search="<?= e(mb_strtolower(implode(' ', [$a['first_name'], $a['last_name'], $a['id_number'], $a['application_code'], $a['audition_call_code'], $a['audition_call_title'], $a['talent_categories']]))) ?>">
               <div class="evaluation-applicant">
                 <span class="applicant-identity">
                   <strong class="applicant-name">{{ $a['first_name'] }} {{ $a['last_name'] }}</strong>
                   <span class="applicant-reference">{{ $a['audition_call_title'] ?: ($a['talent_categories'] ?: 'Audition application') }} · {{ $a['application_code'] }}</span>
                 </span>
                 <strong class="evaluation-state">{{ $a['trainer_action_label'] }}</strong>
-                <button type="button" class="review-toggle" data-dialog-open aria-haspopup="dialog" aria-controls="auditionReview{{ $a['application_id'] }}" aria-label="Review {{ $a['first_name'] }} {{ $a['last_name'] }}, {{ $a['application_code'] }}">{{ $a['queue_state'] === 'action' ? 'Open review' : 'View details' }} <i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+                <button type="button" class="review-toggle" data-dialog-open aria-haspopup="dialog" aria-controls="auditionReview{{ $reviewKey }}" aria-label="Review {{ $a['first_name'] }} {{ $a['last_name'] }}, {{ $a['application_code'] }}">{{ $a['queue_state'] === 'action' ? 'Open review' : 'View details' }} <i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
               </div>
             </article>
             @push('trainerDialogs')
-            <dialog id="auditionReview{{ $a['application_id'] }}" class="trainer-dialog audition-dialog review-dialog" aria-labelledby="reviewTitle{{ $a['application_id'] }}">
-              <x-review-dialog-header :heading-id="'reviewTitle'.$a['application_id']"
+            <dialog id="auditionReview{{ $reviewKey }}" class="trainer-dialog audition-dialog review-dialog" aria-labelledby="reviewTitle{{ $reviewKey }}">
+              <x-review-dialog-header :heading-id="'reviewTitle'.$reviewKey"
                 :title="trim($a['first_name'].' '.$a['last_name'])"
                 :subtitle="($a['audition_call_title'] ?: 'Audition review').' · '.$a['application_code']">
                 <nav class="review-switcher" aria-label="Applicants in filtered queue" hidden>
@@ -367,44 +370,46 @@ if ($pendingAttendanceCount > 0) {
                   'progressTotal' => count($trainerAuditionStages),
               ])
               <div class="review-dialog-switch trainer-review-switch" role="group" aria-label="Review panels">
-                <button type="button" data-review-pane="evidence" aria-pressed="true" aria-controls="trainerReviewEvidence{{ $a['application_id'] }}"><i data-lucide="files" aria-hidden="true"></i> Evidence</button>
-                <button type="button" data-review-pane="evaluation" aria-pressed="false" aria-controls="trainerReviewEvaluation{{ $a['application_id'] }}"><i data-lucide="clipboard-check" aria-hidden="true"></i> Trainer evaluation</button>
+                <button type="button" data-review-pane="evidence" aria-pressed="true" aria-controls="trainerReviewEvidence{{ $reviewKey }}"><i data-lucide="files" aria-hidden="true"></i> Evidence</button>
+                <button type="button" data-review-pane="evaluation" aria-pressed="false" aria-controls="trainerReviewEvaluation{{ $reviewKey }}"><i data-lucide="clipboard-check" aria-hidden="true"></i> Trainer evaluation</button>
               </div>
               <div class="review-dialog-layout">
-                <section class="review-dialog-pane" id="trainerReviewEvidence{{ $a['application_id'] }}" aria-labelledby="trainerReviewEvidenceTitle{{ $a['application_id'] }}">
-                  <x-review-dialog-pane-heading :heading-id="'trainerReviewEvidenceTitle'.$a['application_id']" icon="files">Application evidence</x-review-dialog-pane-heading>
+                <section class="review-dialog-pane" id="trainerReviewEvidence{{ $reviewKey }}" aria-labelledby="trainerReviewEvidenceTitle{{ $reviewKey }}">
+                  <x-review-dialog-pane-heading :heading-id="'trainerReviewEvidenceTitle'.$reviewKey" icon="files">Application evidence</x-review-dialog-pane-heading>
                   <div class="review-dialog-scroll evaluation-evidence" role="region" tabindex="0" aria-label="Submitted evidence">
                   @php
                     $videoDoc = collect($a['audition_documents'])->first(fn ($doc) => str_contains($doc['document_type'], 'Video'));
-                    $driveUrl = $videoFindings['sourceUrl'] ?? null;
-                    $videoUrl = $driveUrl ?: ($videoDoc ? route('applications.documents.view', ['documentId' => $videoDoc['document_id']]) : null);
+                    $drivePreview = \App\Services\AuditionDriveVideo::previewUrl($videoFindings['sourceUrl'] ?? null);
+                    $driveUrl = $drivePreview ? $videoFindings['sourceUrl'] : null;
+                    $videoUrl = $videoDoc ? route($auditionDocumentRoute, ['documentId' => $videoDoc['document_id']]) : $driveUrl;
                   @endphp
                   <div class="review-dialog-media">
                     <div class="review-dialog-media-heading">
                       <h4>Audition video</h4>
                       @if ($videoUrl)
-                        <a class="review-dialog-media-link" target="_blank" rel="noopener" href="{{ $videoUrl }}">{{ $driveUrl ? 'Open on Drive' : 'Open video' }} <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+                        <a class="review-dialog-media-link" target="_blank" rel="noopener noreferrer" href="{{ $videoUrl }}">{{ $videoDoc ? 'Open video' : 'Open on Drive' }} <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
                       @endif
                     </div>
-                    @if ($videoUrl && !$driveUrl)
+                    @if ($videoDoc)
                       <video controls playsinline preload="none" aria-label="Audition video for {{ $a['first_name'] }} {{ $a['last_name'] }}" src="{{ $videoUrl }}"></video>
                       <p class="review-dialog-video-note" data-video-error role="status" hidden>Video playback is unavailable. Use Open video to try the submitted file.</p>
-                    @elseif ($driveUrl)
-                      <p class="review-dialog-video-note">This video is hosted on Google Drive.</p>
+                    @elseif ($drivePreview)
+                      <iframe data-drive-preview="{{ $drivePreview }}" title="Audition video on Google Drive" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
+                      <p class="review-dialog-video-note">If Drive cannot play the video, check the sharing settings or request an MP4 upload.</p>
                     @else
                       <p class="review-dialog-video-note">No performance video attached.</p>
                     @endif
                   </div>
 
                   <div class="trainer-evidence-tabs" role="tablist" aria-label="Evidence details">
-                    <button type="button" role="tab" id="trainerAiTab{{ $a['application_id'] }}" aria-selected="true" aria-controls="trainerAiPanel{{ $a['application_id'] }}">
+                    <button type="button" role="tab" id="trainerAiTab{{ $reviewKey }}" aria-selected="true" aria-controls="trainerAiPanel{{ $reviewKey }}">
                       <i data-lucide="scan-line" aria-hidden="true"></i> AI notes
                     </button>
-                    <button type="button" role="tab" id="trainerFilesTab{{ $a['application_id'] }}" aria-selected="false" aria-controls="trainerFilesPanel{{ $a['application_id'] }}" tabindex="-1">
+                    <button type="button" role="tab" id="trainerFilesTab{{ $reviewKey }}" aria-selected="false" aria-controls="trainerFilesPanel{{ $reviewKey }}" tabindex="-1">
                       <i data-lucide="files" aria-hidden="true"></i> Supporting files
                     </button>
                   </div>
-                  <div class="trainer-evidence-pane" role="tabpanel" id="trainerAiPanel{{ $a['application_id'] }}" aria-labelledby="trainerAiTab{{ $a['application_id'] }}" tabindex="0">
+                  <div class="trainer-evidence-pane" role="tabpanel" id="trainerAiPanel{{ $reviewKey }}" aria-labelledby="trainerAiTab{{ $reviewKey }}" tabindex="0">
                     @if ($videoDoc || $videoFindings || $driveUrl)
                       @include('partials.trainer_dance_video_review', [
                           'inlineTrainerReview' => true,
@@ -414,13 +419,13 @@ if ($pendingAttendanceCount > 0) {
                       <p class="trainer-video-status">No AI video observations are available for this application.</p>
                     @endif
                   </div>
-                  <div class="trainer-evidence-pane trainer-supporting-evidence" role="tabpanel" id="trainerFilesPanel{{ $a['application_id'] }}" aria-labelledby="trainerFilesTab{{ $a['application_id'] }}" tabindex="0" hidden>
+                  <div class="trainer-evidence-pane trainer-supporting-evidence" role="tabpanel" id="trainerFilesPanel{{ $reviewKey }}" aria-labelledby="trainerFilesTab{{ $reviewKey }}" tabindex="0" hidden>
                     @include('partials.trainer_supporting_evidence')
                   </div>
                   </div>
                 </section>
-                <section class="review-dialog-pane evaluation-marking" id="trainerReviewEvaluation{{ $a['application_id'] }}" aria-labelledby="trainerReviewEvaluationTitle{{ $a['application_id'] }}">
-                  <x-review-dialog-pane-heading :heading-id="'trainerReviewEvaluationTitle'.$a['application_id']" icon="clipboard-check">Trainer evaluation</x-review-dialog-pane-heading>
+                <section class="review-dialog-pane evaluation-marking" id="trainerReviewEvaluation{{ $reviewKey }}" aria-labelledby="trainerReviewEvaluationTitle{{ $reviewKey }}">
+                  <x-review-dialog-pane-heading :heading-id="'trainerReviewEvaluationTitle'.$reviewKey" icon="clipboard-check">Trainer evaluation</x-review-dialog-pane-heading>
                   <div class="review-dialog-scroll trainer-evaluation-fields" role="region" tabindex="0" aria-label="Rubric and evaluator notes">
                     @if ($a['trainer_action_tone'] !== 'action')
                       <p class="trainer-progress-guidance"><i data-lucide="info" aria-hidden="true"></i>{{ $a['trainer_action_text'] }}</p>
@@ -435,7 +440,7 @@ if ($pendingAttendanceCount > 0) {
               <?php if ($a['rating_lock_reason']): ?>
                 <div class="trainer-rating-gate"><i data-lucide="lock-keyhole"></i><div><span>Evaluation form unavailable</span><p><?= e($a['rating_lock_reason']) ?></p></div></div>
               <?php else: ?>
-              <form method="POST" action="<?= e(APP_URL) ?>/trainer/audition/rate" class="trainer-mutation-form trainer-rating-form" id="trainerRatingForm{{ $a['application_id'] }}">
+              <form method="POST" action="<?= e(APP_URL) ?>/trainer/audition/rate" class="trainer-mutation-form trainer-rating-form" id="trainerRatingForm{{ $reviewKey }}">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="application_id" value="<?= (int) $a['application_id'] ?>">
                 <input type="hidden" name="video_revision" value="{{ (int) $a['audition_video_revision'] }}">
@@ -457,12 +462,12 @@ if ($pendingAttendanceCount > 0) {
                       {{ $scoresNeeded ? $scoresNeeded.' '.($scoresNeeded === 1 ? 'score' : 'scores').' to enter' : "Total {$total}/100" }}
                     </span>
                   </div>
-                  <div class="trainer-rubric-columns" aria-hidden="true"><span>Criterion</span><span>Score source</span><span>Score /20</span></div>
+                  <div class="trainer-rubric-columns" aria-hidden="true"><span>Criterion</span><span>Latest AI suggestion</span><span>Trainer score /20</span></div>
                   @foreach ($criteria as $criterion => $criterionLabel)
-                    @php $criterionId = 'rubric-'.$a['application_id'].'-'.$criterion; @endphp
+                    @php $criterionId = 'rubric-'.$reviewKey.'-'.$criterion; @endphp
                     <label class="trainer-rubric-row">
                       <span id="{{ $criterionId }}-label">{{ $criterionLabel }}</span>
-                      <small id="{{ $criterionId }}-source" data-score-source>{{ isset($suggestions[$criterion]) ? 'AI '.$suggestions[$criterion].'/20' : 'Trainer score' }}</small>
+                      <small id="{{ $criterionId }}-source" data-score-source>{{ isset($suggestions[$criterion]) ? 'AI '.$suggestions[$criterion].'/20' : 'No AI suggestion' }}</small>
                       <input type="number" name="rubric_{{ $criterion }}" data-rubric-score data-ai-score="{{ $suggestions[$criterion] ?? '' }}" min="0" max="20" step="0.01" value="{{ $initialScores[$criterion] ?? '' }}" placeholder="—"
                         aria-labelledby="{{ $criterionId }}-label" aria-describedby="{{ $criterionId }}-source" required>
                     </label>
@@ -487,8 +492,8 @@ if ($pendingAttendanceCount > 0) {
                 </div>
                 <?php endif; ?>
                 <div class="flex-1 w-full">
-                  <label class="block text-xs font-medium text-gray-500 mb-1" for="evaluationNotes{{ $a['application_id'] }}">Evaluator notes <span data-note-hint></span></label>
-                  <textarea id="evaluationNotes{{ $a['application_id'] }}" name="remarks" rows="2" placeholder="Record observable strengths, concerns, or requested evidence" class="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm dash-input focus:outline-none resize-y"><?= e($a['remarks'] ?? '') ?></textarea>
+                  <label class="block text-xs font-medium text-gray-500 mb-1" for="evaluationNotes{{ $reviewKey }}">Evaluator notes <span data-note-hint></span></label>
+                  <textarea id="evaluationNotes{{ $reviewKey }}" name="remarks" rows="2" placeholder="Record observable strengths, concerns, or requested evidence" class="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm dash-input focus:outline-none resize-y"><?= e($a['remarks'] ?? '') ?></textarea>
                 </div>
               </form>
               <?php endif; ?>
@@ -496,14 +501,14 @@ if ($pendingAttendanceCount > 0) {
                   @unless ($a['rating_lock_reason'])
                     <footer class="review-dialog-actions">
                       <div class="trainer-review-recommendation">
-                        <label for="trainerRecommendation{{ $a['application_id'] }}">Recommendation</label>
-                        <select id="trainerRecommendation{{ $a['application_id'] }}" name="decision" form="trainerRatingForm{{ $a['application_id'] }}" required>
+                        <label for="trainerRecommendation{{ $reviewKey }}">Recommendation</label>
+                        <select id="trainerRecommendation{{ $reviewKey }}" name="decision" form="trainerRatingForm{{ $reviewKey }}" required>
                           <option value="">Select Pass or Fail</option>
                           <option value="Pass" @selected($a['decision'] === 'Pass')>Pass</option>
                           <option value="Fail" @selected($a['decision'] === 'Fail')>Fail</option>
                         </select>
                       </div>
-                      <button type="submit" form="trainerRatingForm{{ $a['application_id'] }}" data-loading-label="Saving..." class="review-dialog-primary-action"><?= $a['rating_id'] !== null ? 'Update Evaluation' : 'Submit Evaluation' ?></button>
+                      <button type="submit" form="trainerRatingForm{{ $reviewKey }}" data-loading-label="Saving..." class="review-dialog-primary-action"><?= $a['rating_id'] !== null ? 'Update Evaluation' : 'Submit Evaluation' ?></button>
                     </footer>
                   @endunless
                 </section>
@@ -837,6 +842,8 @@ if ($pendingAttendanceCount > 0) {
       video.preload = 'metadata';
       video.load();
     }
+    const drivePreview = dialog.querySelector('[data-drive-preview]');
+    if (drivePreview) drivePreview.src = drivePreview.dataset.drivePreview;
     dialog.scrollTop = 0;
     dialog.querySelector('.dialog-content')?.scrollTo({ top: 0 });
     dialog.querySelector('.evaluation-evidence')?.scrollTo({ top: 0 });
@@ -848,12 +855,12 @@ if ($pendingAttendanceCount > 0) {
     button.addEventListener('click', () => openTrainerDialog(button));
   });
   document.querySelectorAll('.trainer-dialog').forEach(dialog => {
-    const pauseVideo = () => dialog.querySelector('video')?.pause();
-    dialog.addEventListener('cancel', pauseVideo);
-    dialog.querySelector('[data-dialog-close]').addEventListener('click', () => {
-      pauseVideo();
-      dialog.close();
+    dialog.addEventListener('close', () => {
+      if (dialog.open) return;
+      dialog.querySelector('video')?.pause();
+      dialog.querySelector('[data-drive-preview]')?.removeAttribute('src');
     });
+    dialog.querySelector('[data-dialog-close]').addEventListener('click', () => dialog.close());
   });
   document.querySelectorAll('.trainer-review-switch').forEach(switcher => {
     const dialog = switcher.closest('dialog');
@@ -949,9 +956,9 @@ if ($pendingAttendanceCount > 0) {
       errorMessage.hidden = false;
     });
     section.addEventListener('click', function (event) {
-      var link = event.target.closest('a');
-      if (video.error || !link || !link.hash.startsWith('#t=') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      var seconds = Number(link.hash.slice(3));
+      var link = event.target.closest('[data-video-time]');
+      if (video.error || !link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      var seconds = Number(link.dataset.videoTime);
       if (!Number.isFinite(seconds) || seconds < 0) return;
       event.preventDefault();
       video.currentTime = seconds;
@@ -975,24 +982,21 @@ if ($pendingAttendanceCount > 0) {
         var label = row.querySelector('[data-score-source]');
         var valid = input.validity.valid;
         var edited = valid && ai !== '' && input.valueAsNumber !== Number(ai);
+        label.textContent = ai === '' ? 'No AI suggestion' : 'AI ' + ai + '/20';
         if (!valid) {
           scoresNeeded++;
           row.dataset.scoreState = 'needed';
-          label.textContent = ai === '' ? 'Enter score' : 'AI ' + ai + '/20';
         } else if (edited) {
           row.dataset.scoreState = 'trainer';
-          label.textContent = 'Edited · AI ' + ai;
         } else if (ai !== '') {
           row.dataset.scoreState = 'ai';
-          label.textContent = 'AI ' + ai + '/20';
         } else {
           row.dataset.scoreState = 'trainer';
-          label.textContent = 'Trainer score';
         }
         changed = changed || edited;
       });
       notes.required = changed || flag.checked;
-      form.querySelector('[data-note-hint]').textContent = changed ? '· Explain the score change' : flag.checked ? '· Describe the evidence issue' : '';
+      form.querySelector('[data-note-hint]').textContent = changed ? '· Explain the difference from AI' : flag.checked ? '· Describe the evidence issue' : '';
       var complete = scoresNeeded === 0;
       var total = complete ? Number(inputs.reduce(function (sum, input) { return sum + input.valueAsNumber; }, 0).toFixed(2)) : null;
       var status = rubric.querySelector('[data-rubric-total]');

@@ -75,7 +75,7 @@ class HomeController extends Controller
 
         $servicePortal = $isStudent ? '/student/dashboard?tab=applications' : '/login';
         $services = [
-            ['icon' => 'mic-2', 'title' => 'Audition & Recruitment', 'audience' => 'For aspiring student artists', 'desc' => 'Explore an open audition and take your first step toward joining a Resident Performing Arts Group.', 'action' => 'Explore auditions', 'path' => $isStudent ? '/student/dashboard?tab=applications#audition-calls' : '/login?section=auditions'],
+            ['icon' => 'mic-2', 'title' => 'Audition & Recruitment', 'audience' => 'For aspiring student artists', 'desc' => 'Explore an open audition and take your first step toward joining a Resident Performing Arts Group.', 'action' => 'Explore auditions', 'path' => $isStudent ? '/student/dashboard?tab=applications&focus=audition-calls' : '/login?section=auditions'],
             ['icon' => 'wallet', 'title' => 'Student Stipend', 'audience' => 'For eligible RPAG members', 'desc' => 'Support for qualified training and performances, subject to eligibility, approval, and available funds.', 'action' => 'Apply for a stipend', 'path' => $servicePortal],
             ['icon' => 'activity', 'title' => 'PATHFit Exemption', 'audience' => 'For members enrolled in PATHFit', 'desc' => 'Contact OCA about new requests. Previous applications and granted benefits are still available in your workspace.', 'action' => $isStudent ? 'View benefits' : 'Sign in to view benefits', 'path' => $isStudent ? '/student/dashboard?tab=support' : '/login'],
             ['icon' => 'award', 'title' => 'BANTOG Recognition', 'audience' => 'For student achievers in the arts', 'desc' => 'Submit your artistic achievements and supporting records for official recognition and evaluation.', 'action' => 'Apply for recognition', 'path' => $servicePortal],
@@ -96,7 +96,7 @@ class HomeController extends Controller
                 'status' => $ev['status'],
                 'registrationReason' => \App\Services\EventRegistration::closedReason($ev),
                 'registrationMode' => $ev['registration_mode'] ?? 'internal',
-                'sourceUrl' => $ev['source_url'] ?? null,
+                'sourceUrl' => \App\Services\EventRegistration::sourceUrl($ev),
                 'location' => $ev['location'] ?: '',
                 'color' => $ev['color_hex'] ?: '#B11226',
                 'desc' => ($ev['source_key'] ?? '') === 'pssfns3-2026'

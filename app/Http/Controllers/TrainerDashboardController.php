@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 class TrainerDashboardController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $trainer = current_user();
         $pdo = getDB();
@@ -31,7 +31,7 @@ class TrainerDashboardController extends Controller
             "SELECT p.*, u.first_name, u.last_name, u.id_number, u.course
              FROM performer_profiles p
              JOIN users u ON u.user_id = p.user_id
-             WHERE p.trainer_id = :tid
+             WHERE p.trainer_id = :tid AND u.graduation_archived_at IS NULL
              ORDER BY u.last_name, u.first_name"
         );
         $stmt->execute(['tid' => $trainer['user_id']]);
@@ -64,6 +64,7 @@ class TrainerDashboardController extends Controller
              FROM audition_call_evaluators ace
              JOIN audition_calls c ON c.audition_call_id = ace.audition_call_id
              LEFT JOIN applications a ON a.audition_call_id = c.audition_call_id
+                AND EXISTS (SELECT 1 FROM users student WHERE student.user_id = a.user_id AND student.graduation_archived_at IS NULL)
              LEFT JOIN audition_ratings r ON r.application_id = a.application_id AND r.trainer_id = :rating_tid AND r.video_revision = a.audition_video_revision
              WHERE ace.trainer_id = :assigned_tid
              GROUP BY c.audition_call_id
@@ -79,8 +80,9 @@ class TrainerDashboardController extends Controller
             "SELECT DISTINCT tc.name
              FROM performer_talents pt
              JOIN performer_profiles p ON p.profile_id = pt.profile_id
+             JOIN users u ON u.user_id = p.user_id
              JOIN talent_categories tc ON tc.category_id = pt.category_id
-             WHERE p.trainer_id = :tid
+             WHERE p.trainer_id = :tid AND u.graduation_archived_at IS NULL
              ORDER BY tc.name"
         );
         $stmt->execute(['tid' => $trainer['user_id']]);
@@ -100,7 +102,7 @@ class TrainerDashboardController extends Controller
              JOIN performer_profiles p ON p.user_id = a.user_id
              LEFT JOIN application_endorsements e ON e.application_id = a.application_id AND e.trainer_user_id = :tid
              LEFT JOIN application_decision_records d ON d.application_id = a.application_id
-             WHERE p.trainer_id = :tid3
+             WHERE p.trainer_id = :tid3 AND u.graduation_archived_at IS NULL
              ORDER BY a.submitted_at DESC"
         );
         $stmt->execute(['tid' => $trainer['user_id'], 'tid3' => $trainer['user_id']]);
@@ -125,66 +127,13 @@ class TrainerDashboardController extends Controller
         }
         arsort($memberTypeCounts);
 
-        // Audition/Recruitment applicants awaiting a rating — WI-OCA-03 has the
-        // trainer (with RPAG officers) rate and deliberate on every audition
-        // applicant, not just this trainer's own already-assigned members, so
-        // this is intentionally NOT scoped to performer_profiles.trainer_id.
-        // New submissions use application-scoped declarations so a trainer sees
-        // exactly what the applicant declared for this call. The profile list is
-        // retained only as a fallback for pre-workflow legacy records.
-        $stmt = $pdo->prepare(
-            "SELECT a.application_id, a.application_code, a.audition_call_id, a.status, a.current_stage, a.submitted_at, a.audition_video_revision,
-                    c.call_code AS audition_call_code, c.title AS audition_call_title, c.audition_at, c.venue AS audition_venue,
-                    c.registration_opens_at, c.registration_closes_at, c.status AS call_status,
-                    u.user_id, u.first_name, u.last_name, u.id_number, u.course,
-                    COALESCE(GROUP_CONCAT(DISTINCT tc.name ORDER BY d.is_primary DESC, tc.name SEPARATOR ', '),
-                      (SELECT GROUP_CONCAT(DISTINCT legacy_tc.name ORDER BY legacy_tc.name SEPARATOR ', ')
-                       FROM performer_profiles legacy_p JOIN performer_talents legacy_pt ON legacy_pt.profile_id=legacy_p.profile_id
-                       JOIN talent_categories legacy_tc ON legacy_tc.category_id=legacy_pt.category_id WHERE legacy_p.user_id=a.user_id)) AS talent_categories,
-                    MAX(CASE WHEN LOWER(tc.name) LIKE '%dance%' THEN 1 ELSE 0 END) AS is_dance_application,
-                    r.rating_id, r.score, r.rubric_scores, r.decision, r.remarks, r.intelligence_review, r.rated_at
-             FROM applications a
-             JOIN application_types t ON t.type_id = a.type_id
-             JOIN users u ON u.user_id = a.user_id
-             LEFT JOIN application_talent_declarations d ON d.application_id = a.application_id
-             LEFT JOIN talent_categories tc ON tc.category_id = d.category_id
-              LEFT JOIN audition_ratings r ON r.application_id = a.application_id AND r.trainer_id = :tid AND r.video_revision = a.audition_video_revision
-              LEFT JOIN audition_calls c ON c.audition_call_id = a.audition_call_id
-              WHERE t.code = 'audition_recruitment'
-                AND (a.audition_call_id IS NULL OR EXISTS (
-                    SELECT 1 FROM audition_call_evaluators ace
-                    WHERE ace.audition_call_id = a.audition_call_id AND ace.trainer_id = :assigned_tid
-                ))
-             GROUP BY a.application_id
-             ORDER BY (r.rating_id IS NULL) DESC, a.submitted_at DESC"
-        );
-        $stmt->execute(['tid' => $trainer['user_id'], 'assigned_tid' => $trainer['user_id']]);
-        $auditionApplications = $stmt->fetchAll();
-        $auditionReplacementAlerts = array_column(AuditionVideoNotifications::forTrainer((int) $trainer['user_id']), null, 'applicationId');
-        $auditionDocumentsByApp = [];
-        $auditionIntelligenceByApp = [];
-        if ($auditionApplications) {
-            $applicationIds = array_map('intval', array_column($auditionApplications, 'application_id'));
-            $placeholders = implode(',', array_fill(0, count($applicationIds), '?'));
-            $stmt = $pdo->prepare("SELECT document_id,application_id,document_type,file_name,file_type FROM application_documents WHERE application_id IN ($placeholders) AND superseded_at IS NULL AND document_type IN ('Unstructured Performer Résumé','Dancer Professional Presentation Photo','Dance Audition Video','Music Audition Video','Dance Audition Video (minimum 1 minute)') ORDER BY uploaded_at");
-            $stmt->execute($applicationIds);
-            foreach ($stmt->fetchAll() as $document) $auditionDocumentsByApp[(int) $document['application_id']][] = $document;
-
-            $stmt = $pdo->prepare("SELECT * FROM audition_intelligence_assessments WHERE application_id IN ($placeholders)");
-            $stmt->execute($applicationIds);
-            foreach ($stmt->fetchAll() as $assessment) {
-                foreach (['resume_findings','presentation_findings','video_findings'] as $field) {
-                    $assessment[$field] = json_decode($assessment[$field] ?: 'null', true);
-                }
-                $auditionIntelligenceByApp[(int) $assessment['application_id']] = $assessment;
-            }
-        }
+        $trainerId = (int) $trainer['user_id'];
+        $auditionApplications = $this->auditionApplications($pdo, $trainerId);
+        $auditionReplacementAlerts = array_column(AuditionVideoNotifications::forTrainer($trainerId), null, 'applicationId');
         $auditionPendingCount = 0;
         $auditionRecordedCount = 0;
         $auditionWaitingCount = 0;
         foreach ($auditionApplications as &$aa) {
-            $aa['audition_documents'] = $auditionDocumentsByApp[(int) $aa['application_id']] ?? [];
-            $aa['intelligence'] = $auditionIntelligenceByApp[(int) $aa['application_id']] ?? null;
             $aa['rubric_scores'] = json_decode($aa['rubric_scores'] ?: 'null', true);
             $aa['rating_lock_reason'] = audition_rating_lock_reason($aa);
             $aa['is_legacy'] = $aa['audition_call_id'] === null;
@@ -369,7 +318,8 @@ class TrainerDashboardController extends Controller
                  FROM applications a
                  JOIN application_types t ON t.type_id = a.type_id
                  JOIN performer_profiles p ON p.user_id = a.user_id
-                 WHERE a.application_id = :aid AND p.trainer_id = :tid FOR UPDATE"
+                 JOIN users u ON u.user_id = a.user_id
+                 WHERE a.application_id = :aid AND p.trainer_id = :tid AND u.graduation_archived_at IS NULL FOR UPDATE"
             );
             $key = ['aid' => $applicationId, 'tid' => $trainer['user_id']];
             $stmt->execute($key);
@@ -408,12 +358,77 @@ class TrainerDashboardController extends Controller
     }
 
     /** Records/updates this trainer's score, Pass/Fail decision, and remarks for an audition/recruitment applicant (WI-OCA-03). */
+    private function auditionApplications(\PDO $pdo, int $trainerId): array
+    {
+        // Audition/Recruitment applicants awaiting a rating — WI-OCA-03 has the
+        // trainer (with RPAG officers) rate and deliberate on every audition
+        // applicant, not just this trainer's own already-assigned members, so
+        // this is intentionally NOT scoped to performer_profiles.trainer_id.
+        // New submissions use application-scoped declarations so a trainer sees
+        // exactly what the applicant declared for this call. The profile list is
+        // retained only as a fallback for pre-workflow legacy records.
+        $stmt = $pdo->prepare(
+            "SELECT a.application_id, a.application_code, a.audition_call_id, a.status, a.current_stage, a.submitted_at, a.audition_video_revision,
+                    c.call_code AS audition_call_code, c.title AS audition_call_title, c.audition_at, c.venue AS audition_venue,
+                    c.registration_opens_at, c.registration_closes_at, c.status AS call_status,
+                    u.user_id, u.first_name, u.last_name, u.id_number, u.course,
+                    COALESCE(GROUP_CONCAT(DISTINCT tc.name ORDER BY d.is_primary DESC, tc.name SEPARATOR ', '),
+                      (SELECT GROUP_CONCAT(DISTINCT legacy_tc.name ORDER BY legacy_tc.name SEPARATOR ', ')
+                       FROM performer_profiles legacy_p JOIN performer_talents legacy_pt ON legacy_pt.profile_id=legacy_p.profile_id
+                       JOIN talent_categories legacy_tc ON legacy_tc.category_id=legacy_pt.category_id WHERE legacy_p.user_id=a.user_id)) AS talent_categories,
+                    MAX(CASE WHEN LOWER(tc.name) LIKE '%dance%' THEN 1 ELSE 0 END) AS is_dance_application,
+                    r.rating_id, r.score, r.rubric_scores, r.decision, r.remarks, r.intelligence_review, r.rated_at
+             FROM applications a
+             JOIN application_types t ON t.type_id = a.type_id
+             JOIN users u ON u.user_id = a.user_id
+             LEFT JOIN application_talent_declarations d ON d.application_id = a.application_id
+             LEFT JOIN talent_categories tc ON tc.category_id = d.category_id
+              LEFT JOIN audition_ratings r ON r.application_id = a.application_id AND r.trainer_id = :tid AND r.video_revision = a.audition_video_revision
+              LEFT JOIN audition_calls c ON c.audition_call_id = a.audition_call_id
+              WHERE t.code = 'audition_recruitment' AND u.graduation_archived_at IS NULL
+                AND (a.audition_call_id IS NULL OR EXISTS (
+                    SELECT 1 FROM audition_call_evaluators ace
+                    WHERE ace.audition_call_id = a.audition_call_id AND ace.trainer_id = :assigned_tid
+                ))
+             GROUP BY a.application_id
+             ORDER BY (r.rating_id IS NULL) DESC, a.submitted_at DESC"
+        );
+        $stmt->execute(['tid' => $trainerId, 'assigned_tid' => $trainerId]);
+        $auditionApplications = $stmt->fetchAll();
+        $auditionDocumentsByApp = [];
+        $auditionIntelligenceByApp = [];
+        if ($auditionApplications) {
+            $applicationIds = array_map('intval', array_column($auditionApplications, 'application_id'));
+            $placeholders = implode(',', array_fill(0, count($applicationIds), '?'));
+            $stmt = $pdo->prepare("SELECT document_id,application_id,document_type,file_name,file_type FROM application_documents WHERE application_id IN ($placeholders) AND superseded_at IS NULL AND document_type IN ('Unstructured Performer Résumé','Dancer Professional Presentation Photo','Dance Audition Video','Music Audition Video','Dance Audition Video (minimum 1 minute)') ORDER BY uploaded_at");
+            $stmt->execute($applicationIds);
+            foreach ($stmt->fetchAll() as $document) $auditionDocumentsByApp[(int) $document['application_id']][] = $document;
+
+            $stmt = $pdo->prepare("SELECT * FROM audition_intelligence_assessments WHERE application_id IN ($placeholders)");
+            $stmt->execute($applicationIds);
+            foreach ($stmt->fetchAll() as $assessment) {
+                foreach (['resume_findings','presentation_findings','video_findings'] as $field) {
+                    $assessment[$field] = json_decode($assessment[$field] ?: 'null', true);
+                }
+                $auditionIntelligenceByApp[(int) $assessment['application_id']] = $assessment;
+            }
+        }
+        foreach ($auditionApplications as &$application) {
+            $id = (int) $application['application_id'];
+            $application['audition_documents'] = $auditionDocumentsByApp[$id] ?? [];
+            $application['intelligence'] = $auditionIntelligenceByApp[$id] ?? null;
+        }
+
+        return $auditionApplications;
+    }
+
     public function rateAudition(Request $request)
     {
         $trainer = current_user();
-        $pdo = getDB();
-
         $applicationId = (int) $request->input('application_id', 0);
+        abort_if($request->boolean('practice'), 404);
+        $connection = DB::connection();
+        $pdo = $connection->getPdo();
         $videoRevision = (int) $request->input('video_revision', 1);
         $score = trim((string) $request->input('score', ''));
         $decision = $request->input('decision', '');
@@ -529,11 +544,14 @@ class TrainerDashboardController extends Controller
             'intelligence_review' => $intelligenceReview !== '' ? $intelligenceReview : null,
             'intelligence_reviewed_at' => $intelligenceReview !== '' ? date('Y-m-d H:i:s') : null,
         ];
-        $saved = DB::transaction(function () use ($pdo, $auditionApplication, $applicationId, $videoRevision, $rating) {
-            $current = DB::table('applications')->where('application_id', $applicationId)->lockForUpdate()->first();
+        $saved = $connection->transaction(function () use ($pdo, $connection, $auditionApplication, $applicationId, $videoRevision, $rating) {
+            $current = $connection->table('applications')->where('application_id', $applicationId)->lockForUpdate()->first();
             if (!$current || (int) $current->audition_video_revision !== $videoRevision
                 || $current->status !== $auditionApplication['status']
                 || (int) $current->current_stage !== (int) $auditionApplication['current_stage']) {
+                return false;
+            }
+            if ($connection->table('users')->where('user_id', $current->user_id)->lockForUpdate()->first(['graduation_archived_at'])->graduation_archived_at !== null) {
                 return false;
             }
             $stmt = $pdo->prepare(

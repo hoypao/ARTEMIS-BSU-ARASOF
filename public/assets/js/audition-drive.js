@@ -35,9 +35,9 @@
   form.addEventListener('submit', event => {
     for (const { input, link, label } of attachments) {
       if (link.disabled || !link.value) continue;
-      const message = !driveFileLink.test(link.value)
+      const message = !driveFileLink.test(link.value.trim())
         ? `Use the Google Drive file link for the ${label}.`
-        : !input.files.length ? `Attach the same ${label} above so ARTEMIS can review it.` : '';
+        : label === 'photo' && !input.files.length ? 'Attach the same photo above so ARTEMIS can review it.' : '';
       if (!message) continue;
       event.preventDefault();
       event.stopImmediatePropagation();

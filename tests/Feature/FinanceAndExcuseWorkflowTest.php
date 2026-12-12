@@ -366,6 +366,44 @@ class FinanceAndExcuseWorkflowTest extends TestCase
         }
     }
 
+    public function test_oca_can_review_pending_trainer_attendance_beyond_the_first_page(): void
+    {
+        $studentId = (int) DB::table('users')->where('role', 'student')->where('status', 'active')->value('user_id');
+        $trainerId = (int) DB::table('users')->where('role', 'trainer')->where('status', 'active')->value('user_id');
+        $adminId = (int) DB::table('users')->where('role', 'admin')->where('status', 'active')->value('user_id');
+        $typeId = (int) DB::table('application_types')->where('code', 'stipend')->value('type_id');
+        $code = 'APP-' . now()->year . '-' . random_int(100000, 999999);
+        $applicationId = DB::table('applications')->insertGetId([
+            'application_code' => $code, 'user_id' => $studentId, 'type_id' => $typeId,
+            'status' => 'Evaluation', 'current_stage' => 2,
+        ], 'application_id');
+        $oldestReference = $code . '-oldest';
+        $attendanceId = DB::table('stipend_attendance_entries')->insertGetId([
+            'application_id' => $applicationId, 'student_user_id' => $studentId, 'trainer_user_id' => $trainerId,
+            'activity_date' => now()->toDateString(), 'activity_type' => 'Training', 'hours_rendered' => 2.5,
+            'evidence_reference' => $oldestReference, 'verification_status' => 'Submitted',
+            'recorded_by' => $trainerId, 'updated_at' => '2037-01-01 00:00:00',
+        ], 'attendance_id');
+        DB::table('stipend_attendance_entries')->insert(array_map(fn ($index) => [
+            'application_id' => $applicationId, 'student_user_id' => $studentId, 'trainer_user_id' => $trainerId,
+            'activity_date' => now()->toDateString(), 'activity_type' => 'Training', 'hours_rendered' => 1,
+            'evidence_reference' => $code . '-' . $index, 'verification_status' => 'Submitted',
+            'recorded_by' => $trainerId, 'updated_at' => '2037-01-02 00:00:00',
+        ], range(1, 30)));
+
+        $this->withSession(['user' => $this->sessionUser($adminId)])
+            ->get('/admin/dashboard?section=finance')->assertOk()
+            ->assertSee('aria-label="Trainer attendance queue pages"', false)->assertDontSee($oldestReference);
+        $this->get('/admin/dashboard?section=finance&stipend_attendance_page=2')
+            ->assertOk()->assertSee($oldestReference);
+        $this->post('/admin/finance/stipend-attendance/review', ['attendance_id' => $attendanceId, 'decision' => 'Verified'])
+            ->assertSessionHas('flash.success');
+        $this->assertDatabaseHas('stipend_attendance_entries', [
+            'attendance_id' => $attendanceId, 'verification_status' => 'Verified', 'verified_by' => $adminId,
+        ]);
+        $this->assertDatabaseHas('stipend_disbursements', ['application_id' => $applicationId, 'computed_amount' => 150]);
+    }
+
     public function test_stipend_approval_uses_verified_attendance_instead_of_claimed_hours(): void
     {
         $studentId = (int) DB::table('users')->where('role', 'student')->where('status', 'active')->value('user_id');
@@ -455,7 +493,7 @@ class FinanceAndExcuseWorkflowTest extends TestCase
         $this->assertDatabaseHas('benefit_records', ['application_id' => $applicationId, 'amount' => 210]);
     }
 
-    public function test_official_excuse_letter_requires_registration_lead_time_and_complete_authority_references(): void
+    public function test_oca_releases_excuse_letter_and_adviser_only_acknowledges_receipt(): void
     {
         $studentIds = DB::table('users')->where('role', 'student')->where('status', 'active')->orderBy('user_id')->limit(2)->pluck('user_id');
         $studentId = (int) $studentIds->first();
@@ -489,17 +527,16 @@ class FinanceAndExcuseWorkflowTest extends TestCase
 
         $this->post('/admin/academic/excuse-requests', [
             'request_id' => $record->request_id, 'decision' => 'Approved',
-            'communication_reference' => 'OCA-COM-' . uniqid(), 'vcaa_reference' => 'VCAA-' . uniqid(),
-            'chancellor_reference' => 'CHAN-' . uniqid(), 'dean_transmittal_reference' => 'DEAN-' . uniqid(),
+            'communication_reference' => 'OCA-COM-' . uniqid(),
             'catchup_plan' => 'Student coordinates missed work with the faculty member after the official event.',
             'oca_note' => 'Required references verified.',
         ])->assertSessionHas('flash.success');
         $url = route('academic.excuse.show', ['requestId' => $record->request_id], false);
-        $this->withSession(['user' => $this->sessionUser($studentId)])->get($url)->assertOk()->assertSee($classDetails);
+        $this->withSession(['user' => $this->sessionUser($studentId)])->get($url)->assertOk()->assertSee('Print / Save PDF');
         if ($otherStudentId !== $studentId) {
             $this->withSession(['user' => $this->sessionUser($otherStudentId)])->get($url)->assertForbidden();
         }
-        $this->withSession(['user' => $this->sessionUser($adminId)])->get($url)->assertOk();
+        $this->withSession(['user' => $this->sessionUser($adminId)])->get($url)->assertOk()->assertSee('OCA decision record')->assertSee('Print / Save PDF');
         config(['mail.default'=>'array']);
         $transport = app('mailer')->getSymfonyTransport();
         $this->post('/admin/academic/excuse-requests/forward', [
@@ -510,10 +547,24 @@ class FinanceAndExcuseWorkflowTest extends TestCase
         preg_match('~/adviser/letter/[a-f0-9]{64}~', $message->getTextBody(), $match);
         $this->assertNotEmpty($match);
         $this->flushSession();
-        $this->get($match[0])->assertOk()->assertSee($classDetails)->assertSee('Acknowledge receipt');
-        $this->assertDatabaseHas('excuse_letter_requests',['request_id'=>$record->request_id,'acknowledged_at'=>null]);
-        $this->post($match[0])->assertRedirect();
-        $this->get($match[0])->assertOk()->assertSee('Receipt acknowledged');
+        $receiptLink = $match[0];
+        $this->get($receiptLink)->assertOk()->assertSee($classDetails)->assertSee('Acknowledge receipt')
+            ->assertDontSee('Approve class excuse');
+        $this->post($receiptLink)->assertRedirect();
+        $this->post($receiptLink)->assertRedirect();
+        $this->get($receiptLink)->assertOk()->assertSee('Receipt acknowledged');
+
+        $updated = DB::table('excuse_letter_requests')->where('request_id', $record->request_id)->first();
+        $this->assertSame('Approved', $updated->status);
+        $this->assertNotNull($updated->acknowledged_at);
+        $this->assertNull($updated->adviser_decision);
+        $this->assertSame(0, DB::table('excuse_letter_adviser_reviews')->where('request_id', $record->request_id)->count());
+        $this->assertDatabaseHas('academic_accommodations', [
+            'accommodation_id' => $updated->accommodation_id,
+            'excuse_status' => 'Acknowledged',
+            'chancellor_reference' => '',
+            'dean_transmittal_reference' => '',
+        ]);
         $this->get('/adviser/letter/'.str_repeat('0',64))->assertNotFound();
     }
 

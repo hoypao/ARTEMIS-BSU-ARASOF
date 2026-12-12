@@ -1013,7 +1013,7 @@ class FinanceWorkflowController extends Controller
                 return $this->adminFinanceRedirect();
             }
             if ($next === 'OCA Verified' && ((float) $record['verified_hours'] <= 0 || $committeeReference === '' || $authorityReference === '')) {
-                flash_set('error', 'Verified hours, evaluation-committee reference, and authority reference are required.');
+                flash_set('error', 'Verified hours, the OCA evaluation reference, and the OCA decision reference are required.');
                 return $this->adminFinanceRedirect();
             }
             if ($next === 'Released' && ($paymentReference === '' || !strtotime($paymentDate))) {

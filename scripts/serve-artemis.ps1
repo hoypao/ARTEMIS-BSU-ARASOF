@@ -15,11 +15,19 @@ $xamppBin = 'C:\xampp\mysql\bin'
 $previousScanDirectory = $env:PHP_INI_SCAN_DIR
 $server = $null
 $publicUrl = if ($BindAddress -eq '127.0.0.1') { "http://localhost:$Port" } else { "http://$($BindAddress):$Port" }
+$router = Join-Path $projectRoot 'vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
 
 function Test-ArtemisDatabase {
     $report = & $PhpBinary $artisan artemis:health --json | Out-String | ConvertFrom-Json
-    return @($report.checks | Where-Object { $_.check -eq 'Database connection' -and $_.status -eq 'pass' }).Count -eq 1 -and
+    $healthy = @($report.checks | Where-Object { $_.check -eq 'Database connection' -and $_.status -eq 'pass' }).Count -eq 1 -and
         @($report.checks | Where-Object { $_.check -eq 'Database/schema' -and $_.status -eq 'fail' }).Count -eq 0
+    if (-not $healthy) { return $false }
+
+    $databaseName = & $PhpBinary -r 'require ''vendor/autoload.php''; $app = require ''bootstrap/app.php''; $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo \Illuminate\Support\Facades\DB::selectOne(''SELECT DATABASE() AS name'')->name;'
+    if ($LASTEXITCODE -ne 0 -or $databaseName -ne 'artemis_db') {
+        throw 'The local ARTEMIS portal requires the artemis_db connection. Check DB_DATABASE and DB_URL.'
+    }
+    return $true
 }
 
 function Test-XamppDatabase {
@@ -107,19 +115,23 @@ try {
 
     $workers = Get-CimInstance Win32_Process -Filter ("Name='{0}'" -f (Split-Path -Leaf $PhpBinary))
     foreach ($queue in @('audition-video', 'academic-grade')) {
-        $worker = $workers | Where-Object { $_.CommandLine -like "*$artisan* queue:work $queue *" } | Select-Object -First 1
+        $worker = $workers | Where-Object {
+            $_.CommandLine -like "*$artisan* queue:work $queue *" -and
+                $_.CommandLine -notmatch 'artemis\.(workspace=defense|worker=local-test-auditions)'
+        } | Select-Object -First 1
         if ($worker) { continue }
+        $workerLog = "$queue-worker"
         $workerStart = @{
             FilePath = $PhpBinary
             ArgumentList = '"{0}" queue:work {1} --sleep=2' -f $artisan, $queue
             WorkingDirectory = $projectRoot
             WindowStyle = 'Hidden'
             PassThru = $true
-            RedirectStandardOutput = Join-Path $logDir "$queue-worker.log"
-            RedirectStandardError = Join-Path $logDir "$queue-worker-error.log"
+            RedirectStandardOutput = Join-Path $logDir "$workerLog.log"
+            RedirectStandardError = Join-Path $logDir "$workerLog-error.log"
         }
         $workerProcess = Start-Process @workerStart
-        if ($workerProcess.WaitForExit(1000)) { throw "The $queue worker stopped during startup. Check $logDir\$queue-worker-error.log." }
+        if ($workerProcess.WaitForExit(1000)) { throw "The $queue worker stopped during startup. Check $logDir\$workerLog-error.log." }
     }
     Write-Host '[READY] Audition and grade review workers available.'
 
@@ -132,24 +144,24 @@ try {
         throw "Port $Port is in use, and its ARTEMIS login page did not respond. Check the process using that port."
     }
 
-    $router = Join-Path $projectRoot 'vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
+    $serverLog = "local-$Port"
     $serverStart = @{
         FilePath = $PhpBinary
         ArgumentList = '-S {0}:{1} "{2}"' -f $BindAddress, $Port, $router
         WorkingDirectory = Join-Path $projectRoot 'public'
         WindowStyle = 'Hidden'
         PassThru = $true
-        RedirectStandardOutput = Join-Path $logDir "local-$Port.log"
-        RedirectStandardError = Join-Path $logDir "local-$Port-error.log"
+        RedirectStandardOutput = Join-Path $logDir "$serverLog.log"
+        RedirectStandardError = Join-Path $logDir "$serverLog-error.log"
     }
     $server = Start-Process @serverStart
     $deadline = (Get-Date).AddSeconds(25)
     do {
-        if ($server.HasExited) { throw "The ARTEMIS web server stopped during startup. Check $logDir\local-$Port-error.log." }
+        if ($server.HasExited) { throw "The ARTEMIS web server stopped during startup. Check $logDir\$serverLog-error.log." }
         Start-Sleep -Milliseconds 500
         $webReady = Test-ArtemisHttp
     } until ($webReady -or (Get-Date) -ge $deadline)
-    if (-not $webReady) { throw "The ARTEMIS login page did not respond. Check $logDir\local-$Port-error.log." }
+    if (-not $webReady) { throw "The ARTEMIS login page did not respond. Check $logDir\$serverLog-error.log." }
 
     Write-Host "[READY] ARTEMIS is running at $publicUrl"
     if (-not $NoBrowser) { Start-Process $publicUrl }

@@ -4,6 +4,12 @@ namespace App\Services;
 
 final class EventSchedule
 {
+    public static function needsCloseout(array $event, string $today): bool
+    {
+        return in_array($event['status'], ['Upcoming', 'Ongoing'], true)
+            && max($event['event_date'], $event['event_end_date'] ?? $event['event_date']) < $today;
+    }
+
     public static function campusLabel(array $event): string
     {
         $location=trim((string)($event['location']??''));
@@ -26,8 +32,8 @@ final class EventSchedule
     public static function ordered(array $events, string $today): array
     {
         usort($events, function ($a, $b) use ($today) {
-            $aUpcoming = in_array($a['status'], ['Upcoming', 'Ongoing'], true) && ($a['event_end_date'] ?? $a['event_date']) >= $today;
-            $bUpcoming = in_array($b['status'], ['Upcoming', 'Ongoing'], true) && ($b['event_end_date'] ?? $b['event_date']) >= $today;
+            $aUpcoming = in_array($a['status'], ['Upcoming', 'Ongoing'], true) && !self::needsCloseout($a, $today);
+            $bUpcoming = in_array($b['status'], ['Upcoming', 'Ongoing'], true) && !self::needsCloseout($b, $today);
 
             // The published calendar reads forward; its archive reads backward.
             // This keeps the nearest upcoming schedule at the top, then the most

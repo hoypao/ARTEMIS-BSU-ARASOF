@@ -8,7 +8,7 @@
   var busy = false;
   function showMessage(text) { message.textContent = text; }
   function setBusy(value) { busy = value; form.querySelector('button[type="submit"]').disabled = value; document.querySelectorAll('[data-gallery-manage]').forEach(function (button) { if (value) { button.dataset.previousDisabled = String(button.disabled); button.disabled = true; } else { button.disabled = button.dataset.previousDisabled === 'true'; } }); }
-  function refresh() { window.location.assign(form.action.replace(/\/admin\/landing-gallery$/, '/admin/dashboard?section=settings#landingGalleryManager')); }
+  function refresh() { window.location.assign(form.action.replace(/\/admin\/landing-gallery$/, '/admin/dashboard?section=settings&focus=gallery')); }
   file.addEventListener('change', function () {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     var image = file.files[0];

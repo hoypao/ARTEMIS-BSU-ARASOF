@@ -23,7 +23,7 @@
       <dl>
         <div>
           <dt>Stipend</dt>
-          <dd>Qualified members can apply after two consecutive active semesters. Verified participation, academic eligibility, approval, and available funds are required.</dd>
+          <dd>Active undergraduate RPAG members can apply after two consecutive active semesters. Applicants need key performer roles in competitions and no failing grades during those semesters. Approved stipend is ₱60 per verified hour of qualifying training or performance, subject to available funds.</dd>
         </div>
         <div>
           <dt>PATHFit exemption</dt>

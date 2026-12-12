@@ -75,7 +75,7 @@
 
 
 
-        <form method="POST" action="<?= e(APP_URL) ?>/login{{ request()->query('section') === 'auditions' ? '?section=auditions' : '' }}" id="loginForm" class="flex flex-col gap-4" novalidate>
+        <form method="POST" action="{{ route('login', $signInQuery) }}" id="loginForm" class="flex flex-col gap-4" novalidate>
           <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
           <div>
             <label for="email" class="mb-1.5 block">Email address</label>

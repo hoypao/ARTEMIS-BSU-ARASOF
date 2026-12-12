@@ -47,9 +47,11 @@ class AuditionIntelligenceWorkflowTest extends TestCase
         foreach (['photo', 'video'] as $label) {
             $this->post('/applications/apply', ['type_id' => $type, "audition_{$label}_link" => 'https://drive.google.com/drive/folders/abc'])
                 ->assertSessionHas('flash.error', "Use the Google Drive file link for the submitted {$label}.");
-            $this->post('/applications/apply', ['type_id' => $type, "audition_{$label}_link" => 'https://drive.google.com/file/d/abc/view'])
-                ->assertSessionHas('flash.error', "Attach the same {$label} so ARTEMIS can review the evidence linked from Drive.");
         }
+        $this->post('/applications/apply', ['type_id' => $type, 'audition_photo_link' => 'https://drive.google.com/file/d/abc/view'])
+            ->assertSessionHas('flash.error', 'Attach the same photo so ARTEMIS can review the evidence linked from Drive.');
+        $this->post('/applications/apply', ['type_id' => $type, 'audition_video_link' => 'https://drive.google.com/file/d/abc/view'])
+            ->assertSessionHas('flash.error', 'Please select an approved audition call that is currently open for registration.');
     }
 
     public function test_upload_progress_request_receives_an_inline_validation_error(): void

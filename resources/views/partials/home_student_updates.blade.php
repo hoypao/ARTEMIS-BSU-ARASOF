@@ -23,7 +23,7 @@
                   <p class="home-event-meta"><i data-lucide="map-pin" aria-hidden="true"></i><span title="<?= e($ev['location']??'') ?>"><?= e(\App\Services\EventSchedule::campusLabel($ev)) ?></span></p>
                 </div>
               </div>
-              <div class="home-event-actions"><button type="button" class="event-peek-trigger" aria-label="View details: <?= e($ev['title']) ?>">View event details <i data-lucide="arrow-right" aria-hidden="true"></i></button><?php if (!empty($ev['source_url']) && preg_match('~^https?://~i',$ev['source_url'])): ?><a href="<?= e($ev['source_url']) ?>" target="_blank" rel="noopener noreferrer">Official event page <i data-lucide="arrow-up-right" aria-hidden="true"></i></a><?php endif; ?></div>
+              <div class="home-event-actions"><button type="button" class="event-peek-trigger" aria-label="View details: <?= e($ev['title']) ?>">View event details <i data-lucide="arrow-right" aria-hidden="true"></i></button><?php if (!empty($evJs['sourceUrl']) && preg_match('~^https?://~i',$evJs['sourceUrl'])): ?><a href="<?= e($evJs['sourceUrl']) ?>" target="_blank" rel="noopener noreferrer">Official event page <i data-lucide="arrow-up-right" aria-hidden="true"></i></a><?php endif; ?></div>
             </article>
           <?php endforeach; ?>
         </div>

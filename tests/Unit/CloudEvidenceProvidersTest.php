@@ -61,10 +61,12 @@ class CloudEvidenceProvidersTest extends TestCase
     private function feedback(): array
     {
         $scores = ['timing' => 17, 'technique' => 16, 'coordination' => 17, 'musicality' => 18, 'stage_presence' => 16];
+        $observations = array_map(fn ($criterion) => ['criterion' => $criterion, 'timestampSeconds' => 12, 'evidence' => 'Visible movement supports this criterion'], array_keys($scores));
+        $observations[] = ['criterion' => 'musicality', 'timestampSeconds' => 16, 'evidence' => 'The dancer pauses as the audible phrase resolves.'];
         return ['sufficientEvidence' => true, 'rubricScores' => $scores,
             'summary' => 'Visible movement and audible music support these provisional observations.',
             'strengths' => ['[00:12] Clear movement control'], 'improvements' => ['[00:14] Refine the transition'], 'confidence' => 72,
-            'observations' => array_map(fn ($criterion) => ['criterion' => $criterion, 'timestampSeconds' => 12, 'evidence' => 'Visible movement supports this criterion'], array_keys($scores))];
+            'observations' => $observations];
     }
 
     private function fakeGemini(array $feedback, string $state = 'ACTIVE'): void
@@ -101,17 +103,19 @@ class CloudEvidenceProvidersTest extends TestCase
         $this->assertSame(84.0, $result['findings']['aiScore']);
         $this->assertSame('gemini', $result['findings']['provider']);
         $this->assertNull($result['findings']['frameCount']);
-        $this->assertCount(5, $result['findings']['observations']);
+        $this->assertCount(6, $result['findings']['observations']);
         $this->assertArrayNotHasKey('decision', $result);
         Http::assertSent(fn ($request) => $request->url() === self::API.'/v1beta/interactions'
             && $request['store'] === false && $request['input'][0]['type'] === 'video'
+            && $request['input'][0]['processing']['fps'] === 4
+            && $request->hasHeader('Api-Revision', '2026-05-20')
             && isset($request['response_format']['schema']) && $request->hasHeader('x-goog-api-key', 'fake-key'));
         Http::assertSent(fn ($request) => $request->method() === 'DELETE' && $request->url() === self::API.'/v1beta/files/test-video');
     }
 
     public static function invalidFeedbackCases(): array
     {
-        return array_map(fn ($case) => [$case], ['score', 'timestamp', 'criterion', 'insufficient', 'blank']);
+        return array_map(fn ($case) => [$case], ['score', 'timestamp', 'criterion', 'insufficient', 'blank', 'repeated musicality timestamp']);
     }
 
     #[DataProvider('invalidFeedbackCases')]
@@ -120,7 +124,8 @@ class CloudEvidenceProvidersTest extends TestCase
         $data = $this->feedback();
         if ($case === 'score') $data['rubricScores']['timing'] = 99;
         if ($case === 'timestamp') $data['observations'][0]['timestampSeconds'] = 999;
-        if ($case === 'criterion') array_pop($data['observations']);
+        if ($case === 'criterion') unset($data['observations'][0]);
+        if ($case === 'repeated musicality timestamp') $data['observations'][5]['timestampSeconds'] = 12;
         if ($case === 'insufficient') $data['sufficientEvidence'] = false;
         if ($case === 'blank') $data['summary'] = '123';
         $this->fakeGemini($data);

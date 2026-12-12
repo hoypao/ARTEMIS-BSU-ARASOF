@@ -16,7 +16,7 @@
               $icon = str_contains($fileType, 'Video') ? 'video' : (str_contains($fileType, 'Photo') ? 'image' : 'file-text');
           @endphp
           <li>
-            <a href="{{ route('applications.documents.view', ['documentId' => $document['document_id']]) }}" target="_blank" rel="noopener">
+            <a href="{{ route($auditionDocumentRoute ?? 'applications.documents.view', ['documentId' => $document['document_id']]) }}" target="_blank" rel="noopener">
               <span class="supporting-file-icon"><i data-lucide="{{ $icon }}" aria-hidden="true"></i></span>
               <span><strong>{{ $fileType }}</strong>@if ($document['file_name'])<small>{{ $document['file_name'] }}</small>@endif</span>
               <i data-lucide="arrow-up-right" aria-hidden="true"></i>

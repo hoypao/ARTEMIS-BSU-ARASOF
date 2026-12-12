@@ -18,6 +18,13 @@
     <?php foreach ([['Full name', $fullName], ['Student ID', $user['id_number'] ?? 'Not recorded'], ['Course & year', $user['course'] ?? 'Not recorded'], ['Email', $user['email'] ?? 'Not recorded'], ['Contact number', $user['contact_number'] ?? 'Not recorded'], ['GWA on profile', $profile && $profile['gwa'] !== null ? $profile['gwa'] : 'Not recorded']] as [$label, $value]): ?>
       <div><dt><?= e($label) ?></dt><dd><?= e($value) ?></dd></div>
     <?php endforeach; ?>
+    @php($srCodeExpiry = \App\Support\StudentSrCode::expiryYear($user['id_number'] ?? null))
+    @if ($srCodeExpiry !== null)
+      <div>
+        <dt>SR code validity</dt>
+        <dd>{{ $srCodeExpiry <= now()->year ? 'Expired in' : 'Expires in' }} {{ $srCodeExpiry }}</dd>
+      </div>
+    @endif
   </dl>
   <footer>
     <p>Verified academic standing is in Support.</p>

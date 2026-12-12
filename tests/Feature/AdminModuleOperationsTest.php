@@ -43,6 +43,65 @@ class AdminModuleOperationsTest extends TestCase
         ]);
     }
 
+    public function test_oca_can_record_a_borrower_and_return_without_losing_the_history(): void
+    {
+        $this->loginAdmin();
+        $this->get('/admin/dashboard')->assertOk()->assertSeeText('Inventory and accountability')
+            ->assertSeeText('Borrowing history');
+
+        $asset = [
+            'action' => 'save',
+            'item_name' => 'Checkout workflow equipment',
+            'category' => 'Music',
+            'condition_status' => 'Good',
+        ];
+        $this->postJson('/admin/equipment', $asset + ['property_number' => str_repeat('P', 101)])
+            ->assertUnprocessable();
+        $this->assertDatabaseMissing('equipment_items', ['item_name' => $asset['item_name']]);
+        $property = 'QA-EQ-' . bin2hex(random_bytes(4));
+        $equipmentId = $this->postJson('/admin/equipment', $asset + ['property_number' => $property])
+            ->assertOk()->json('equipment_id');
+        $this->assertDatabaseHas('equipment_items', ['equipment_id' => $equipmentId, 'property_number' => $property]);
+        $checkout = [
+            'equipment_id' => $equipmentId,
+            'borrower_name' => 'Checkout workflow borrower',
+            'borrower_group' => 'Music group',
+            'purpose' => 'Rehearsal',
+            'due_date' => now()->addDay()->toDateString(),
+        ];
+        $loanId = $this->postJson('/admin/equipment-loans', $checkout)->assertCreated()->json('loan_id');
+        $this->postJson('/admin/equipment-loans', $checkout)->assertConflict();
+        $this->get('/admin/dashboard')->assertOk()->assertSeeText($checkout['borrower_name']);
+
+        $share = [
+            'action' => 'save', 'equipment_id' => $equipmentId, 'from_campus' => 'ARASOF-Nasugbu',
+            'to_campus' => 'Pablo Borbon', 'purpose' => 'Rehearsal', 'request_reference' => 'Workflow reference',
+            'requested_start_date' => now()->toDateString(), 'requested_end_date' => $checkout['due_date'],
+            'condition_on_release' => 'Good',
+        ];
+        $shareId = $this->postJson('/admin/resource-sharing', $share + ['status' => 'Requested'])->assertOk()->json('share_id');
+        $approval = $share + ['share_id' => $shareId, 'status' => 'Approved'];
+        $this->postJson('/admin/resource-sharing', $approval)->assertConflict();
+
+        $returnUrl = "/admin/equipment-loans/{$loanId}/return";
+        $this->postJson($returnUrl, ['return_condition' => 'Lost'])->assertUnprocessable();
+        $this->postJson($returnUrl, ['return_condition' => 'Good', 'return_notes' => 'Inspected on return'])->assertOk();
+        $this->postJson($returnUrl, ['return_condition' => 'Damaged'])->assertConflict();
+        $nextLoanId = $this->postJson('/admin/equipment-loans', [
+            'borrower_name' => 'Next borrower after return',
+        ] + $checkout)->assertCreated()->json('loan_id');
+        $this->postJson("/admin/equipment-loans/{$nextLoanId}/return", ['return_condition' => 'Good'])->assertOk();
+        $this->postJson('/admin/resource-sharing', $approval)->assertOk();
+        $this->postJson('/admin/equipment-loans', $checkout)->assertConflict();
+        $this->postJson('/admin/equipment', ['action' => 'delete', 'equipment_id' => $equipmentId])->assertConflict();
+
+        $loan = DB::table('equipment_loans')->where('loan_id', $loanId)->first();
+        $this->assertNotNull($loan->returned_at);
+        $this->assertSame((int) $loan->released_by, (int) $loan->received_by);
+        $this->assertSame('Inspected on return', $loan->return_notes);
+        $this->get('/admin/dashboard')->assertOk()->assertSeeText('Inspected on return');
+    }
+
     public function test_completed_competition_requires_an_outcome_reference(): void
     {
         $this->loginAdmin();
@@ -170,7 +229,7 @@ class AdminModuleOperationsTest extends TestCase
         $this->get('/trainer/dashboard')->assertOk()->assertSeeText($title);
     }
 
-    public function test_qeo_evidence_requires_a_valid_denominator_and_then_updates_objective_nine(): void
+    public function test_qeo_evidence_requires_oca_verification_before_it_updates_objective_nine(): void
     {
         $this->loginAdmin();
         $this->postJson('/admin/qeo-measurements', [
@@ -178,15 +237,55 @@ class AdminModuleOperationsTest extends TestCase
             'denominator' => 2, 'evidence_reference' => 'Competition result summary',
         ])->assertUnprocessable();
 
-        $this->postJson('/admin/qeo-measurements', [
+        $id = $this->postJson('/admin/qeo-measurements', [
             'objective_number' => 9, 'measurement_date' => date('Y-m-d'), 'numerator' => 3,
             'denominator' => 4, 'evidence_reference' => 'Competition result summary',
-        ])->assertOk();
+        ])->assertOk()->assertJsonPath('verification_status', 'Pending')->json('measurement_id');
+
+        $metric = compute_qeo_kpis(getDB())['metrics']['winning_categories'];
+        $this->assertFalse($metric['hasEvidence']);
+        $this->assertNull($metric['actual']);
+
+        $verifyUrl = "/admin/qeo-measurements/{$id}/verify";
+        $student = (array) DB::table('users')->where('role', 'student')->where('status', 'active')->first(['user_id', 'role']);
+        $this->withSession(['user' => $student])->postJson($verifyUrl)->assertRedirect('/student/dashboard');
+        $this->assertDatabaseHas('qeo_measurements', ['measurement_id' => $id, 'verification_status' => 'Pending', 'verified_by' => null]);
+
+        $this->loginAdmin();
+        $this->postJson($verifyUrl)->assertOk()->assertJsonPath('verification_status', 'Verified');
+        $this->postJson($verifyUrl)->assertConflict();
+        $this->assertDatabaseHas('qeo_measurements', [
+            'measurement_id' => $id, 'verification_status' => 'Verified', 'verified_by' => session('user.user_id'),
+        ]);
 
         $metric = compute_qeo_kpis(getDB())['metrics']['winning_categories'];
         $this->assertTrue($metric['hasEvidence']);
         $this->assertSame(75.0, $metric['actual']);
         $this->assertSame('On/Ahead of Target', $metric['status']);
+    }
+
+    private function recordAndVerifyQeoEvidence(array $evidence): void
+    {
+        $id = $this->postJson('/admin/qeo-measurements', $evidence)->assertOk()->json('measurement_id');
+        $this->postJson("/admin/qeo-measurements/{$id}/verify")->assertOk();
+    }
+
+    public function test_historical_qeo_evidence_stays_in_the_scorecard_without_claiming_a_verifier(): void
+    {
+        $id = DB::table('qeo_measurements')->insertGetId([
+            'objective_number' => 9, 'measurement_date' => now('Asia/Manila')->toDateString(),
+            'numerator' => 1, 'denominator' => 2, 'evidence_reference' => 'Legacy competition register',
+            'verification_status' => 'Legacy',
+        ], 'measurement_id');
+
+        $this->assertSame(50.0, compute_qeo_kpis(getDB())['metrics']['winning_categories']['actual']);
+        $this->loginAdmin();
+        $this->get('/admin/dashboard?section=kpi')->assertOk()
+            ->assertSeeText('Legacy competition register')->assertSeeText('Historical record');
+        $this->postJson("/admin/qeo-measurements/{$id}/verify")->assertConflict();
+        $this->assertDatabaseHas('qeo_measurements', [
+            'measurement_id' => $id, 'verification_status' => 'Legacy', 'verified_by' => null, 'verified_at' => null,
+        ]);
     }
 
     public function test_monthly_zero_target_requires_closed_month_evidence_and_flags_confirmed_incidents(): void
@@ -201,7 +300,7 @@ class AdminModuleOperationsTest extends TestCase
             'measurement_date' => '2026-03-31', 'evidence_reference' => 'March register',
         ])->assertUnprocessable();
         $january = $base + ['measurement_date' => '2026-01-31', 'evidence_reference' => 'January register'];
-        $this->postJson('/admin/qeo-measurements', $january)->assertOk();
+        $this->recordAndVerifyQeoEvidence($january);
         $this->postJson('/admin/qeo-measurements', $january)->assertConflict();
 
         $metric = compute_qeo_kpis(getDB())['metrics']['complaints'];
@@ -210,17 +309,17 @@ class AdminModuleOperationsTest extends TestCase
         $this->assertSame(2, $metric['closed_months']);
         $this->assertSame(['Feb'], $metric['missing_months']);
 
-        $this->postJson('/admin/qeo-measurements', $base + [
+        $this->recordAndVerifyQeoEvidence($base + [
             'measurement_date' => '2026-02-28', 'evidence_reference' => 'February register',
-        ])->assertOk();
+        ]);
         $metric = compute_qeo_kpis(getDB())['metrics']['complaints'];
         $this->assertSame('On Target', $metric['status']);
         $this->assertSame([], $metric['missing_months']);
 
-        $this->postJson('/admin/qeo-measurements', [
+        $this->recordAndVerifyQeoEvidence([
             'objective_number' => 12, 'numerator' => 1,
             'measurement_date' => '2026-03-05', 'evidence_reference' => 'Confirmed written complaint',
-        ])->assertOk();
+        ]);
         $metric = compute_qeo_kpis(getDB())['metrics']['complaints'];
         $this->assertSame('Action Required', $metric['status']);
         $this->assertSame(1.0, $metric['actual']);
@@ -229,10 +328,10 @@ class AdminModuleOperationsTest extends TestCase
     public function test_satisfaction_below_target_is_not_rounded_into_compliance(): void
     {
         $this->loginAdmin();
-        $this->postJson('/admin/qeo-measurements', [
+        $this->recordAndVerifyQeoEvidence([
             'objective_number' => 11, 'numerator' => 9799, 'denominator' => 10000,
             'measurement_date' => now('Asia/Manila')->toDateString(), 'evidence_reference' => 'Semi-annual survey totals',
-        ])->assertOk();
+        ]);
         $metric = compute_qeo_kpis(getDB())['metrics']['satisfaction'];
         $this->assertEqualsWithDelta(97.99, $metric['actual'], 0.0001);
         $this->assertSame('Slightly Behind', $metric['status']);
@@ -278,12 +377,20 @@ class AdminModuleOperationsTest extends TestCase
         ])->assertUnprocessable();
         $this->postJson('/admin/partnerships', $base + [
             'partner_id' => $partnerId, 'status' => 'Approved',
-            'approval_reference' => 'Chancellor approval memorandum 2026-01',
+            'proposal_summary' => 'Joint cultural program and resource plan.',
+            'approval_reference' => str_repeat('R', 151),
+        ])->assertUnprocessable()->assertJsonPath('error', 'The OCA decision reference field must not be greater than 150 characters.');
+        $this->assertDatabaseHas('partner_organizations', [
+            'partner_id' => $partnerId, 'status' => 'Proposal Submitted', 'approval_reference' => null,
+        ]);
+        $this->postJson('/admin/partnerships', $base + [
+            'partner_id' => $partnerId, 'status' => 'Approved',
+            'approval_reference' => 'OCA-PARTNERSHIP-DECISION-001',
             'proposal_summary' => 'Joint cultural program and resource plan.',
             'collaboration_scope' => 'Roles, resources, milestones, ownership, renewal and termination.',
             'joint_committee' => 'OCA Head and Municipal Culture Officer',
         ])->assertOk();
-        $this->assertDatabaseHas('partner_organizations', ['partner_id' => $partnerId, 'approval_reference' => 'Chancellor approval memorandum 2026-01']);
+        $this->assertDatabaseHas('partner_organizations', ['partner_id' => $partnerId, 'approval_reference' => 'OCA-PARTNERSHIP-DECISION-001']);
     }
 
     public function test_partnership_moa_completion_and_history_are_controlled(): void
@@ -355,6 +462,56 @@ class AdminModuleOperationsTest extends TestCase
         ])->assertUnprocessable()->assertJsonPath('error', 'That email address is already used by another account.');
     }
 
+    public function test_settings_reject_an_oversized_name_without_saving_other_fields(): void
+    {
+        $this->loginAdmin();
+        $email = 'admin@batstate-u.edu.ph';
+        $originalName = DB::table('users')->where('email', $email)->first(['first_name', 'last_name']);
+        $originalOffice = get_setting(getDB(), 'office');
+
+        $this->postJson('/admin/settings', [
+            'systemName' => 'ARTEMIS', 'institution' => 'BatStateU ARASOF-Nasugbu',
+            'office' => 'New settings office', 'academicYear' => '2026-2027',
+            'adminName' => str_repeat('X', 101).' Surname', 'email' => $email,
+        ])->assertUnprocessable()
+            ->assertJsonPath('error', 'First name and remaining name must each be at most 100 characters.');
+
+        $this->assertSame($originalOffice, get_setting(getDB(), 'office'));
+        $this->assertEquals($originalName, DB::table('users')->where('email', $email)->first(['first_name', 'last_name']));
+    }
+
+    public function test_trainer_evaluation_corrections_keep_the_link_and_approved_rate(): void
+    {
+        $this->loginAdmin();
+        $account = $this->postJson('/admin/trainer-accounts', [
+            'first_name' => 'Trainer', 'last_name' => 'Evaluation QA',
+            'email' => 'qa.trainer.'.bin2hex(random_bytes(6)).'@batstate-u.edu.ph',
+            'password' => 'TestOnly-'.bin2hex(random_bytes(12)), 'role' => 'admin',
+        ])->assertCreated();
+        $trainerId = $account->json('trainer_user_id');
+        $this->assertDatabaseHas('users', ['user_id' => $trainerId, 'role' => 'trainer']);
+        $rubric = [
+            'score_experience' => 3, 'score_recognition' => 3, 'score_contributions' => 3,
+            'score_skills' => 3, 'score_credentials' => 3,
+        ];
+        $evaluationId = $this->postJson('/admin/trainer-evaluations', $rubric + [
+            'action' => 'evaluate', 'trainer_user_id' => $trainerId, 'discipline' => 'Music',
+        ])->assertOk()->assertJsonPath('total_score', 15)->json('evaluation_id');
+        $this->postJson('/admin/trainer-evaluations', [
+            'action' => 'set_honorarium', 'evaluation_id' => $evaluationId, 'hourly_rate' => 350.50,
+        ])->assertOk();
+
+        $update = ['action' => 'update', 'evaluation_id' => $evaluationId, 'discipline' => 'Ensemble'] + $rubric;
+        $this->postJson('/admin/trainer-evaluations', ['score_experience' => 3.5] + $update)->assertUnprocessable();
+        $this->postJson('/admin/trainer-evaluations', ['score_experience' => 5, 'trainer_user_id' => 0] + $update)
+            ->assertOk()->assertJsonPath('evaluation_id', $evaluationId)
+            ->assertJsonPath('trainer_user_id', $trainerId)->assertJsonPath('total_score', 17);
+        $this->assertDatabaseHas('trainer_evaluations', [
+            'evaluation_id' => $evaluationId, 'trainer_user_id' => $trainerId,
+            'discipline' => 'Ensemble', 'total_score' => 17, 'hourly_rate' => '350.50',
+        ]);
+    }
+
     public function test_academic_accommodation_enforces_the_manual_five_day_notice_and_records_authority(): void
     {
         $this->loginAdmin();
@@ -424,15 +581,15 @@ class AdminModuleOperationsTest extends TestCase
         ])->assertOk();
         $this->postJson('/admin/procurement', $base + [
             'request_id' => $id, 'status' => 'Approved', 'ppmp_reference' => 'PPMP-WORKFLOW-001',
-            'pr_reference' => 'PR-WORKFLOW-001', 'approval_reference' => 'CHANCELLOR-WORKFLOW-001',
+            'pr_reference' => 'PR-WORKFLOW-001', 'approval_reference' => 'OCA-PROCUREMENT-DECISION-001',
         ])->assertOk();
         $this->postJson('/admin/procurement', $base + [
             'request_id' => $id, 'status' => 'Delivered', 'ppmp_reference' => 'PPMP-WORKFLOW-001',
-            'pr_reference' => 'PR-WORKFLOW-001', 'approval_reference' => 'CHANCELLOR-WORKFLOW-001',
+            'pr_reference' => 'PR-WORKFLOW-001', 'approval_reference' => 'OCA-PROCUREMENT-DECISION-001',
         ])->assertUnprocessable();
         $this->postJson('/admin/procurement', $base + [
             'request_id' => $id, 'status' => 'Delivered', 'ppmp_reference' => 'PPMP-WORKFLOW-001',
-            'pr_reference' => 'PR-WORKFLOW-001', 'approval_reference' => 'CHANCELLOR-WORKFLOW-001',
+            'pr_reference' => 'PR-WORKFLOW-001', 'approval_reference' => 'OCA-PROCUREMENT-DECISION-001',
             'delivery_reference' => 'IAR-WORKFLOW-001',
         ])->assertOk();
 
@@ -500,5 +657,34 @@ class AdminModuleOperationsTest extends TestCase
                 ->assertOk()
                 ->assertHeader('content-type', 'text/csv; charset=UTF-8');
         }
+    }
+
+    public function test_csv_date_filter_includes_the_entire_end_date_and_preserves_quoted_text(): void
+    {
+        $this->loginAdmin();
+        $content = 'Report note, with a backslash before a quote: \"text"';
+        DB::table('announcements')->insert([
+            ['title' => 'Before date filter', 'content' => 'Before', 'created_at' => '2030-10-04 23:59:59'],
+            ['title' => 'Inside date filter', 'content' => $content, 'created_at' => '2030-10-05 23:59:59'],
+            ['title' => 'After date filter', 'content' => 'After', 'created_at' => '2030-10-06 00:00:00'],
+        ]);
+
+        $csv = $this->get('/admin/reports/export?type=announcements&from=2030-10-05&to=2030-10-05')
+            ->assertOk()->streamedContent();
+        $stream = fopen('php://memory', 'r+');
+        fwrite($stream, $csv);
+        rewind($stream);
+        $headers = fgetcsv($stream, escape: '');
+        $records = [];
+        while (($row = fgetcsv($stream, escape: '')) !== false) {
+            $records[] = array_combine($headers, $row);
+        }
+        fclose($stream);
+
+        $matching = array_filter($records, static fn (array $record): bool => str_ends_with($record['title'], ' date filter'));
+        $this->assertSame(['Inside date filter'], array_column($matching, 'title'));
+        $this->assertSame([$content], array_column($matching, 'content'));
+        $this->get('/admin/reports/export?type=announcements&from=2030-10-06&to=2030-10-05')
+            ->assertUnprocessable();
     }
 }

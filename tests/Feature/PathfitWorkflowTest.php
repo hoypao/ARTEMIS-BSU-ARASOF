@@ -13,7 +13,7 @@ class PathfitWorkflowTest extends TestCase
 
         $this->assertSame('Needs Verification', $result['verdict']);
         $this->assertFalse($result['eligible']);
-        $this->assertStringContainsString('No automated recommendation', generate_pathfit_justification('Test Student', null, $result));
+        $this->assertStringContainsString('still requires OCA verification', generate_pathfit_justification('Test Student', null, $result));
     }
 
     public function test_complete_pathfit_evidence_is_ready_for_human_review(): void
@@ -24,7 +24,9 @@ class PathfitWorkflowTest extends TestCase
 
         $this->assertSame('Eligible', $result['verdict']);
         $this->assertTrue($result['eligible']);
-        $this->assertStringContainsString('must still verify', generate_pathfit_justification('Test Student', null, $result));
+        $justification = generate_pathfit_justification('Test Student', null, $result);
+        $this->assertStringContainsString('OCA verifies alignment', $justification);
+        $this->assertStringNotContainsString('faculty verification', $justification);
     }
 
     public function test_pathfit_decision_requires_both_evidence_phases_and_a_recorded_basis(): void

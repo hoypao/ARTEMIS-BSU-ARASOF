@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\BantogPracticeRoster;
 use App\Services\EventRegistration;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Ports of events.php (public calendar page) and
@@ -24,12 +26,15 @@ class EventsController extends Controller
             ? strtoupper(mb_substr($user['first_name'], 0, 1) . mb_substr($user['last_name'], 0, 1))
             : '';
         $navPhotoUrl = null;
+        $hasActiveRpagMembership = false;
         $culturalPrograms = \App\Services\CulturalPrograms::available($isStudent ? (int) $user['user_id'] : null);
         if ($isStudent) {
-            $stmt = $pdo->prepare('SELECT photo_path FROM performer_profiles WHERE user_id = :id');
+            $stmt = $pdo->prepare('SELECT photo_path, active_member FROM performer_profiles WHERE user_id = :id');
             $stmt->execute(['id' => $user['user_id']]);
-            $photoPath = $stmt->fetchColumn();
+            $profile = $stmt->fetch();
+            $photoPath = $profile['photo_path'] ?? null;
             $navPhotoUrl = $photoPath ? APP_URL . '/' . $photoPath : null;
+            $hasActiveRpagMembership = (int) ($profile['active_member'] ?? 0) === 1;
         }
 
         $events = $pdo->query(
@@ -65,14 +70,22 @@ class EventsController extends Controller
             if (!\App\Services\PublicFeedVisibility::event($ev)) continue;
             $ts = strtotime($ev['event_date']);
             $visual = \App\Services\EventVisuals::forEvent($ev);
-            $practiceAvailable = $isStudent && EventRegistration::canPractice($ev);
+            $practiceOpen = EventRegistration::canPractice($ev, true);
+            $practiceRpagOnly = $practiceOpen && EventRegistration::practiceRequiresRpag($ev);
+            $practiceAvailable = $isStudent && $practiceOpen && (!$practiceRpagOnly || $hasActiveRpagMembership);
+            $practiceRegistered = $practiceAvailable && (
+                $practiceRpagOnly && BantogPracticeRoster::isAvailable()
+                    ? BantogPracticeRoster::isRegistered((int) $ev['event_id'], (int) $user['user_id'])
+                    : session()->has(EventRegistration::practiceSessionKey((int) $user['user_id'], $ev['source_key']))
+            );
             $eventsData[] = [
                 'id' => (int) $ev['event_id'],
                 'title' => $ev['title'],
-                'postedAt' => $ev['publish_at'] ?? $ev['created_at'],
+                'startDate' => $ev['event_date'],
+                'startTime' => $ev['event_time'] ?? '',
                 'date' => format_date($ev['event_date'], 'F j, Y'),
                 'endDate' => !empty($ev['event_end_date']) && $ev['event_end_date'] !== $ev['event_date'] ? format_date($ev['event_end_date'], 'F j, Y') : null,
-                'sourceUrl' => $ev['source_url'] ?? null,
+                'sourceUrl' => EventRegistration::sourceUrl($ev),
                 'sourceNote' => $ev['source_note'] ?? null,
                 'registrationReason' => EventRegistration::closedReason($ev, $today),
                 'externalJoinUrl' => EventRegistration::externalJoinUrl($ev, $today),
@@ -81,7 +94,7 @@ class EventsController extends Controller
                 'time' => $ev['event_time'] ? date('g:i A', strtotime($ev['event_time'])) : '',
                 'location' => $ev['location'] ?: '',
                 'type' => $ev['event_type'] ?: 'Event',
-                'status' => EventRegistration::externalWindowEnded($ev, $today) ? 'Completed' : $ev['status'],
+                'status' => \App\Services\EventSchedule::needsCloseout($ev, $today) ? 'Completed' : $ev['status'],
                 'description' => \App\Services\EventStudentSupport::description((string) ($ev['description'] ?? '')),
                 'audience' => $ev['audience'] ?: 'All Students',
                 'expectedAttendees' => $ev['expected_attendees'] === null ? null : (int) $ev['expected_attendees'],
@@ -95,8 +108,10 @@ class EventsController extends Controller
                 'color' => $ev['color_hex'] ?: '#B11226',
                 'myStatus' => $myAttendance[$ev['event_id']] ?? null,
                 'practiceAvailable' => $practiceAvailable,
-                'practiceSource' => $practiceAvailable ? $ev['source_key'] : null,
-                'practiceRegistered' => $practiceAvailable && session()->has(EventRegistration::practiceSessionKey((int) $user['user_id'], $ev['source_key'])),
+                'practiceOpen' => $practiceOpen,
+                'practiceRpagOnly' => $practiceRpagOnly,
+                'practiceSource' => $practiceOpen ? $ev['source_key'] : null,
+                'practiceRegistered' => $practiceRegistered,
                 'requiresTravel' => (bool) $ev['requires_travel'],
                 'requiresTypeName' => $ev['requires_type_name'],
                 'eligible' => $ev['requires_application_type_id'] === null || isset($myApprovedTypeIds[(int) $ev['requires_application_type_id']]),
@@ -132,20 +147,23 @@ class EventsController extends Controller
 
         $eventId = (int) ($input['event_id'] ?? 0);
         $action = $input['action'] ?? '';
-        $travelAcknowledged = !empty($input['travel_acknowledged']);
-        $conductAcknowledged = !empty($input['conduct_acknowledged']);
-        $user = current_user();
-
         if (!in_array($action, ['register', 'cancel'], true) || $eventId <= 0) {
             return response()->json(['error' => 'Invalid request.'], 400);
         }
 
+        return DB::transaction(fn () => $this->recordRsvp($request, $eventId, $action, $input), 3);
+    }
+
+    private function recordRsvp(Request $request, int $eventId, string $action, array $input)
+    {
+        $travelAcknowledged = !empty($input['travel_acknowledged']);
+        $conductAcknowledged = !empty($input['conduct_acknowledged']);
+        $user = current_user();
         $pdo = getDB();
 
         $stmt = $pdo->prepare(
-            'SELECT e.*, t.name AS requires_type_name
-             FROM events e LEFT JOIN application_types t ON t.type_id = e.requires_application_type_id
-             WHERE e.event_id = :id'
+            'SELECT e.*, (SELECT name FROM application_types WHERE type_id = e.requires_application_type_id) AS requires_type_name
+             FROM events e WHERE e.event_id = :id FOR UPDATE'
         );
         $stmt->execute(['id' => $eventId]);
         $event = $stmt->fetch();
@@ -154,8 +172,17 @@ class EventsController extends Controller
             return response()->json(['error' => 'Event not found.'], 404);
         }
         if (($input['practice'] ?? false) === true) {
-            if (!EventRegistration::canPractice($event)) {
+            if (!EventRegistration::canPractice($event, true)) {
                 return response()->json(['error' => 'Practice RSVP is unavailable for this event.'], 404);
+            }
+            if (EventRegistration::practiceRequiresRpag($event)
+                && !DB::table('performer_profiles')->where('user_id', $user['user_id'])->where('active_member', 1)->exists()) {
+                return response()->json(['error' => 'BANTOG Practice RSVP is open to active RPAG members.'], 403);
+            }
+            if (EventRegistration::practiceRequiresRpag($event) && BantogPracticeRoster::isAvailable()) {
+                BantogPracticeRoster::setRegistered($eventId, (int) $user['user_id'], $action === 'register');
+
+                return response()->json(['success' => true, 'registered' => $action === 'register']);
             }
             $practiceKey = EventRegistration::practiceSessionKey((int) $user['user_id'], $event['source_key']);
             if ($action === 'register') {
@@ -170,11 +197,14 @@ class EventsController extends Controller
             return response()->json(['error' => $closedReason], 409);
         }
 
-        $stmt = $pdo->prepare('SELECT attendance_id, status FROM event_attendance WHERE event_id=:event_id AND user_id=:user_id');
+        $stmt = $pdo->prepare('SELECT status FROM event_attendance WHERE event_id=:event_id AND user_id=:user_id FOR UPDATE');
         $stmt->execute(['event_id' => $eventId, 'user_id' => $user['user_id']]);
-        $currentAttendance = $stmt->fetch();
+        $attendanceStatus = $stmt->fetchColumn();
+        if (in_array($attendanceStatus, ['Attended', 'Absent'], true)) {
+            return response()->json(['error' => 'OCA has finalized attendance for this event. The RSVP can no longer be changed.'], 409);
+        }
         if ($action === 'cancel') {
-            if (!$currentAttendance || $currentAttendance['status'] !== 'Registered') {
+            if ($attendanceStatus !== 'Registered') {
                 return response()->json(['error' => 'Only an active RSVP can be cancelled. Finalized attendance cannot be changed by the student.'], 409);
             }
             if (!in_array($event['status'], ['Planning', 'Upcoming'], true) || $event['event_date'] < now()->toDateString()) {
@@ -205,6 +235,9 @@ class EventsController extends Controller
         }
 
         if ($action === 'register') {
+            if ($attendanceStatus === 'Registered') {
+                return response()->json(['success' => true]);
+            }
             $travelAcknowledgedAt = ((int) $event['requires_travel'] === 1) ? date('Y-m-d H:i:s') : null;
             $conductAcknowledgedAt = $isCompetition ? date('Y-m-d H:i:s') : null;
             // Re-registering after a prior cancel flips the same row back to Registered

@@ -52,7 +52,7 @@ const ARTEMIS_PROGRESS_STAGES = ['Submitted', 'OCA Review', 'Evaluation', 'OCA D
 const ARTEMIS_STAGE_OVERRIDES = [
     'audition_recruitment' => [0 => 'Registration', 1 => 'OCA Screening', 2 => 'Trainer Evaluation', 3 => 'OCA Decision', 4 => 'Result Released'],
     'stipend'              => [2 => 'OCA Evaluation', 3 => 'OCA Decision'],
-    'pathfit_exemption'    => [0 => 'Request Submitted', 1 => 'Initial Qualification', 2 => 'Final Evidence Review', 3 => 'Faculty Decision', 4 => 'Granted / Denied'],
+    'pathfit_exemption'    => [0 => 'Request Submitted', 1 => 'Initial Qualification', 2 => 'Final Evidence Review', 3 => 'OCA Decision', 4 => 'Granted / Denied'],
     'bantog_recognition'   => [1 => 'OCA Screening', 2 => 'Evidence Evaluation', 3 => 'OCA Decision'],
     'external_invitation'  => [2 => 'Coordination Review', 3 => 'OCA Decision'],
     'appeal_admission'     => [0 => 'Submitted', 1 => 'OCA Review', 2 => 'OCA Evaluation', 3 => 'OCA Decision', 4 => 'Approved / Rejected'],

@@ -7,14 +7,23 @@
     <header><div><h3 id="student-onboarding-title">Audition onboarding</h3></div></header>
     <div class="student-timeline">
       @foreach ($auditionOnboarding as $entry)
+        @php
+          $readyForConfirmation = !$entry->confirmed_at && \App\Services\AuditionOnboarding::pendingItems($entry, $profile ? (object) $profile : null) === [];
+        @endphp
         <article>
           <span class="{{ $entry->confirmed_at ? 'is-verified' : 'is-pending' }}"><i data-lucide="{{ $entry->confirmed_at ? 'badge-check' : 'clock-3' }}"></i></span>
           <div>
-            <div><strong>{{ $entry->rpag_group }}</strong><em>{{ $entry->confirmed_at ? 'Membership confirmed' : 'Awaiting OCA confirmation' }}</em></div>
+            <div><strong>{{ $entry->rpag_group }}</strong><em>{{ $entry->confirmed_at ? 'Membership confirmed' : ($readyForConfirmation ? 'Ready for OCA confirmation' : 'Onboarding in progress') }}</em></div>
             <p>{{ $entry->application_code }} &middot; Accepted {{ format_date($entry->decision_date, 'M j, Y') }}</p>
             <small>Orientation: {{ $entry->orientation_date ? format_date($entry->orientation_date, 'M j, Y') : 'Pending' }}</small>
             <small>Performer profile: {{ $entry->performer_profile_reference ? 'Recorded' : 'Pending' }}</small>
-            <small>Membership certificate: {{ $entry->certificate_reference ?: 'Pending' }}@if ($entry->certificate_issued_on) &middot; {{ format_date($entry->certificate_issued_on, 'M j, Y') }}@endif</small>
+            <small>Membership certificate:
+              @if ($entry->confirmed_at)
+                {{ $entry->certificate_reference ?: 'Not recorded' }}@if ($entry->certificate_issued_on) &middot; {{ format_date($entry->certificate_issued_on, 'M j, Y') }}@endif
+              @else
+                {{ $entry->certificate_reference && $entry->certificate_issued_on ? 'Recorded' : 'Pending' }}
+              @endif
+            </small>
           </div>
         </article>
       @endforeach

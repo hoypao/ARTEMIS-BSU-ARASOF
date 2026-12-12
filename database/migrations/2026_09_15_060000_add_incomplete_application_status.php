@@ -29,7 +29,7 @@ return new class extends Migration {
                             )
                         ELSE NULL
                     END
-                ) PERSISTENT,
+                ) VIRTUAL,
             ADD UNIQUE KEY uq_applications_active_dedup (active_dedup_key)
         SQL);
     }
@@ -53,7 +53,7 @@ return new class extends Migration {
                             )
                         ELSE NULL
                     END
-                ) PERSISTENT,
+                ) VIRTUAL,
             ADD UNIQUE KEY uq_applications_active_dedup (active_dedup_key)
         SQL);
         DB::statement("ALTER TABLE applications MODIFY status ENUM('Pending','Under Review','Evaluation','Approved','Rejected') NOT NULL DEFAULT 'Pending'");

@@ -28,7 +28,7 @@ class StudentDashboardController extends Controller
             'external_invitation'             => 'send',
         ];
 
-    public function index()
+    public function index(Request $request)
     {
         $sessionUser = current_user();
         $pdo = getDB();
@@ -102,6 +102,8 @@ class StudentDashboardController extends Controller
              FROM academic_accommodations a
              LEFT JOIN events e ON e.event_id = a.event_id
              WHERE a.student_user_id = :id
+               AND NOT EXISTS (SELECT 1 FROM excuse_letter_requests r WHERE r.accommodation_id = a.accommodation_id
+                               AND r.adviser_decision IN ('Pending', 'Returned'))
              ORDER BY a.competition_date DESC, a.accommodation_id DESC"
         );
         $stmt->execute(['id' => $sessionUser['user_id']]);
@@ -147,7 +149,7 @@ class StudentDashboardController extends Controller
             $talents = array_column($stmt->fetchAll(), 'name');
         }
 
-        [$applications, $documentsByApp, $statusHistoryByApp] = $this->applicationRecords((int) $sessionUser['user_id']);
+        [$applications, $documentsByApp, $statusHistoryByApp] = $this->loadApplications($pdo, (int) $sessionUser['user_id']);
 
         // Admission Appeal is a public prospective-applicant intake. Keep the
         // catalog row for historical records, but never offer it as a new
@@ -167,6 +169,10 @@ class StudentDashboardController extends Controller
                 ORDER BY COALESCE(published_at, c.created_at) DESC, c.audition_call_id DESC");
         $callQuery->execute(['now' => now()->toDateTimeString()]);
         $visibleAuditionCalls = $callQuery->fetchAll();
+        $callOrder = request()->query('call_order') === 'oldest' ? 'oldest' : 'newest';
+        if ($callOrder === 'oldest') {
+            $visibleAuditionCalls = array_reverse($visibleAuditionCalls);
+        }
         $publishedAuditionCalls = array_values(array_filter($visibleAuditionCalls,
             fn (array $call) => audition_call_accepts_registration($call)
         ));
@@ -180,9 +186,6 @@ class StudentDashboardController extends Controller
         $typeIcons = self::APPLICATION_ICONS;
         $applicationPayload = $this->applicationPayload($applications, $documentsByApp);
         $talentCategories = $pdo->query('SELECT * FROM talent_categories ORDER BY name')->fetchAll();
-        $pathfitFaculty = portal_role_is_active('pathfit_faculty')
-            ? $pdo->query("SELECT user_id, first_name, last_name FROM users WHERE role = 'pathfit_faculty' AND status = 'active' ORDER BY last_name, first_name")->fetchAll()
-            : [];
 
         // This student's own granted benefits (Stipend/PATHFit/BANTOG) — including
         // whether the Art. IX Sec. 34 end-of-semester completion report is still due.
@@ -240,11 +243,16 @@ class StudentDashboardController extends Controller
         // Never expose trainer/staff notices to Student Artists. The audience is
         // an authorization/filtering field, not merely a label on the admin card.
         $ownedApplicationCodes = array_column($applications, 'application_code');
-        $announcements = array_slice(array_values(array_filter(
+        $visibleAnnouncements = array_values(array_filter(
             $pdo->query("SELECT * FROM announcements WHERE audience IN ('All Students','Cultural Artists','Active Members')
                 AND created_at <= CURRENT_TIMESTAMP ORDER BY created_at DESC, announcement_id DESC")->fetchAll(),
-            fn ($notice) => \App\Services\PublicFeedVisibility::studentAnnouncement($notice, $ownedApplicationCodes)
-        )), 0, 4);
+            fn ($notice) => \App\Services\PublicFeedVisibility::studentAnnouncement($notice, $ownedApplicationCodes, $hasActiveRpagMembership)
+        ));
+        $announcementOrder = request()->query('announcement_order') === 'oldest' ? 'oldest' : 'newest';
+        $latestAnnouncements = array_slice($visibleAnnouncements, 0, 4);
+        $announcements = $announcementOrder === 'oldest'
+            ? array_slice(array_reverse($visibleAnnouncements), 0, 4)
+            : $latestAnnouncements;
         $eventQuery = $pdo->prepare("SELECT * FROM events WHERE (status='Upcoming' AND event_date >= :today)
             OR (status='Ongoing' AND event_date<=:started_today AND COALESCE(event_end_date,event_date)>=:ongoing_today)
             ORDER BY (status='Ongoing') DESC, event_date ASC, event_time ASC, event_id ASC");
@@ -252,7 +260,7 @@ class StudentDashboardController extends Controller
         $upcomingEvents = array_slice(array_values(array_filter($eventQuery->fetchAll(), [\App\Services\PublicFeedVisibility::class, 'event'])), 0, 3);
         $hasEventPractice = app()->isLocal()
             && DB::table('events')->whereIn('source_key', EventRegistration::PRACTICE_SOURCES)->get()
-                ->contains(fn ($event) => EventRegistration::canPractice((array) $event));
+                ->contains(fn ($event) => EventRegistration::canPractice((array) $event, $hasActiveRpagMembership));
 
         // Stat cards
         $statTotal = count($applications);
@@ -311,7 +319,7 @@ class StudentDashboardController extends Controller
                 'appCode' => $h['application_code'],
             ];
         }
-        foreach ($announcements as $a) {
+        foreach ($latestAnnouncements as $a) {
             $notifRaw[] = [
                 'id' => 'announcement-' . (int) $a['announcement_id'],
                 'category' => $a['is_urgent'] ? 'Urgent announcement' : 'Announcement',
@@ -338,7 +346,7 @@ class StudentDashboardController extends Controller
     /** Read-only snapshot: only this student's records, with internal findings omitted. */
     public function progress()
     {
-        [$applications, $documents] = $this->applicationRecords((int) current_user()['user_id']);
+        [$applications, $documents] = $this->loadApplications(getDB(), (int) current_user()['user_id']);
         return response()->json([
             'studentId' => (int) current_user()['user_id'],
             'applications' => $this->applicationPayload($applications, $documents),
@@ -346,9 +354,8 @@ class StudentDashboardController extends Controller
         ])->header('Cache-Control', 'no-store, private');
     }
 
-    private function applicationRecords(int $userId): array
+    private function loadApplications(\PDO $pdo, int $userId): array
     {
-        $pdo = getDB();
         $stmt = $pdo->prepare(
             'SELECT a.*, t.name AS type_name, t.code AS type_code, c.audition_at, c.rpag_group,
                     JSON_UNQUOTE(JSON_EXTRACT(ai.video_findings, \'$.sourceUrl\')) AS video_source_url,
@@ -444,7 +451,7 @@ class StudentDashboardController extends Controller
             return match ($stage) {
                 1 => ['OCA Administrator', 'OCA is checking membership and initial qualification.'],
                 2 => ['Student Artist', 'Submit the required final PATHFit evidence.'],
-                3, 4 => ['PATHFit Faculty', 'The assigned faculty member is reviewing the evidence and decision.'],
+                3, 4 => ['OCA Administrator', 'OCA is reviewing the final evidence and recording its decision.'],
                 default => ['OCA Administrator', 'OCA is recording and releasing the confirmed result.'],
             };
         }
@@ -584,7 +591,7 @@ class StudentDashboardController extends Controller
                 flash_set('error', 'That attachment does not look like a valid PDF, image, or video file.');
                 return $back;
             }
-            $destDir = ARTEMIS_UPLOAD_PATH . '/' . $user['user_id'] . '/benefit-reports';
+            $destDir = artemis_upload_root() . '/' . $user['user_id'] . '/benefit-reports';
             if (!is_dir($destDir)) {
                 mkdir($destDir, 0775, true);
             }
@@ -699,6 +706,7 @@ class StudentDashboardController extends Controller
             return $back;
         }
         $gwa = $import['gwa'] ?? $gwa;
+        $gradeImport = $import ?? (isset($review['message']) ? ['checks' => [$review['message']]] : null);
 
         $pdo = getDB();
         $duplicate = $pdo->prepare(
@@ -714,7 +722,7 @@ class StudentDashboardController extends Controller
             return $back;
         }
 
-        $destDir = ARTEMIS_UPLOAD_PATH . '/' . $user['user_id'] . '/academic-reports';
+            $destDir = artemis_upload_root() . '/' . $user['user_id'] . '/academic-reports';
         if (!is_dir($destDir) && !mkdir($destDir, 0775, true) && !is_dir($destDir)) {
             flash_set('error', 'The private grade-evidence folder could not be prepared. Please contact the administrator.');
             return $back;
@@ -742,7 +750,7 @@ class StudentDashboardController extends Controller
                 'failing' => $hasFailingGrade ? 1 : 0, 'gwa' => $gwa !== '' ? $gwa : null,
                 'notes' => $notes !== '' ? $notes : null, 'document' => $relativePath,
                 'digest' => $digest, 'document_check' => $review['status'],
-                'grade_import' => $import ? json_encode($import, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE) : null,
+                'grade_import' => $gradeImport ? json_encode($gradeImport, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE) : null,
             ];
             if ($existingReport) {
                 $stmt = $pdo->prepare(

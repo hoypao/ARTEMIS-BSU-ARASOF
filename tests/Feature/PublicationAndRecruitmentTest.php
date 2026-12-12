@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\StudentApplicationProgress;
+use App\Services\EventRegistration;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -20,7 +21,45 @@ class PublicationAndRecruitmentTest extends TestCase
         $password = bin2hex(random_bytes(16));
         DB::table('users')->where('user_id', $student['user_id'])->update(['password_hash' => password_hash($password, PASSWORD_DEFAULT)]);
         $this->post('/login?section=auditions', ['email' => $student['email'], 'password' => $password])
-            ->assertRedirect(route('student.dashboard', ['tab' => 'applications']).'#audition-calls');
+            ->assertRedirect(route('student.dashboard', ['tab' => 'applications', 'focus' => 'audition-calls']));
+    }
+
+    public function test_bantog_sign_in_returns_the_student_to_the_practice_event(): void
+    {
+        $this->travelTo(now('Asia/Manila')->setDate(2026, 12, 9));
+        $this->app->instance('env', 'local');
+        $signIn = route('login', ['section' => 'bantog-rsvp']);
+        $event = route('events', ['practice' => EventRegistration::BANTOG_PRACTICE_SOURCE]);
+        $this->get($signIn)->assertOk()->assertSee('/login?section=bantog-rsvp" id="loginForm"', false);
+
+        $student = (array) DB::table('users')->where('role', 'student')->where('status', 'active')->first();
+        $password = bin2hex(random_bytes(16));
+        DB::table('users')->where('user_id', $student['user_id'])->update(['password_hash' => password_hash($password, PASSWORD_DEFAULT)]);
+        $token = bin2hex(random_bytes(20));
+        $this->withSession(['_token' => $token])->post($signIn, ['_token' => $token])->assertRedirect($signIn);
+        $this->post($signIn, ['email' => $student['email'], 'password' => $password, '_token' => $token])->assertRedirect($event);
+        $this->get($signIn)->assertRedirect($event);
+    }
+
+    public function test_official_event_sign_in_returns_to_the_same_event(): void
+    {
+        $eventId = DB::table('events')->insertGetId([
+            'title' => 'Official RSVP destination',
+            'event_date' => now()->addDay()->toDateString(),
+            'status' => 'Upcoming',
+            'registration_mode' => 'internal',
+        ], 'event_id');
+        $signIn = route('login', ['event' => $eventId]);
+        $event = route('events', ['event' => $eventId]);
+        $student = (array) DB::table('users')->where('role', 'student')->where('status', 'active')->first();
+        $password = bin2hex(random_bytes(16));
+        DB::table('users')->where('user_id', $student['user_id'])->update(['password_hash' => password_hash($password, PASSWORD_DEFAULT)]);
+
+        $this->get($signIn)->assertOk()->assertSee('action="' . $signIn . '"', false);
+        $this->post($signIn)->assertRedirect($signIn);
+        $this->post($signIn, ['email' => $student['email'], 'password' => $password])->assertRedirect($event);
+        $this->get($event)->assertOk()->assertViewHas('eventsData', fn ($events) => collect($events)->contains('id', $eventId));
+        $this->get('/login?event[]=1')->assertRedirect(route('student.dashboard'));
     }
 
     public function test_oca_can_release_one_event_at_a_specific_minute(): void
@@ -45,6 +84,59 @@ class PublicationAndRecruitmentTest extends TestCase
         $this->get('/events')->assertOk()->assertViewHas('eventsData', fn ($rows) =>
             in_array($id, array_column($rows, 'id')) && !in_array($draftId, array_column($rows, 'id')));
         $this->postJson('/events/rsvp', ['event_id' => $id, 'action' => 'register'])->assertOk();
+    }
+
+    public function test_cancelling_an_event_only_shows_a_public_cancellation_after_publication(): void
+    {
+        $this->travelTo(now()->startOfMinute());
+        $release = now()->addMinutes(5);
+        $admin = (array) DB::table('users')->where('role', 'admin')->first();
+        $this->withSession(['user' => $admin]);
+        $event = ['action' => 'save', 'title' => 'Campus workshop', 'date' => now()->addDays(2)->toDateString()];
+        $draftId = $this->postJson('/admin/events/save', $event + ['status' => 'Planning'])->assertOk()->json('event_id');
+        $scheduledId = $this->postJson('/admin/events/save', $event + [
+            'status' => 'Upcoming', 'publish_at' => $release->format('Y-m-d\TH:i'),
+        ])->assertOk()->json('event_id');
+        $publicId = $this->postJson('/admin/events/save', $event + ['status' => 'Upcoming'])->assertOk()->json('event_id');
+
+        foreach ([$draftId, $scheduledId, $publicId] as $id) {
+            $this->postJson('/admin/events/save', $event + [
+                'event_id' => $id, 'status' => 'Cancelled', 'publish_at' => '',
+            ])->assertOk();
+        }
+        $this->assertDatabaseHas('events', ['event_id' => $draftId, 'status' => 'Cancelled', 'publish_at' => null]);
+        $this->assertDatabaseHas('events', ['event_id' => $scheduledId, 'status' => 'Cancelled', 'publish_at' => null]);
+        $this->travelTo($release->addMinute());
+        $this->get('/events')->assertOk()->assertViewHas('eventsData', function ($events) use ($draftId, $scheduledId, $publicId) {
+            $rows = collect($events)->keyBy('id');
+            return !$rows->has($draftId) && !$rows->has($scheduledId)
+                && ($rows[$publicId]['status'] ?? null) === 'Cancelled'
+                && !empty($rows[$publicId]['registrationReason']);
+        });
+    }
+
+    public function test_student_rsvp_keeps_final_attendance_and_remains_idempotent(): void
+    {
+        $student = (array) DB::table('users')->where('role', 'student')->first();
+        $id = DB::table('events')->insertGetId([
+            'title' => 'Campus training', 'event_date' => now()->addDays(2)->toDateString(), 'status' => 'Upcoming',
+        ], 'event_id');
+        $attendanceId = DB::table('event_attendance')->insertGetId([
+            'event_id' => $id, 'user_id' => $student['user_id'], 'status' => 'Registered',
+            'registered_at' => '2026-01-01 09:00:00',
+        ], 'attendance_id');
+        $this->withSession(['user' => $student]);
+        $rsvp = ['event_id' => $id, 'action' => 'register'];
+        $this->postJson('/events/rsvp', $rsvp)->assertOk();
+        $this->assertDatabaseHas('event_attendance', [
+            'attendance_id' => $attendanceId, 'status' => 'Registered', 'registered_at' => '2026-01-01 09:00:00',
+        ]);
+        foreach (['Attended', 'Absent'] as $status) {
+            DB::table('event_attendance')->where('attendance_id', $attendanceId)->update(['status' => $status]);
+            $this->postJson('/events/rsvp', $rsvp)->assertConflict();
+            $this->postJson('/events/rsvp', ['event_id' => $id, 'action' => 'cancel'])->assertConflict();
+            $this->assertDatabaseHas('event_attendance', ['attendance_id' => $attendanceId, 'status' => $status]);
+        }
     }
 
     public function test_students_see_calls_in_publication_order_and_get_separate_group_timelines(): void
@@ -80,8 +172,15 @@ class PublicationAndRecruitmentTest extends TestCase
         $this->assertSame(array_fill(0, 5, 'complete'), array_column($apps['QA-APP-0']['steps'], 'state'));
         $this->assertSame('Pending', $apps['QA-APP-1']['status']);
         $this->assertSame('Pending', $apps['QA-APP-2']['status']);
-        $this->get('/student/dashboard?tab=applications')->assertOk()
-            ->assertSee('data-journey-picker', false)->assertSeeText('View my application');
+        $response = $this->get('/student/dashboard?tab=applications')->assertOk()
+            ->assertSee('data-journey-picker', false)->assertSeeText('View my application')
+            ->assertSee('data-upload-complete-url="'.route('student.dashboard', ['tab' => 'applications']).'"', false);
+        $document = new \DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        foreach ($ids as $id) {
+            $this->assertSame(1, $xpath->query('//select[@id="auditionCallInput"]/option[@value="'.$id.'" and @disabled]')->length);
+        }
         $this->assertSame(array_fill(0, 5, 'complete'), array_column(StudentApplicationProgress::steps([
             'type_code' => 'pathfit_exemption', 'current_stage' => 5, 'status' => 'Approved',
         ]), 'state'));

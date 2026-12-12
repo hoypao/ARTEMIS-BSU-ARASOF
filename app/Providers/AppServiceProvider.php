@@ -14,7 +14,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $publicPath = config('artemis.public_path');
+
+        if ($this->app->runningInConsole() && $publicPath) {
+            $this->app->usePublicPath($publicPath);
+        }
     }
 
     /**

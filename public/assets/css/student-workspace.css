@@ -130,6 +130,11 @@
 .student-announcement-list article:last-child { border: 0; padding-right: 0; }
 .student-announcement-list strong { display: block; font-size: 0.8125rem; color: #484953; line-height: 1.55; font-weight: 550; }
 .student-announcement-list time { display: block; font-size: 0.6875rem; color: var(--student-muted); margin-top: 7px; }
+.student-announcement-list summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 5px; cursor: pointer; list-style: none; }
+.student-announcement-list summary::-webkit-details-marker { display: none; }
+.student-announcement-list summary svg { flex-shrink: 0; width: 16px; height: 16px; color: var(--student-muted); }
+.student-announcement-list details[open] summary svg { transform: rotate(180deg); }
+.student-announcement-list .student-announcement-message { margin: 8px 0 0; font-size: 0.8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .student-notice-priority { display: inline-block; padding: 3px 7px; margin-bottom: 5px; border-radius: 5px; background: #faeae1; color: #945a24; font-size: 0.625rem; }
 
 /* Connected stage rail. Labels stay readable, including future stages. */
@@ -315,17 +320,18 @@
 .student-liquid .student-benefit-complete strong { font-size: 0.75rem; font-weight: 550; }
 .student-liquid .student-benefit-complete small { color: #67726c; font-size: 0.6875rem; line-height: 1.5; }
 .student-liquid .student-benefit-grid .student-form-drawer { flex: 1 1 100%; }
-.student-liquid .student-benefits-reference { padding: 0; border: 1px solid #e3e3e9; border-radius: 13px; background: transparent; overflow: hidden; }
-.student-benefits-reference > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; list-style: none; cursor: pointer; }
-.student-benefits-reference summary::-webkit-details-marker { display: none; }
-.student-benefits-reference summary > span { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.student-benefits-reference summary strong { font-size: 0.8125rem; font-weight: 600; color: #555662; }
-.student-benefits-reference summary small { font-size: 0.6875rem; color: #777984; }
-.student-benefits-reference summary svg { width: 16px; height: 16px; color: #85828d; flex: none; }
-.student-benefits-guide-body { padding: 2px 18px 18px; }
-.student-liquid .student-benefits-reference ul { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; }
-.student-liquid .student-benefits-reference li p { font-size: 0.75rem; }
-.student-liquid .student-benefits-footnote { font-size: 0.6875rem; }
+.student-liquid .student-benefits-reference { padding: clamp(16px, 2.5vw, 26px); border: 1px solid #e3e3e9; border-radius: 13px; background: #fff; }
+.student-benefits-reference > h3 { margin: 0 0 16px; color: #262733; font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+.student-benefits-guide-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px; }
+.student-benefits-guide-body > section { padding: 16px; border: 1px solid #e6e6ec; border-radius: 10px; background: #fafafb; }
+.student-benefits-guide-body > section + section { border-color: #efdee3; background: #fdf8f9; }
+.student-benefits-guide-body h4 { margin: 0 0 12px; color: #333542; font-size: 1rem; font-weight: 700; }
+.student-benefits-guide-body section + section h4 { color: #98142c; }
+.student-benefits-guide-body dl { margin: 0; }
+.student-benefits-guide-body dl > div + div { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e6e3e9; }
+.student-benefits-guide-body dt { color: #303341; font-size: 0.875rem; font-weight: 700; }
+.student-benefits-guide-body dd { margin: 3px 0 0; color: #555967; font-size: 0.875rem; line-height: 1.5; }
+.student-liquid .student-benefits-footnote { margin: 14px 0 0; padding: 0; border: 0; color: #555967; font-size: 0.8125rem; line-height: 1.5; }
 .student-liquid .student-support-board { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; align-items: start; }
 .student-liquid .student-support-column { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
 .student-liquid .student-mentoring-card { grid-column: auto; }
@@ -341,8 +347,7 @@
 .student-liquid .student-form-drawer summary strong { font-size: 0.75rem; font-weight: 550; }
 .student-liquid .student-form-drawer summary small { color: #787a85; font-size: 0.625rem; }
 .student-liquid .student-form-drawer summary > svg { width: 15px; height: 15px; flex: none; color: #777985; transition: transform 160ms; }
-.student-liquid .student-form-drawer[open] summary > svg,
-.student-benefits-reference[open] > summary > svg { transform: rotate(180deg); }
+.student-liquid .student-form-drawer[open] summary > svg { transform: rotate(180deg); }
 .student-liquid .student-form-drawer :is(label,input,textarea,select) { font-size: 0.75rem; }
 .student-liquid .student-form-drawer :is(input,textarea,select):focus-visible { outline: 2px solid #ad2747; outline-offset: 2px; }
 .student-liquid .student-form-drawer label > small { color: #757884; font-size: 0.6875rem; }
@@ -543,7 +548,6 @@
   .student-announcement-list article:first-child { padding-top: 0; border: 0; }
   .student-liquid .student-mentor-list { grid-template-columns: 1fr; }
   .student-liquid .student-mentor-list > article + article { border-top: 1px solid #eeeef2; margin-top: 12px; }
-  .student-liquid .student-benefits-reference ul { grid-template-columns: 1fr; gap: 16px; }
   .student-liquid .student-join-steps { grid-template-columns: 1fr; gap: 16px; }
   .student-liquid .student-benefit-value > strong { font-size: 1.5rem; }
   .student-liquid .student-profile-layout { grid-template-columns: 1fr; border-radius: 18px; }
@@ -587,7 +591,6 @@
   .student-liquid .student-benefit-grid > article { border-right: 0; padding: 20px 0; border-bottom: 1px solid #e8e8ed; }
   .student-liquid .student-benefit-grid > article:first-child { padding-top: 0; }
   .student-liquid .student-benefit-grid > article:last-child { border-bottom: 0; padding-bottom: 0; }
-  .student-benefits-reference summary small { display: none; }
   .student-liquid .student-attendance-card .student-event-support { grid-template-columns: 1fr; gap: 16px; }
   .student-liquid .student-qr-card { flex-direction: row; gap: 16px; text-align: left; padding: 14px; }
   .student-liquid #checkinQrBox { width: 100px; max-width: 100px; flex: none; margin: 0; }

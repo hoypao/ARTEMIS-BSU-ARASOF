@@ -18,6 +18,7 @@
 <script src="<?= APP_URL ?>/assets/js/student-journey.js?v=<?= filemtime(public_path('assets/js/student-journey.js')) ?>" defer></script>
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/student-workspace.css?v=<?= filemtime(public_path('assets/css/student-workspace.css')) ?>">
 <script src="<?= APP_URL ?>/assets/js/student-workspace.js?v=<?= filemtime(public_path('assets/js/student-workspace.js')) ?>" defer></script>
+@include('partials.section_navigation')
 <link rel="stylesheet" href="{{ asset('assets/css/workspace-topbar.css') }}?v={{ filemtime(public_path('assets/css/workspace-topbar.css')) }}">
 <script src="<?= APP_URL ?>/assets/js/shell-scroll.js" defer></script>
 <style>
@@ -271,7 +272,7 @@
           <section id="application-evidence-<?= (int) $pathfitApp['application_id'] ?>" class="modern-card rounded-2xl border p-4 sm:p-5" style="background:#EFF6FF;border-color:#BFDBFE;">
             <div class="flex items-start gap-3 mb-4">
               <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style="background:#DBEAFE;color:#1D4ED8;"><i data-lucide="clipboard-check" class="w-5 h-5"></i></div>
-              <div><h3 class="text-sm font-semibold" style="color:#1E3A8A;">Submit end-of-semester PATHFit evidence</h3><p class="text-xs mt-0.5" style="color:#475569;"><?= e($pathfitApp['application_code']) ?> passed initial qualification. Submit the final records for your assigned faculty member's review.</p><?php if (!empty($pathfitApp['remarks'])): ?><p class="text-xs font-medium mt-2" style="color:#1D4ED8;">Faculty instruction: <?= e($pathfitApp['remarks']) ?></p><?php endif; ?></div>
+              <div><h3 class="text-sm font-semibold" style="color:#1E3A8A;">Submit end-of-semester PATHFit evidence</h3><p class="text-xs mt-0.5" style="color:#475569;"><?= e($pathfitApp['application_code']) ?> passed initial qualification. Submit the final records for OCA review.</p><?php if (!empty($pathfitApp['remarks'])): ?><p class="text-xs font-medium mt-2" style="color:#1D4ED8;">OCA instruction: <?= e($pathfitApp['remarks']) ?></p><?php endif; ?></div>
             </div>
             <form method="POST" action="<?= e(APP_URL) ?>/applications/pathfit-evidence" enctype="multipart/form-data" class="grid sm:grid-cols-2 gap-3">
               <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
@@ -280,7 +281,7 @@
                 <?php $label = ARTEMIS_DOCUMENT_CATALOG[$key]; $alreadySubmitted = in_array($label, array_column($documentsByApp[$pathfitApp['application_id']] ?? [], 'document_type'), true); ?>
                 <label class="rounded-xl border border-blue-100 bg-white p-3 text-xs text-gray-600"><span class="font-medium block mb-2" style="color:#1a1a2e;"><?= e($label) ?><?= $alreadySubmitted ? ' (already submitted; upload only to supplement or replace)' : ($required ? ' *' : ' (optional)') ?></span><input type="file" name="doc_<?= e($key) ?>" accept=".pdf,.jpg,.jpeg,.png" <?= $required && !$alreadySubmitted ? 'required' : '' ?> class="block w-full text-xs"></label>
               <?php endforeach; ?>
-              <div class="sm:col-span-2 flex items-center justify-between gap-3"><p class="text-[10px] text-gray-500">PDF or image, up to 10MB each. Documents return to the assigned PATHFit Faculty for final review.</p><button type="submit" class="modern-btn px-4 py-2.5 rounded-xl text-xs font-semibold text-white flex-shrink-0" style="background:#1D4ED8;">Submit Evidence</button></div>
+              <div class="sm:col-span-2 flex items-center justify-between gap-3"><p class="text-[10px] text-gray-500">PDF or image, up to 10MB each. OCA reviews the final evidence.</p><button type="submit" class="modern-btn px-4 py-2.5 rounded-xl text-xs font-semibold text-white flex-shrink-0" style="background:#1D4ED8;">Submit Evidence</button></div>
             </form>
           </section>
         <?php endforeach; ?>
@@ -339,14 +340,11 @@
     </header>
     <div class="student-application-type-grid">
       <?php foreach ($applicationTypes as $type): ?>
-        @php($pathfitRequiresOffice = $type['code'] === 'pathfit_exemption' && !$pathfitFaculty)
         <button type="button" class="apptype-btn student-application-type-card"
-          data-type-id="<?= (int) $type['type_id'] ?>" data-type-code="<?= e($type['code']) ?>" data-type-name="<?= e($type['name']) ?>" @disabled($pathfitRequiresOffice)>
+          data-type-id="<?= (int) $type['type_id'] ?>" data-type-code="<?= e($type['code']) ?>" data-type-name="<?= e($type['name']) ?>">
           <span class="student-application-type-card-icon"><i data-lucide="<?= e($typeIcons[$type['code']] ?? 'file-text') ?>"></i></span>
-          <span class="student-application-type-card-copy"><strong><?= e($type['name']) ?></strong><small>{{ $pathfitRequiresOffice ? 'Contact OCA for new requests.' : $type['description'] }}</small></span>
-          @unless ($pathfitRequiresOffice)
-            <i data-lucide="chevron-right" class="student-application-type-arrow" aria-hidden="true"></i>
-          @endunless
+          <span class="student-application-type-card-copy"><strong><?= e($type['name']) ?></strong><small>{{ $type['code'] === 'pathfit_exemption' ? 'Submit your requirements for OCA review.' : $type['description'] }}</small></span>
+          <i data-lucide="chevron-right" class="student-application-type-arrow" aria-hidden="true"></i>
         </button>
       <?php endforeach; ?>
     </div>
@@ -354,7 +352,7 @@
   </div>
 
   <div id="applyFormModal" class="student-apply-step student-application-form-panel" hidden>
-    <form method="POST" action="<?= e(APP_URL) ?>/applications/apply" enctype="multipart/form-data" data-upload-complete-url="{{ route('student.dashboard') }}">
+    <form method="POST" action="{{ route('applications.apply') }}" enctype="multipart/form-data" data-upload-complete-url="{{ route('student.dashboard', ['tab' => 'applications']) }}">
       <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
       <input type="hidden" name="type_id" id="selectedTypeId">
       <header class="student-application-modal-header">
@@ -394,7 +392,8 @@
             <select name="audition_call_id" id="auditionCallInput" class="dash-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none bg-white">
               <option value="">Select an open audition call&hellip;</option>
               <?php foreach ($publishedAuditionCalls as $call): ?>
-                <option value="{{ $call['audition_call_id'] }}" data-category-id="{{ $call['talent_category_id'] }}" data-criteria="{{ $call['selection_criteria'] ?? '' }}" data-conflict="{{ isset($auditionTimes[$call['audition_at']]) && !isset($applicationsByCall[$call['audition_call_id']]) ? 'Another audition you applied for starts at this time.' : '' }}">{{ $call['title'] }} · {{ $call['rpag_group'] }} · {{ format_date($call['audition_at'], 'M j, Y · g:i A') }}</option>
+                @php($alreadyApplied = isset($applicationsByCall[$call['audition_call_id']]))
+                <option value="{{ $call['audition_call_id'] }}" data-category-id="{{ $call['talent_category_id'] }}" data-criteria="{{ $call['selection_criteria'] ?? '' }}" data-conflict="{{ isset($auditionTimes[$call['audition_at']]) && !$alreadyApplied ? 'Another audition you applied for starts at this time.' : '' }}" @disabled($alreadyApplied)>{{ $call['title'] }} · {{ $call['rpag_group'] }} · {{ format_date($call['audition_at'], 'M j, Y · g:i A') }}{{ $alreadyApplied ? ' · Already applied' : '' }}</option>
               <?php endforeach; ?>
             </select>
             <div class="student-audition-criteria">
@@ -477,7 +476,7 @@
         </div>
 
         <div id="pathfitFieldsContainer" class="student-service-form-section hidden flex-col">
-          <div class="student-service-form-heading"><span><i data-lucide="book-open-check"></i></span><div><strong>PATHFit class and instructor</strong><small>Route the request to the correct faculty reviewer.</small></div></div>
+          <div class="student-service-form-heading"><span><i data-lucide="book-open-check"></i></span><div><strong>PATHFit class details</strong><small>Enter the class and term for your OCA request.</small></div></div>
           <div class="grid sm:grid-cols-2 gap-3">
             <div>
               <label class="text-xs font-medium text-gray-600 block mb-1">PATHFit subject code</label>
@@ -496,19 +495,6 @@
               <input type="text" name="pathfit_academic_year" maxlength="20" pattern="\d{4}-\d{4}" placeholder="e.g. 2026-2027" class="dash-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none">
             </div>
           </div>
-          @if ($pathfitFaculty)
-            <div>
-              <label for="pathfitFacultyInput" class="text-xs font-medium text-gray-600 block mb-1">Current PATHFit instructor</label>
-              <select id="pathfitFacultyInput" name="pathfit_faculty_id" class="dash-input modern-input w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none bg-white">
-                <option value="">Select your instructor&hellip;</option>
-                @foreach ($pathfitFaculty as $faculty)
-                  <option value="{{ $faculty['user_id'] }}">{{ $faculty['first_name'] }} {{ $faculty['last_name'] }}</option>
-                @endforeach
-              </select>
-            </div>
-          @else
-            <p class="text-sm text-gray-600">For a new PATHFit exemption request, contact OCA for the submission process.</p>
-          @endif
         </div>
 
         <details class="student-optional-application-field" id="optionalApplicationNote">
@@ -554,7 +540,7 @@
                 <i data-lucide="chevron-down" aria-hidden="true"></i>
               </summary>
               <div class="student-drive-body">
-                <p id="auditionDriveHelp">ARTEMIS saves the Drive link for review. The Drive file owner controls who can open it. Give OCA administrators and your assigned trainers Viewer access to each linked file. If you paste a link, attach the same file above.</p>
+                <p id="auditionDriveHelp">ARTEMIS saves a private video copy for review. To submit a video link alone, use a file that Drive lets ARTEMIS download without sign-in. For a restricted video link, attach the same video file. For a photo link, attach the same photo.</p>
                 <div class="student-drive-links">
                   <label data-dance-only>Presentation photo link<input type="url" name="audition_photo_link" placeholder="Paste a Drive file link" aria-describedby="auditionDriveHelp" autocomplete="off" spellcheck="false"></label>
                   <label>Performance video link<input type="url" name="audition_video_link" placeholder="Paste a Drive file link" aria-describedby="auditionDriveHelp" autocomplete="off" spellcheck="false"></label>
@@ -660,7 +646,7 @@
         <section class="student-readonly-note"><i data-lucide="shield-check"></i><div><strong>Your record is protected</strong><p>Only the authorized OCA, trainer/evaluator, or faculty role can record official review actions.</p></div></section>
       </aside>
     </div>
-    <footer class="student-application-details-footer"><span><i data-lucide="info"></i> This view mirrors the official record; it does not change the decision.</span><button type="button" class="view-modal-close student-primary-action">Done</button></footer>
+    <footer class="student-application-details-footer"><span><i data-lucide="info"></i> This view shows the recorded decision.</span><button type="button" class="view-modal-close student-primary-action">Done</button></footer>
   </div>
 </div>
 
@@ -692,7 +678,7 @@ lucide.createIcons();
   var qr = qrcode(0, 'M');
   qr.addData(<?= json_encode($user['qr_token']) ?>);
   qr.make();
-  box.innerHTML = qr.createSvgTag(6, 0);
+  box.innerHTML = qr.createSvgTag(6, 24);
 })();
 
 // Tab switching
@@ -741,6 +727,13 @@ document.querySelectorAll('.mobile-nav-btn').forEach(function (b) { b.addEventLi
 // Deep-link support: ?tab=applications from the personalized home page's alerts
 var requestedTab = new URLSearchParams(window.location.search).get('tab');
 if (requestedTab) { setTab(requestedTab); }
+if (requestedTab === 'rpag' && new URLSearchParams(window.location.search).get('focus') === 'event-check-in') {
+  requestAnimationFrame(function () {
+    var card = document.getElementById('studentCheckinCard');
+    card?.scrollIntoView({ block: 'center' });
+    card?.focus({ preventScroll: true });
+  });
+}
 const videoCorrectionId = new URLSearchParams(window.location.search).get('video_correction');
 if (requestedTab === 'applications' && /^\d+$/.test(videoCorrectionId || '')) {
   document.addEventListener('DOMContentLoaded', function () {
@@ -761,7 +754,10 @@ document.querySelectorAll('#notifList .notif-item').forEach(function (item) {
       highlightNotificationTargets(document.querySelectorAll('.student-applications-register .app-row[data-code="' + CSS.escape(item.dataset.appCode) + '"]'));
     } else if (item.dataset.annId) {
       setTab('dashboard');
-      highlightNotificationTargets([document.querySelector('.ann-row[data-ann-id="' + CSS.escape(item.dataset.annId) + '"]')]);
+      var notice = document.querySelector('.ann-row[data-ann-id="' + CSS.escape(item.dataset.annId) + '"]');
+      var details = notice && notice.querySelector('details');
+      if (details) details.open = true;
+      highlightNotificationTargets([notice]);
     }
   });
 });
@@ -855,20 +851,22 @@ function updateEvidenceUploads() {
   applyEvidenceScreen.querySelectorAll('[data-evidence-upload]').forEach(function (upload) {
     var input = upload.querySelector('input[type=file]');
     var attached = input.files.length > 0;
+    var linked = input.name === 'audition_video' && !input.disabled && Boolean(document.querySelector('[name="audition_video_link"]')?.value.trim());
+    var required = input.required || input.dataset.evidenceRequired === 'true';
     var requirement = upload.querySelector('[data-evidence-requirement]');
-    requirement.textContent = input.required ? 'Required' : 'Optional';
-    requirement.classList.toggle('is-required', input.required);
-    upload.querySelector('.student-upload-dropzone').classList.toggle('is-selected', attached);
-    upload.querySelector('[data-evidence-attached]').hidden = !attached;
+    requirement.textContent = required ? 'Required' : 'Optional';
+    requirement.classList.toggle('is-required', required);
+    upload.querySelector('.student-upload-dropzone').classList.toggle('is-selected', attached || linked);
+    upload.querySelector('[data-evidence-attached]').hidden = !attached && !linked;
     var filenames = upload.querySelector('[data-evidence-filenames]');
-    var names = attached ? Array.from(input.files, function (file) { return file.name; }).join('\n') : 'No file attached';
+    var names = attached ? Array.from(input.files, function (file) { return file.name; }).join('\n') : (linked ? 'Drive video link added' : 'No file attached');
     if (filenames.textContent !== names) filenames.textContent = names;
     var action = input.multiple ? 'files' : 'file';
     upload.querySelector('[data-evidence-action]').textContent = (attached ? 'Change ' : 'Choose ') + action;
 
-    if (input.required && !input.disabled) {
+    if (required && !input.disabled) {
       requiredCount++;
-      if (attached) attachedCount++;
+      if (attached || linked) attachedCount++;
     }
   });
 
@@ -924,6 +922,7 @@ document.querySelectorAll('.apptype-btn').forEach(function (btn) {
     var pathfitFields = document.getElementById('pathfitFieldsContainer');
     if (typeCode === 'pathfit_exemption') { pathfitFields.classList.remove('hidden'); pathfitFields.classList.add('flex'); }
     else { pathfitFields.classList.add('hidden'); pathfitFields.classList.remove('flex'); }
+    pathfitFields.querySelectorAll('input, select').forEach(function (input) { input.required = typeCode === 'pathfit_exemption'; });
 
     renderRequiredDocs(typeCode);
 
@@ -986,6 +985,7 @@ function updateDanceEvidence() {
   var danceFields = document.getElementById('danceEvidenceFields');
   var headshot = document.getElementById('auditionHeadshotInput');
   var video = document.getElementById('auditionVideoInput');
+  var videoLink = danceFields.querySelector('[name="audition_video_link"]');
   var primary = selections[0]?.selectedOptions[0]?.textContent || '';
   var music = /band|choir|chorus|rondalla|music/i.test(primary);
   var audition = document.getElementById('auditionCallInput')?.required;
@@ -995,9 +995,10 @@ function updateDanceEvidence() {
   danceFields.querySelectorAll('[data-dance-only]').forEach(el => { el.style.display = hasDance ? '' : 'none'; });
   headshot.required = hasDance;
   headshot.disabled = !hasDance;
-  video.required = hasDance;
+  video.dataset.evidenceRequired = String(hasDance);
+  video.required = hasDance && !videoLink.value.trim();
   video.disabled = !hasDance && !music;
-  danceFields.querySelector('[name="audition_video_link"]').disabled = video.disabled;
+  videoLink.disabled = video.disabled;
   danceFields.querySelector('[name="audition_photo_link"]').disabled = headshot.disabled;
   const driveChoice = danceFields.querySelector('[name="save_to_my_drive"]');
   if (driveChoice) driveChoice.disabled = video.disabled;
@@ -1018,6 +1019,10 @@ if (addTalentButton && additionalTalentTemplate) {
   additionalTalentContainer.addEventListener('change', updateDanceEvidence);
 }
 if (talentCategoryInput) talentCategoryInput.addEventListener('change', updateDanceEvidence);
+document.querySelector('[name="audition_video_link"]')?.addEventListener('input', function () {
+  updateDanceEvidence();
+  updateEvidenceUploads();
+});
 
 // Profile photo — picking a file uploads it immediately, no separate "Save" step.
 var photoUploadInput = document.getElementById('photoUploadInput');
@@ -1076,6 +1081,7 @@ function renderViewApplication(app) {
     else remarksBox.classList.add('hidden');
     var decisionBox = document.getElementById('viewAppDecision');
     if (app.decisionRecord) {
+      document.getElementById('viewAppDecisionLabel').textContent = 'Official decision record';
       decisionBox.classList.remove('hidden');
       document.getElementById('viewAppDecisionText').textContent = app.decisionRecord.outcome + ' · ' + app.decisionRecord.authorityRole + ' · ' + app.decisionRecord.referenceNumber + ' · ' + app.decisionRecord.decisionDate;
     } else {

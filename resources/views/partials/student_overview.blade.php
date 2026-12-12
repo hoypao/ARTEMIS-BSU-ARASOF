@@ -49,7 +49,7 @@
     <section class="student-surface-card student-overview-events">
   <header><div><small>YOUR CAMPUS</small><h3><?= in_array('Ongoing', array_column($upcomingEvents, 'status'), true) ? 'Current &amp; upcoming events' : 'Upcoming events' ?></h3></div><a href="<?= e(route('events')) ?>">View calendar <i data-lucide="arrow-up-right"></i></a></header>
   <p class="student-order-caption">Event date · Soonest first</p>
-  <?php if (!$upcomingEvents): ?><div class="student-empty-state"><i data-lucide="calendar-days"></i><strong>No upcoming events</strong><span>Published schedules will appear here. Explore Music, Dance, Theater, Film, and Visual Arts while you wait.</span><a class="student-text-action" href="<?= e(route('events')) ?>#programExplorer">Explore HULMAHAN programs <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div><?php endif; ?>
+  <?php if (!$upcomingEvents): ?><div class="student-empty-state"><i data-lucide="calendar-days"></i><strong>No upcoming events</strong><span>Published schedules will appear here. Explore Music, Dance, Theater, Film, and Visual Arts while you wait.</span><a class="student-text-action" href="{{ route('events', ['focus' => 'programs']) }}">Explore HULMAHAN programs <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div><?php endif; ?>
   <div class="student-event-preview-list">
     <?php foreach ($upcomingEvents as $event): ?>
       <article><span class="student-event-date"><b><?= e(format_date($event['event_date'], 'j')) ?></b><small><?= e(format_date($event['event_date'], 'M')) ?></small></span><div><strong><?= e($event['title']) ?></strong><p><?= e(format_date($event['event_date'], 'M j, Y')) ?><?= $event['event_time'] ? ' · '.e(format_date($event['event_time'], 'g:i A')) : '' ?></p><small><?= e($event['location'] ?: 'Venue to be announced') ?></small><?php if (\App\Services\PublicFeedVisibility::isRescheduledSample($event)): ?><em>Sample schedule · Confirm with OCA</em><?php endif; ?></div></article>
@@ -62,14 +62,25 @@
   </div>
 </div>
 
-<section class="student-surface-card student-overview-announcements">
-    <header><div><small>CAMPUS UPDATES</small><h3>Announcements</h3></div><span class="student-order-caption">Latest from OCA</span></header>
+<section id="student-announcements" class="student-surface-card student-overview-announcements">
+    <header><div><small>CAMPUS UPDATES</small><h3>Announcements</h3></div></header>
+    @if ($announcements)
+      @include('partials.student_post_order', ['field' => 'announcement_order', 'scope' => 'announcements', 'order' => $announcementOrder, 'tab' => 'dashboard', 'anchor' => 'student-announcements'])
+    @endif
     <?php if (!$announcements): ?><div class="student-empty-state"><i data-lucide="bell"></i><strong>No new announcements</strong><span>Published OCA notices will appear here.</span></div><?php endif; ?>
     <div class="student-announcement-list">
       <?php foreach ($announcements as $ann): ?>
         <article class="ann-row" data-ann-id="<?= (int) $ann['announcement_id'] ?>">
           <?php if ($ann['is_urgent']): ?><b class="student-notice-priority">Action required</b><?php endif; ?>
-          <strong><?= e($ann['title']) ?></strong><time datetime="<?= e(date('Y-m-d', strtotime($ann['created_at']))) ?>">Posted <?= e(format_date($ann['created_at'], 'M j, Y')) ?></time>
+          <time datetime="<?= e(date('Y-m-d', strtotime($ann['created_at']))) ?>">Posted <?= e(format_date($ann['created_at'], 'M j, Y')) ?></time>
+          @if (trim((string) $ann['content']) !== '')
+            <details>
+              <summary><strong>{{ $ann['title'] }}</strong><i data-lucide="chevron-down" aria-hidden="true"></i></summary>
+              <p class="student-announcement-message">{{ $ann['content'] }}</p>
+            </details>
+          @else
+            <strong>{{ $ann['title'] }}</strong>
+          @endif
         </article>
       <?php endforeach; ?>
     </div>

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 class ExcuseLetterController extends Controller
 {
@@ -104,8 +106,8 @@ class ExcuseLetterController extends Controller
             $dean = trim((string) $request->input('dean_transmittal_reference', ''));
             $catchup = trim((string) $request->input('catchup_plan', ''));
             $leadDays = (int) floor((strtotime($record['event_date']) - strtotime(date('Y-m-d'))) / 86400);
-            if ($leadDays < 5 || $communication === '' || $vcaa === '' || $chancellor === '' || $dean === '' || $catchup === '') {
-                flash_set('error', 'Approval requires the five-day lead time, official communication, VCAA/Chancellor authority, Dean transmittal, and catch-up plan.');
+            if ($leadDays < 5 || $communication === '' || $catchup === '') {
+                flash_set('error', 'Approval requires five days of lead time, an OCA decision reference, and a catch-up plan.');
                 return $this->adminAcademicRedirect();
             }
             $ownsTransaction = !$pdo->inTransaction();
@@ -125,7 +127,7 @@ class ExcuseLetterController extends Controller
                 );
                 $stmt->execute([
                     'student' => $record['student_user_id'], 'event' => $record['event_id'], 'communication' => $communication,
-                    'competition' => $record['event_date'], 'vcaa' => $vcaa, 'chancellor' => $chancellor,
+                    'competition' => $record['event_date'], 'vcaa' => $vcaa ?: null, 'chancellor' => $chancellor,
                     'dean' => $dean, 'catchup' => $catchup, 'admin' => $admin['user_id'],
                 ]);
                 $accommodationId = (int) $pdo->lastInsertId();
@@ -149,7 +151,7 @@ class ExcuseLetterController extends Controller
                 return $this->adminAcademicRedirect();
             }
         }
-        flash_set('success', "Excuse request moved to {$decision}.");
+        flash_set('success', $decision === 'Approved' ? 'OCA approved the request. The student can now open the official letter.' : "Excuse request moved to {$decision}.");
         return $this->adminAcademicRedirect();
     }
 
@@ -157,8 +159,10 @@ class ExcuseLetterController extends Controller
     {
         $viewer = current_user();
         $letter = $this->approvedLetter($requestId);
-        if ($viewer['role'] !== 'admin' && !($viewer['role'] === 'student' && (int) $viewer['user_id'] === (int) $letter['student_user_id'])) abort(403);
-        return view('pages.excuse_letter', compact('letter'));
+        $admin = $viewer['role'] === 'admin';
+        abort_unless($admin || ($viewer['role'] === 'student' && (int) $viewer['user_id'] === (int) $letter['student_user_id']), 403);
+        return response()->view('pages.excuse_letter', compact('letter'))
+            ->header('Cache-Control', 'no-store');
     }
 
     public function forward(Request $request)
@@ -170,39 +174,50 @@ class ExcuseLetterController extends Controller
         }
         $id = (int) $request->input('request_id');
         try {
-            $sent = \Illuminate\Support\Facades\DB::transaction(function () use ($id, $email) {
-                $record = \Illuminate\Support\Facades\DB::table('excuse_letter_requests')->where('request_id',$id)->lockForUpdate()->first();
-                if (!$record || $record->status !== 'Approved' || $record->acknowledged_at) return false;
+            $error = DB::transaction(function () use ($id, $email): ?string {
+                $record = DB::table('excuse_letter_requests')->where('request_id', $id)->lockForUpdate()->first();
+                if (!$record || $record->status !== 'Approved' || $record->acknowledged_at) {
+                    return 'Select an OCA-approved letter that has not been acknowledged.';
+                }
                 $token = bin2hex(random_bytes(32));
                 $url = route('academic.excuse.receipt', ['token' => $token]);
-                \Illuminate\Support\Facades\Mail::raw("The Culture and Arts Office has forwarded an approved class excuse letter to you. Open the letter and acknowledge receipt within 14 days.\n\n".$url,
+                Mail::raw("The Culture and Arts Office has approved a class excuse letter. Please acknowledge receipt within 14 days.\n\n".$url,
                     fn ($message) => $message->to($email)->subject('ARTEMIS · Approved class excuse letter'));
-                \Illuminate\Support\Facades\DB::table('excuse_letter_requests')->where('request_id',$id)->update([
-                    'adviser_email'=>$email, 'receipt_token_hash'=>hash('sha256',$token), 'forwarded_at'=>now(),
+                DB::table('excuse_letter_requests')->where('request_id', $id)->update([
+                    'adviser_email' => $email, 'receipt_token_hash' => hash('sha256', $token), 'forwarded_at' => now(),
                 ]);
-                return true;
+                DB::table('academic_accommodations')->where('accommodation_id', $record->accommodation_id)
+                    ->where('excuse_status', 'For Transmittal')->update(['excuse_status' => 'Transmitted']);
+                return null;
             });
         } catch (\Throwable $exception) {
             report($exception);
             flash_set('error', 'The message could not be sent. Check the mail service and retry.');
             return $this->adminAcademicRedirect();
         }
-        flash_set($sent ? 'success' : 'error', $sent ? 'Letter forwarded. Awaiting adviser acknowledgement.' : 'An approved letter awaiting receipt is required.');
+        flash_set($error === null ? 'success' : 'error', $error ?? 'Sent the approved letter to the adviser for acknowledgement.');
         return $this->adminAcademicRedirect();
     }
 
     public function receipt(Request $request, string $token)
     {
-        $query = \Illuminate\Support\Facades\DB::table('excuse_letter_requests')
+        $query = DB::table('excuse_letter_requests')
             ->where('receipt_token_hash',hash('sha256',$token))->where('status','Approved')->where('forwarded_at','>=',now()->subDays(14));
-        $id = (clone $query)->value('request_id');
-        abort_unless($id, 404);
         if ($request->isMethod('post')) {
-            (clone $query)->whereNull('acknowledged_at')->update(['acknowledged_at'=>now()]);
+            DB::transaction(function () use ($query): void {
+                $record = (clone $query)->lockForUpdate()->first();
+                abort_unless($record, 404);
+                if ((clone $query)->whereNull('acknowledged_at')->update(['acknowledged_at' => now()])) {
+                    DB::table('academic_accommodations')->where('accommodation_id', $record->accommodation_id)
+                        ->whereIn('excuse_status', ['For Transmittal', 'Transmitted'])->update(['excuse_status' => 'Acknowledged']);
+                }
+            });
             return redirect()->route('academic.excuse.receipt',['token'=>$token]);
         }
+        $id = (clone $query)->value('request_id');
+        abort_unless($id, 404);
         $letter = $this->approvedLetter($id);
-        return response()->view('pages.excuse_letter', ['letter'=>$letter,'adviserReceipt'=>true])
+        return response()->view('pages.excuse_letter', ['letter' => $letter, 'adviserReceipt' => true])
             ->header('Referrer-Policy','no-referrer')->header('Cache-Control','no-store')->header('X-Robots-Tag','noindex, nofollow');
     }
 

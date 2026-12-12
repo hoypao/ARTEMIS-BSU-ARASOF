@@ -5,6 +5,7 @@
  * .env the Laravel way so `php artisan config:cache` stays safe.
  */
 return [
+    'public_path' => env('ARTEMIS_PUBLIC_PATH'),
     'portal_dashboards' => [
         'student' => 'student.dashboard',
         'admin' => 'admin.dashboard',
@@ -35,6 +36,7 @@ return [
         'ollama_enabled' => env('DOCUMENT_SCREENING_OLLAMA_ENABLED', false),
         'ollama_url' => env('DOCUMENT_SCREENING_OLLAMA_URL', 'http://127.0.0.1:11434'),
         'ollama_model' => env('DOCUMENT_SCREENING_OLLAMA_MODEL', ''),
+        'grade_vision_model' => env('DOCUMENT_SCREENING_GRADE_VISION_MODEL', 'qwen3-vl:2b-instruct'),
     ],
     'audition_intelligence' => [
         // Local processing remains the default. Cloud providers require explicit configuration.
@@ -57,7 +59,7 @@ return [
         'gemini_poll_interval_ms' => env('GEMINI_VIDEO_POLL_INTERVAL_MS', 1000),
         'video_ai_model' => env('AUDITION_VIDEO_AI_MODEL', 'qwen3-vl:2b-instruct'),
         'ffmpeg_path' => env('AUDITION_VIDEO_FFMPEG_PATH', ''),
-        'video_ai_frame_count' => env('AUDITION_VIDEO_AI_FRAME_COUNT', 4),
+        'video_ai_frame_count' => env('AUDITION_VIDEO_AI_FRAME_COUNT', 8),
         'video_ai_timeout_seconds' => env('AUDITION_VIDEO_AI_TIMEOUT_SECONDS', 300),
     ],
 ];

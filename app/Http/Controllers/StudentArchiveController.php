@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class StudentArchiveController extends Controller
+{
+    public function update(Request $request): RedirectResponse
+    {
+        abort_if($request->boolean('practice_archive'), 404);
+        $data = $request->validate([
+            'sr_code' => ['required', 'string', 'max:20'],
+            'student_id' => ['required', 'integer', 'min:1'],
+            'action' => ['required', 'in:archive,restore'],
+            'confirm_graduation' => ['exclude_unless:action,archive', 'required', 'accepted'],
+        ]);
+
+        $archive = $data['action'] === 'archive';
+        $student = DB::table('users')->where('role', 'student')
+            ->where('user_id', $data['student_id'])->where('id_number', $data['sr_code']);
+        $changed = ($archive ? $student->whereNull('graduation_archived_at') : $student->whereNotNull('graduation_archived_at'))
+            ->update([
+                'graduation_archived_at' => $archive ? now() : null,
+                'graduation_archived_by' => $archive ? current_user()['user_id'] : null,
+            ]);
+
+        return redirect()->route('admin.dashboard', ['section' => 'student-archive', 'sr_code' => $data['sr_code']])
+            ->with($changed ? 'archive_success' : 'archive_error', match (true) {
+                !$changed => 'The student record changed or the SR code no longer matches. Check the record and try again.',
+                $archive => 'Student archived. OCA can still open the student’s records here.',
+                default => 'Student restored from the graduation archive.',
+            });
+    }
+}

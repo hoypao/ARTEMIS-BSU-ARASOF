@@ -14,7 +14,7 @@ final class PublicNoticeGuide
                 'summary'=>'Explore music, dance, theater, film, and visual arts.',
                 'body'=>'HULMAHAN is the year-round Culture and Arts Training Program. It includes auditions, orientation, regular and special training, and culminating performances. Confirm session dates and availability with OCA.',
                 'source'=>'Culture and Arts Development Manual, Article IV Section 10 and Appendix A, pages 15 and 46–48.',
-                'action'=>'Explore training programs', 'url'=>route('events').'#programExplorer',
+                'action'=>'Explore training programs', 'url'=>route('events', ['focus' => 'programs']),
             ],
             'Stipend guide|Student stipend: eligibility and supporting evidence' => [
                 'title'=>'Student stipend guide',

@@ -15,11 +15,11 @@
               <button type="button" data-section-link="applications" class="admin-nav-jump text-xs flex items-center gap-1 hover:opacity-80" style="color:#B11226;">View All &rarr;</button>
             </div>
             <div class="sm:hidden flex flex-col divide-y divide-gray-50">
-              <?php foreach (array_slice($applications, 0, 5) as $app): $nameInit = strtoupper(mb_substr($app['first_name'],0,1) . mb_substr($app['last_name'],0,1)); ?>
+              <?php foreach ($recentApplications as $app): $nameInit = collect(explode(' ', $app['name']))->take(2)->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode(''); ?>
                 <div class="px-4 py-3 flex items-center gap-3">
                   <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0" style="background:#B11226;"><?= e($nameInit) ?></div>
-                  <div class="flex-1 min-w-0"><div class="text-xs font-semibold truncate" style="color:#1a1a2e;"><?= e($app['first_name'] . ' ' . $app['last_name']) ?></div><div class="text-xs text-gray-600 truncate"><?= e($app['type_name']) ?></div></div>
-                  <div class="flex items-center gap-2 flex-shrink-0"><?= status_badge_html($app['status']) ?><button type="button" class="view-app-btn p-1.5 rounded-lg" style="background:#DBEAFE; color:#2563EB;" data-app="<?= e($app['application_code']) ?>" aria-label="View application"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button></div>
+                  <div class="flex-1 min-w-0"><div class="text-xs font-semibold truncate" style="color:#1a1a2e;"><?= e($app['name']) ?></div><div class="text-xs text-gray-600 truncate"><?= e($app['type']) ?></div></div>
+                  <div class="flex items-center gap-2 flex-shrink-0"><?= status_badge_html($app['status']) ?><button type="button" class="view-app-btn p-1.5 rounded-lg" style="background:#DBEAFE; color:#2563EB;" data-app="<?= e($app['key']) ?>" aria-label="View application"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button></div>
                 </div>
               <?php endforeach; ?>
             </div>
@@ -27,13 +27,13 @@
               <table class="w-full text-sm">
                 <thead><tr style="background:#F9FAFB;"><th class="text-left px-4 py-3 text-xs font-medium text-gray-500">App ID</th><th class="text-left px-4 py-3 text-xs font-medium text-gray-500">Student</th><th class="text-left px-4 py-3 text-xs font-medium text-gray-500">Type</th><th class="text-left px-4 py-3 text-xs font-medium text-gray-500">Status</th><th class="text-left px-4 py-3 text-xs font-medium text-gray-500">Action</th></tr></thead>
                 <tbody>
-                  <?php foreach (array_slice($applications, 0, 5) as $app): ?>
+                  <?php foreach ($recentApplications as $app): ?>
                     <tr class="border-t border-gray-50 hover:bg-gray-50 transition-colors">
-                      <td class="px-4 py-3 text-xs font-mono text-gray-500"><?= e($app['application_code']) ?></td>
-                      <td class="px-4 py-3"><div class="text-xs font-medium" style="color:#1a1a2e;"><?= e($app['first_name'] . ' ' . $app['last_name']) ?></div><div class="text-xs text-gray-600"><?= e($app['id_number'] ?? '') ?></div></td>
-                      <td class="px-4 py-3 text-xs text-gray-600"><?= e($app['type_name']) ?></td>
+                      <td class="px-4 py-3 text-xs font-mono text-gray-500"><?= e($app['code']) ?></td>
+                      <td class="px-4 py-3"><div class="text-xs font-medium" style="color:#1a1a2e;"><?= e($app['name']) ?></div><div class="text-xs text-gray-600"><?= e($app['studentId'] ?? '') ?></div></td>
+                      <td class="px-4 py-3 text-xs text-gray-600"><?= e($app['type']) ?></td>
                       <td class="px-4 py-3"><?= status_badge_html($app['status']) ?></td>
-                      <td class="px-4 py-3"><button type="button" class="view-app-btn text-xs px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors" style="color:#B11226;" data-app="<?= e($app['application_code']) ?>" aria-label="View application"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button></td>
+                      <td class="px-4 py-3"><button type="button" class="view-app-btn text-xs px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors" style="color:#B11226;" data-app="<?= e($app['key']) ?>" aria-label="View application"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button></td>
                     </tr>
                   <?php endforeach; ?>
                 </tbody>
@@ -41,9 +41,9 @@
             </div>
           </div>
     <article class="dashboard-chart-card dashboard-status-card">
-      <header><div><span>All recorded applications</span><h3>Applications by status</h3></div><strong class="dashboard-chart-total" data-dashboard-total><?= (int) $statTotal ?></strong></header>
+      <header><div><span>All recorded applications</span><h3>Applications by status</h3></div><strong class="dashboard-chart-total" data-dashboard-total>{{ $attentionSnapshot['analytics']['total'] }}</strong></header>
       <div class="dashboard-status-chart"><canvas id="dashboardStatusChart" role="img" aria-label="Application counts by current status"></canvas></div>
-      <p class="dashboard-chart-note" id="dashboardStatusSummary"><?= (int) ($statApproved + $statRejected) ?> of <?= (int) $statTotal ?> applications resolved.</p>
+      <p class="dashboard-chart-note" id="dashboardStatusSummary">{{ $statusCounts['Approved'] + $statusCounts['Rejected'] }} of {{ $attentionSnapshot['analytics']['total'] }} applications resolved.</p>
       <div class="dashboard-module-links" aria-label="Application types">
         <?php foreach ($modules as $mod): ?><button type="button" class="admin-module-jump" data-module="<?= e($mod['code']) ?>"><i data-lucide="<?= e($mod['icon']) ?>"></i><?= e($mod['label']) ?></button><?php endforeach; ?>
       </div>
@@ -82,6 +82,9 @@
           <article class="admin-command-panel admin-event-monitor">
             <header><div><span>Campus activities</span><h3>Events &amp; attendance</h3><p>Scheduled activities and recorded attendance.</p></div><button type="button" data-section-link="events">Open events <i data-lucide="arrow-up-right"></i></button></header>
             <div class="admin-event-statuses"><?php foreach ([['Planning','clipboard-list'],['Upcoming','calendar-clock'],['Ongoing','radio'],['Completed','circle-check-big']] as [$status,$icon]): ?><div><i data-lucide="<?= e($icon) ?>"></i><strong><?= (int)$eventStatusCounts[$status] ?></strong><small><?= e($status) ?></small></div><?php endforeach; ?></div>
+            @if ($eventCloseoutCount > 0)
+                <p class="admin-mini-note">{{ $eventCloseoutCount }} past {{ Str::plural('event', $eventCloseoutCount) }} awaiting closeout.</p>
+            @endif
             <div class="admin-event-lower"><div><span>Attendance recording for completed events</span><strong><?= $attendanceRecordingCoverage ?>%</strong><i><em style="width:<?= $attendanceRecordingCoverage ?>%;"></em></i><small><?= $finalizedAttendanceRecords ?> finalized of <?= $completedAttendanceRecords ?> non-cancelled registration(s)</small></div><div class="admin-program-mix"><span>Recorded program mix</span><?php if (!$eventTypeCounts): ?><small>No events recorded.</small><?php else: ?><?php foreach (array_slice($eventTypeCounts,0,4,true) as $type=>$count): ?><b><?= e($type) ?><em><?= (int)$count ?></em></b><?php endforeach; ?><?php endif; ?></div></div>
           </article>
         </section>

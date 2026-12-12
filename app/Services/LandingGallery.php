@@ -25,7 +25,7 @@ final class LandingGallery
                 'caption' => 'Kapeng Barako dance at BatStateU’s 120th anniversary celebration in Lipa',
                 'alt' => 'BatStateU Lipa performers dancing outdoors in yellow and red costumes and straw hats',
                 'source_label' => 'Photo by James Riv Jopia · The APEX',
-                'source_url' => 'https://cdnc.heyzine.com/files/uploaded/028da16ffd1bf7b1d497fa0eeec6bf81914d0583.pdf#page=2',
+                'source_url' => 'https://cdnc.heyzine.com/files/uploaded/028da16ffd1bf7b1d497fa0eeec6bf81914d0583.pdf',
             ],
             [
                 'id' => 'dangal-exhibit',
@@ -41,7 +41,7 @@ final class LandingGallery
                 'caption' => 'BatStateU performers at the National Engineering University declaration and investiture',
                 'alt' => 'Performers in traditional dress gathered onstage at the BatStateU declaration and investiture ceremony',
                 'source_label' => 'Event source · BatStateU press release',
-                'source_url' => 'https://batstateu.edu.ph/wp-content/uploads/2022/07/PRESS-RELEASE-Batangas-State-University-poised-to-lead-Philippine-Engineering-Renaissance.pdf#page=1',
+                'source_url' => 'https://batstateu.edu.ph/wp-content/uploads/2022/07/PRESS-RELEASE-Batangas-State-University-poised-to-lead-Philippine-Engineering-Renaissance.pdf',
             ],
             [
                 'id' => 'batstateu-charter-day-dance',
@@ -65,7 +65,7 @@ final class LandingGallery
                 'caption' => 'BatStateU Lipa’s International Coffee Hour for United Nations Day',
                 'alt' => 'BatStateU Lipa students, faculty, and cultural exchange guests posing together in an auditorium',
                 'source_label' => 'Photo source · The APEX',
-                'source_url' => 'https://cdnc.heyzine.com/files/uploaded/028da16ffd1bf7b1d497fa0eeec6bf81914d0583.pdf#page=5',
+                'source_url' => 'https://cdnc.heyzine.com/files/uploaded/028da16ffd1bf7b1d497fa0eeec6bf81914d0583.pdf',
             ],
         ];
     }
