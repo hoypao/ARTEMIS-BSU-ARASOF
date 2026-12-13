@@ -32,6 +32,7 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator('public/bu
 ensure($zip->close() && filesize('dist/portal.zip') <= MAX_PACKAGE, 'Archive size exceeds allowed limit.');
 $info = [
     'format' => 1, 'build' => $build, 'commit' => $commit,
+    'run' => (int) (getenv('GITHUB_RUN_ID') ?: 1),
     'sha256' => hash_file('sha256', 'dist/portal.zip'),
     'dependencies' => dependencyId('.'),
 ];

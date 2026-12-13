@@ -47,11 +47,11 @@ function dependencyId(string $app): string
     return hash_final($hash);
 }
 
-function downloadReleaseFile(string $name, string $path, int $limit): void
+function downloadReleaseFile(string $name, string $path, int $limit, string $base = CHANNEL): void
 {
     $out = fopen($path, 'xb');
     ensure($out !== false, 'Cannot stage download.');
-    $request = curl_init(CHANNEL.$name);
+    $request = curl_init($base.$name);
     try {
         curl_setopt_array($request, [
             CURLOPT_FOLLOWLOCATION => true,
@@ -82,6 +82,35 @@ function manifest(string $file): array
         && preg_match('/^[0-9a-f]{64}$/D', $info['sha256'] ?? '')
         && is_int($info['build'] ?? null) && $info['build'] > 0, 'Invalid release manifest.');
     return $info;
+}
+
+// Check the manifest against GitHub Actions independently of the mutable release assets.
+function verifyRun(array $info, array $run, array $jobs, string $digest): void
+{
+    ensure(($run['path'] ?? '') === '.github/workflows/hostinger.yml'
+        && ($run['head_branch'] ?? '') === 'main'
+        && in_array($run['event'] ?? '', ['push', 'workflow_dispatch'], true)
+        && ($run['head_repository']['full_name'] ?? '') === 'hoypao/ARTEMIS-BSU-ARASOF'
+        && ($run['head_sha'] ?? '') === $info['commit']
+        && ($run['run_number'] ?? null) === $info['build']
+        && ($run['id'] ?? null) === $info['run']
+        && ($run['conclusion'] ?? '') === 'success', 'Waiting for a successful main workflow.');
+    $results = array_column($jobs['jobs'] ?? [], 'conclusion', 'name');
+    ensure(($results['build'] ?? '') === 'success' && ($results['Publish '.$digest] ?? '') === 'success',
+        'Manifest does not match the successful GitHub build.');
+}
+
+function verifyPublishedBuild(string $work, array $info): void
+{
+    ensure(is_int($info['run'] ?? null) && $info['run'] > 0, 'Missing GitHub run identifier.');
+    $api = 'https://api.github.com/repos/hoypao/ARTEMIS-BSU-ARASOF/actions/runs/';
+    $read = static function (string $resource, string $file) use ($api): array {
+        downloadReleaseFile($resource, $file, 512 * 1024, $api);
+        return json_decode(file_get_contents($file), true, 64, JSON_THROW_ON_ERROR);
+    };
+    $run = $read((string) $info['run'], "$work/run.json");
+    $jobs = $read($info['run'].'/jobs', "$work/jobs.json");
+    verifyRun($info, $run, $jobs, hash_file('sha256', "$work/release.json"));
 }
 
 // Resolve each parent individually. Never follow links into uploads, storage or other sites.
@@ -201,6 +230,7 @@ function pullCode(string $root): void
                 return;
             }
         }
+        verifyPublishedBuild($work, $info);
         downloadReleaseFile('portal.zip', "$work/portal.zip", MAX_PACKAGE);
         $changed = installCode($root, $work, "$work/portal.zip", $info);
         ensure(rename("$work/release.json", "$state/current.json"), 'Cannot record release state.');

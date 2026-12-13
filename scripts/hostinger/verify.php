@@ -7,6 +7,25 @@ require __DIR__.'/artemis-deploy.php';
 chdir(dirname(__DIR__, 2));
 $archive = 'dist/portal.zip';
 $info = manifest('dist/release.json');
+$digest = hash_file('sha256', 'dist/release.json');
+$run = [
+    'id' => $info['run'], 'path' => '.github/workflows/hostinger.yml', 'head_branch' => 'main',
+    'event' => 'push', 'head_repository' => ['full_name' => 'hoypao/ARTEMIS-BSU-ARASOF'],
+    'head_sha' => $info['commit'], 'run_number' => $info['build'], 'conclusion' => 'success',
+];
+$jobs = ['jobs' => [
+    ['name' => 'build', 'conclusion' => 'success'],
+    ['name' => 'Publish '.$digest, 'conclusion' => 'success'],
+]];
+verifyRun($info, $run, $jobs, $digest);
+foreach ([[['head_branch' => 'other'], $digest], [['conclusion' => 'failure'], $digest], [[], str_repeat('0', 64)]] as [$change,$hash]) {
+    try {
+        verifyRun($info, $change + $run, $jobs, $hash);
+    } catch (RuntimeException $expected) {
+        continue;
+    }
+    throw new RuntimeException('Unverified release accepted.');
+}
 $root = sys_get_temp_dir().'/artemis-verify-'.bin2hex(random_bytes(10));
 ensure(mkdir($root, 0700), 'Cannot make isolated deployment check directory.');
 $removeFixture = static function (string $dir) use (&$removeFixture): void {
