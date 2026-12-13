@@ -1,0 +1,82 @@
+name: Build ARTEMIS for Hostinger
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: artemis-hostinger
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'hoypao/ARTEMIS-BSU-ARASOF'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Validate PHP and run isolated unit tests
+        env:
+          APP_ENV: testing
+          DB_HOST: 127.0.0.1
+          DB_PORT: '1'
+        run: |
+          sudo update-alternatives --set php /usr/bin/php8.3
+          composer install --no-interaction --no-plugins --no-scripts --prefer-dist --no-progress
+          git ls-files -z -- app bootstrap config routes scripts/hostinger | grep -zE '\.php$' | xargs -0 -n 1 php -l > /dev/null
+          php vendor/bin/phpunit --testsuite Unit
+      - name: Compile assets, build and verify the code-only archive
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          php scripts/hostinger/package.php
+          php scripts/hostinger/verify.php
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: artemis-code
+          path: |
+            dist/portal.zip
+            dist/release.json
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: artemis-code
+      - name: Publish verified files for the Hostinger job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(jq -r .commit release.json)" = "$GITHUB_SHA"
+          test "$(sha256sum portal.zip | cut -d' ' -f1)" = "$(jq -r .sha256 release.json)"
+          if [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo 'A newer push is waiting. Skipping this revision.'
+            exit 0
+          fi
+          tag=hostinger-channel
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "ARTEMIS hosted build" \
+              --notes 'Rolling code-only build for artemis-portal.online. See release.json for the current commit. The tag marks the first build.'
+          fi
+          gh release upload "$tag" portal.zip --clobber
+          gh release upload "$tag" release.json --clobber
+          echo "Published code for $GITHUB_SHA. Check the Hostinger job output to confirm installation." >> "$GITHUB_STEP_SUMMARY"
