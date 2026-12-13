@@ -31,9 +31,13 @@ jobs:
           DB_PORT: '1'
         run: |
           sudo update-alternatives --set php /usr/bin/php8.3
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
           composer install --no-interaction --no-plugins --no-scripts --prefer-dist --no-progress
           git ls-files -z -- app bootstrap config routes scripts/hostinger | grep -zE '\.php$' | xargs -0 -n 1 php -l > /dev/null
-          php vendor/bin/phpunit --testsuite Unit
+          APP_KEY="base64:$(openssl rand -base64 32)" php vendor/bin/phpunit --testsuite Unit
       - name: Compile assets, build and verify the code-only archive
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
