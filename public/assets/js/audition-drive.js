@@ -6,47 +6,34 @@
   const form = panel.closest('form');
   const choice = form.elements.save_to_my_drive;
   const status = panel.querySelector('[data-drive-status]');
-  const attachments = [
-    { input: form.elements.audition_headshot, link: form.elements.audition_photo_link, limit: 5, label: 'photo' },
-    { input: form.elements.audition_video, link: form.elements.audition_video_link, limit: 100, label: 'video' }
-  ];
+  const input = form.elements.audition_video;
+  const link = form.elements.audition_video_link;
   const driveFileLink = /^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view(?:\?[A-Za-z0-9_=&%-]{1,300})?$/;
-  for (const { input, link } of attachments) {
-    let hadAttachment = Boolean(input.files.length);
-    input.addEventListener('change', () => {
-      if (hadAttachment) link.value = '';
-      hadAttachment = Boolean(input.files.length);
-      link.setCustomValidity('');
-      status.textContent = '';
-    });
-    link.addEventListener('input', () => {
-      link.setCustomValidity('');
-      status.textContent = '';
-    });
-    form.addEventListener('reset', () => {
-      hadAttachment = false;
-      link.setCustomValidity('');
-    });
-  }
+  let hadAttachment = Boolean(input.files.length);
+  input.addEventListener('change', () => {
+    if (hadAttachment) link.value = '';
+    hadAttachment = Boolean(input.files.length);
+    link.setCustomValidity('');
+    status.textContent = '';
+  });
+  link.addEventListener('input', () => {
+    link.setCustomValidity('');
+    status.textContent = '';
+  });
   form.addEventListener('reset', () => {
+    hadAttachment = false;
+    link.setCustomValidity('');
     status.textContent = '';
     panel.open = false;
   });
   form.addEventListener('submit', event => {
-    for (const { input, link, label } of attachments) {
-      if (link.disabled || !link.value) continue;
-      const message = !driveFileLink.test(link.value.trim())
-        ? `Use the Google Drive file link for the ${label}.`
-        : label === 'photo' && !input.files.length ? 'Attach the same photo above so ARTEMIS can review it.' : '';
-      if (!message) continue;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      panel.open = true;
-      status.textContent = message;
-      link.setCustomValidity(message);
-      link.reportValidity();
-      return;
-    }
+    if (link.disabled || !link.value || driveFileLink.test(link.value.trim())) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    panel.open = true;
+    status.textContent = 'Use the Google Drive file link for the video.';
+    link.setCustomValidity(status.textContent);
+    link.reportValidity();
   }, true);
   if (!choice) return;
 
@@ -67,7 +54,7 @@
       script.onerror = () => {
         script.remove();
         sdkLoading = null;
-        reject(new Error('Google sign-in could not load. Check your connection or paste your Drive links.'));
+        reject(new Error('Google sign-in could not load. Check your connection or paste your Drive link.'));
       };
       document.head.appendChild(script);
     });
@@ -90,7 +77,7 @@
         include_granted_scopes: false,
         callback: result => {
           if (result.access_token && oauth.hasGrantedAllScopes(result, scope)) resolve(result.access_token);
-          else reject(new Error('Drive permission is required to save these files. You can retry or use the file links.'));
+          else reject(new Error('Drive permission is required to save this video. You can retry or use a file link.'));
         },
         error_callback: () => reject(new Error('Google sign-in did not finish. Allow the popup and retry.'))
       }).requestAccessToken({ prompt: 'select_account' });
@@ -151,21 +138,20 @@
     event.stopImmediatePropagation();
     if (busy) return;
     panel.open = true;
-    const selected = attachments.filter(slot => !slot.input.disabled && slot.input.files.length);
-    if (!selected.length) {
-      reportDriveUpload('error', 'Choose a photo or performance video first.');
+    const video = input.files[0];
+    if (input.disabled || !video) {
+      reportDriveUpload('error', 'Choose a performance video first.');
       choice.focus();
       return;
     }
-    const invalid = selected.find(slot => !slot.input.files[0].size || slot.input.files[0].size > slot.limit * 1024 * 1024);
-    if (invalid) {
-      reportDriveUpload('error', 'Select a nonempty ' + invalid.label + ' of up to ' + invalid.limit + ' MB.');
+    if (!video.size || video.size > 100 * 1024 * 1024) {
+      reportDriveUpload('error', 'Select a nonempty video of up to 100 MB.');
       choice.focus();
       return;
     }
 
     busy = true;
-    form.inert = !reportDriveUpload('start', 'Choose the Google account where you want to keep your files.');
+    form.inert = !reportDriveUpload('start', 'Choose the Google account where you want to keep your video.');
     try {
       await loadGoogle();
       const token = await askGoogle();
@@ -174,13 +160,11 @@
       })).json();
       const owner = about.user?.permissionId;
       if (!owner) throw new Error('Drive could not identify the destination account.');
-      for (const slot of selected) {
-        reportDriveUpload('progress', 'Saving your ' + slot.label + ' to My Drive…');
-        const id = await saveFile(slot.input.files[0], token, owner);
-        slot.link.value = 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
-      }
+      reportDriveUpload('progress', 'Saving your video to My Drive…');
+      const id = await saveFile(video, token, owner);
+      link.value = 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
       form.inert = false;
-      reportDriveUpload('ready', 'Files saved to My Drive.');
+      reportDriveUpload('ready', 'Video saved to My Drive.');
       submitting = true;
       try { form.requestSubmit(event.submitter || undefined); }
       finally { submitting = false; }

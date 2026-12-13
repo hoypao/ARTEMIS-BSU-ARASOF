@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminOpsController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\AuditionCallController;
 use App\Http\Controllers\AuditionOnboardingController;
+use App\Http\Controllers\AuditionWorkerController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EventsController;
 use App\Http\Controllers\HomeController;
@@ -121,6 +122,13 @@ Route::get('/notifications/audition-videos', AuditionVideoNotificationController
     ->middleware('role:student,admin,trainer')->name('notifications.audition-videos');
 
 // ---------------- Admin ----------------
+Route::middleware(['role:admin', 'throttle:30,1'])->prefix('admin/audition-worker')->group(function () {
+    Route::get('/session', [AuditionWorkerController::class, 'session']);
+    Route::post('/preview', [AuditionWorkerController::class, 'preview']);
+    Route::post('/claim', [AuditionWorkerController::class, 'claim']);
+    Route::post('/complete', [AuditionWorkerController::class, 'complete']);
+});
+
 Route::middleware('role:admin')->group(function () {
     Route::get('/admin/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
     Route::post('/admin/student-archive', [StudentArchiveController::class, 'update'])->name('admin.student-archive.update');

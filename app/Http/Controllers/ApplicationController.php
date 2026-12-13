@@ -48,23 +48,15 @@ class ApplicationController extends Controller
         $isDanceApplication = false;
         $portfolioNote = '';
         $auditionVideoAnalysis = null;
-        $linkedPhotoReview = null;
-        $driveLinks = [];
+        $videoLink = '';
         if ($typeCode === 'audition_recruitment') {
-            foreach (['audition_video' => 'video', 'audition_headshot' => 'photo'] as $field => $label) {
-                $value = $request->input("audition_{$label}_link") ?? '';
-                $link = is_string($value) ? trim($value) : $value;
-                if ($link === '' && $request->boolean('save_to_my_drive') && ($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
-                    return $this->applicationUploadError($request, 'Drive has not confirmed all attachments. Finish the upload before submitting.', showApplications: true);
-                }
-                if ($link === '') continue;
-                if (!is_string($link) || !preg_match('~\Ahttps://drive\.google\.com/file/d/[A-Za-z0-9_-]+/view(?:\?[A-Za-z0-9_=&%-]{1,300})?\z~D', $link)) {
-                    return $this->applicationUploadError($request, "Use the Google Drive file link for the submitted {$label}.", showApplications: true);
-                }
-                if ($label === 'photo' && ($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-                    return $this->applicationUploadError($request, "Attach the same {$label} so ARTEMIS can review the evidence linked from Drive.", showApplications: true);
-                }
-                $driveLinks[$field] = $link;
+            $value = $request->input('audition_video_link') ?? '';
+            $videoLink = is_string($value) ? trim($value) : $value;
+            if ($videoLink === '' && $request->boolean('save_to_my_drive') && ($_FILES['audition_video']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+                return $this->applicationUploadError($request, 'Drive has not confirmed the video. Finish the upload before submitting.', showApplications: true);
+            }
+            if ($videoLink !== '' && (!is_string($videoLink) || !preg_match('~\Ahttps://drive\.google\.com/file/d/[A-Za-z0-9_-]+/view(?:\?[A-Za-z0-9_=&%-]{1,300})?\z~D', $videoLink))) {
+                return $this->applicationUploadError($request, 'Use the Google Drive file link for the submitted video.', showApplications: true);
             }
             $auditionCallId = (int) $request->input('audition_call_id', 0);
             $stmt = $pdo->prepare('SELECT * FROM audition_calls WHERE audition_call_id = :id');
@@ -207,9 +199,7 @@ class ApplicationController extends Controller
             }
         }
 
-        // Panel-advised intelligent audition evidence is stored in named slots
-        // so résumé classification, dancer presentation, and video checks stay
-        // traceable. None of these checks can approve or reject an applicant.
+        // Keep résumé and video evidence separate for advisory review.
         if ($typeCode === 'audition_recruitment') {
             $intelligenceService = app(AuditionIntelligenceService::class);
             $auditionSlots = [
@@ -219,13 +209,6 @@ class ApplicationController extends Controller
                     'extensions' => ['pdf', 'docx', 'jpg', 'jpeg', 'png'],
                     'max' => 10 * 1024 * 1024,
                     'analysis_key' => 'resume',
-                ],
-                'audition_headshot' => [
-                    'label' => 'Dancer Professional Presentation Photo',
-                    'required' => $isDanceApplication,
-                    'extensions' => ['jpg', 'jpeg', 'png', 'webp'],
-                    'max' => 5 * 1024 * 1024,
-                    'analysis_key' => 'headshot',
                 ],
                 'audition_video' => [
                     'label' => $isMusicCall ? 'Music Audition Video' : 'Dance Audition Video',
@@ -238,9 +221,9 @@ class ApplicationController extends Controller
             foreach ($auditionSlots as $field => $slot) {
                 $hasFile = !empty($_FILES[$field]) && ($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
                 $download = null;
-                if (!$hasFile && $slot['analysis_key'] === 'video' && isset($driveLinks[$field])) {
+                if (!$hasFile && $slot['analysis_key'] === 'video' && $videoLink !== '') {
                     try {
-                        $download = app(AuditionDriveVideo::class)->download($driveLinks[$field], $slot['max']);
+                        $download = app(AuditionDriveVideo::class)->download($videoLink, $slot['max']);
                     } catch (RuntimeException $exception) {
                         return $this->applicationUploadError($request, $exception->getMessage(), showApplications: true);
                     }
@@ -259,12 +242,6 @@ class ApplicationController extends Controller
                 if (!in_array($ext, $slot['extensions'], true) || !upload_content_type_ok($mediaPath, $ext)) {
                     return $this->applicationUploadError($request, $slot['label'].' has an unsupported or invalid file type.', showApplications: true);
                 }
-                if ($slot['analysis_key'] === 'headshot' && isset($driveLinks[$field])) {
-                    $linkedPhotoReview = $intelligenceService->inspectHeadshot($_FILES[$field]['tmp_name']);
-                    $linkedPhotoReview['findings']['sourceUrl'] = $driveLinks[$field];
-                    $linkedPhotoReview['findings']['submittedSha256'] = hash_file('sha256', $_FILES[$field]['tmp_name']);
-                    continue;
-                }
                 if ($slot['analysis_key'] === 'video') {
                     $auditionVideoAnalysis = $intelligenceService->inspectDanceVideo($mediaPath, false, $videoDiscipline, (string) ($auditionCall['selection_criteria'] ?? ''));
                     if (($auditionVideoAnalysis['duration'] ?? null) === null || (float) $auditionVideoAnalysis['duration'] <= 0) {
@@ -273,8 +250,8 @@ class ApplicationController extends Controller
                     $auditionVideoAnalysis['status'] = ReviewAuditionVideo::PENDING;
                     $auditionVideoAnalysis['findings']['aiScoringStatus'] = 'Pending';
                     $auditionVideoAnalysis['findings']['submittedSha256'] = hash_file('sha256', $mediaPath);
-                    if (isset($driveLinks[$field])) {
-                        $auditionVideoAnalysis['findings']['sourceUrl'] = $driveLinks[$field];
+                    if ($videoLink !== '') {
+                        $auditionVideoAnalysis['findings']['sourceUrl'] = $videoLink;
                     }
                 }
                 $uploadedFiles[] = [
@@ -453,26 +430,20 @@ class ApplicationController extends Controller
                 $resume = isset($auditionStoredPaths['resume'])
                     ? $intelligenceService->analyzeResume($auditionStoredPaths['resume'], $auditionCategories, $portfolioNote)
                     : ['status' => 'Needs Human Review', 'findings' => ['signals' => []], 'engine' => 'local-evidence-v1', 'modelVersion' => null, 'confidence' => null];
-                $presentation = $linkedPhotoReview ?? (isset($auditionStoredPaths['headshot'])
-                    ? $intelligenceService->inspectHeadshot($auditionStoredPaths['headshot'])
-                    : ['status' => 'Not Applicable', 'findings' => null]);
                 $video = $auditionVideoAnalysis ?? ['status' => 'Not Applicable', 'duration' => null, 'findings' => null];
                 $ready = $resume['status'] !== 'Needs Human Review'
-                    && (!$isDanceApplication || ((float) ($video['duration'] ?? 0) > 0 && $presentation['status'] !== 'Needs Better Evidence'));
+                    && (!$isDanceApplication || (float) ($video['duration'] ?? 0) > 0);
                 $stmt = $pdo->prepare(
                     'INSERT INTO audition_intelligence_assessments
-                     (application_id,resume_document_id,headshot_document_id,dance_video_document_id,consent_at,resume_status,resume_findings,presentation_status,presentation_findings,video_status,video_duration_seconds,video_findings,system_recommendation,confidence,engine,model_version,human_decision_required,analyzed_at)
-                     VALUES (:aid,:resume,:headshot,:video,CURRENT_TIMESTAMP,:resume_status,:resume_findings,:presentation_status,:presentation_findings,:video_status,:duration,:video_findings,:recommendation,:confidence,:engine,:model_version,1,CURRENT_TIMESTAMP)'
+                     (application_id,resume_document_id,dance_video_document_id,consent_at,resume_status,resume_findings,video_status,video_duration_seconds,video_findings,system_recommendation,confidence,engine,model_version,human_decision_required,analyzed_at)
+                     VALUES (:aid,:resume,:video,CURRENT_TIMESTAMP,:resume_status,:resume_findings,:video_status,:duration,:video_findings,:recommendation,:confidence,:engine,:model_version,1,CURRENT_TIMESTAMP)'
                 );
                 $stmt->execute([
                     'aid' => $applicationId,
                     'resume' => $auditionDocumentIds['resume'] ?? null,
-                    'headshot' => $auditionDocumentIds['headshot'] ?? null,
                     'video' => $auditionDocumentIds['video'] ?? null,
                     'resume_status' => $resume['status'],
                     'resume_findings' => json_encode($resume['findings'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                    'presentation_status' => $presentation['status'],
-                    'presentation_findings' => isset($presentation['findings']) ? json_encode($presentation['findings'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
                     'video_status' => $video['status'],
                     'duration' => $video['duration'] ?? null,
                     'video_findings' => isset($video['findings']) ? json_encode($video['findings'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,

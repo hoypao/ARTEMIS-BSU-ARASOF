@@ -481,7 +481,7 @@
       </div>
       <a id="eventPeekSource" href="<?= e(route('events')) ?>" target="_blank" rel="noopener noreferrer" hidden>View original source <i data-lucide="arrow-up-right" class="w-3.5 h-3.5" aria-hidden="true"></i></a>
       <a href="{{ route('events', ['focus' => 'calendar']) }}" id="eventPeekCta" class="guest-calendar-link">
-        View all events <i data-lucide="arrow-right" aria-hidden="true"></i>
+        <span id="eventPeekCtaLabel">View all events</span> <i data-lucide="arrow-right" aria-hidden="true"></i>
       </a>
     </div>
   </div>
@@ -600,7 +600,11 @@ function openEventPeek(idx) {
   document.getElementById('eventPeekTitle').textContent = ev.title;
   document.getElementById('eventPeekStatus').textContent = ev.status === 'Completed' ? 'Past event · Registration closed' : (ev.status === 'Ongoing' ? 'Happening now' : 'Upcoming event');
   document.getElementById('eventPeekDesc').textContent = ev.desc;
-  document.getElementById('eventPeekRegistration').textContent = ev.registrationMode === 'external' ? 'Registration is managed by the organizer.' : (ev.registrationReason ? 'Registration is closed for this event.' : 'Open the calendar for registration details.');
+  document.getElementById('eventPeekRegistration').textContent = ev.registrationDeadline
+    ? (ev.practiceOpen ? 'Practice RSVP' : 'RSVP') + ' closes on ' + ev.registrationDeadline + ' at 11:59 PM (Philippine time).'
+    : ev.registrationMode === 'external' ? 'Registration is managed by the organizer.' : (ev.registrationReason ? 'Registration is closed for this event.' : 'Open the calendar for registration details.');
+  document.getElementById('eventPeekCta').href = APP_URL + '/events?event=' + encodeURIComponent(ev.id);
+  document.getElementById('eventPeekCtaLabel').textContent = ev.practiceOpen ? 'View practice RSVP' : 'View in calendar';
   document.getElementById('eventPeekDate').textContent = ev.date;
   document.getElementById('eventPeekLocation').textContent = ev.location;
   var eventSource = document.getElementById('eventPeekSource');

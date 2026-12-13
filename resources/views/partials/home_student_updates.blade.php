@@ -14,7 +14,16 @@
           <?php endif; ?>
           <?php foreach ($upcomingEvents as $i=>$ev): $evJs=$eventsForJs[$i]; ?>
             <article class="home-event-card event-card" data-idx="<?= $i ?>" data-event-id="<?= (int)$ev['event_id'] ?>" data-closing-soon="<?= $evJs['closingSoon']?'1':'0' ?>">
-              <div class="home-event-state"><span class="<?= $ev['status']==='Ongoing'?'is-ongoing':'' ?>"><?= $ev['status']==='Ongoing'?'Happening now':'Coming up' ?></span><span><?= $evJs['registered']?'You’re registered':($evJs['registrationMode']==='external'?'Organizer registration':($evJs['registrationReason']?'Registration closed':'See registration details')) ?></span></div>
+              <div class="home-event-state">
+                <span class="<?= $ev['status']==='Ongoing'?'is-ongoing':'' ?>"><?= $ev['status']==='Ongoing'?'Happening now':'Coming up' ?></span>
+                <span>{{ match (true) {
+                    $evJs['practiceOpen'] => 'Practice RSVP open',
+                    $evJs['registered'] => 'You’re registered',
+                    $evJs['registrationMode'] === 'external' => 'Organizer registration',
+                    !empty($evJs['registrationReason']) => 'Registration closed',
+                    default => 'See registration details',
+                } }}</span>
+              </div>
               <div class="home-event-main">
                 <div class="home-event-date" aria-hidden="true"><span><?= e(format_date($ev['event_date'],'M')) ?></span><strong><?= e(format_date($ev['event_date'],'j')) ?></strong></div>
                 <div class="home-event-copy">

@@ -152,9 +152,9 @@ class VerifiedEventsTest extends TestCase
         $this->postJson('/events/rsvp', $request)->assertNotFound();
     }
 
-    public function test_local_defense_samples_show_both_statuses_and_close_after_december_12(): void
+    public function test_rescheduled_practice_is_available_to_students_through_december_20(): void
     {
-        $this->travelTo(Carbon::parse('2026-12-12 23:59:59', 'Asia/Manila'));
+        $this->travelTo(Carbon::parse('2026-12-20 23:59:59', 'Asia/Manila'));
         $this->app->instance('env', 'local');
         $student = (array) DB::table('users')->where('role', 'student')->first();
         $token = bin2hex(random_bytes(20));
@@ -167,8 +167,8 @@ class VerifiedEventsTest extends TestCase
                 'title' => '[Sample] '.strtolower($status).' defense event',
                 'source_key' => $source,
                 'status' => $status,
-                'event_date' => $status === 'Ongoing' ? '2026-12-08' : '2026-12-12',
-                'event_end_date' => '2026-12-12',
+                'event_date' => $status === 'Ongoing' ? '2026-12-08' : '2026-12-20',
+                'event_end_date' => '2026-12-20',
                 'registration_mode' => 'closed',
             ]);
             $samples[$eventId] = $status;
@@ -186,9 +186,9 @@ class VerifiedEventsTest extends TestCase
             return true;
         });
         $this->app->instance('env', 'production');
-        $this->get('/events')->assertOk()->assertDontSee('[Sample] ongoing defense event')->assertDontSee('[Sample] upcoming defense event');
-        $this->app->instance('env', 'local');
-        $this->travelTo(Carbon::parse('2026-12-13 00:00:00', 'Asia/Manila'));
+        $this->get('/events')->assertOk()->assertSee('December 20, 2026')->assertSee('modalRsvpPractice');
+        $this->postJson('/events/rsvp', $request + ['practice' => true])->assertOk()->assertJsonPath('registered', true);
+        $this->travelTo(Carbon::parse('2026-12-21 00:00:00', 'Asia/Manila'));
         $this->get('/events')->assertOk()->assertDontSee('[Sample] ongoing defense event')->assertDontSee('[Sample] upcoming defense event');
         $this->postJson('/events/rsvp', $request + ['practice' => true])->assertNotFound();
     }

@@ -268,9 +268,10 @@ echo json_encode(application_document_requirements());
           });
           if (danceValue) {
             await page.selectOption('#talentCategoryInput', danceValue);
-            check('dance applications require presentation photo and one-minute video evidence',
+            check('dance applications require a résumé and performance video without a photo',
               await page.locator('#danceEvidenceFields').isVisible()
-                && await page.locator('#auditionHeadshotInput').getAttribute('required') !== null
+                && await page.locator('[name="audition_headshot"], [name="audition_photo_link"]').count() === 0
+                && await page.locator('#auditionResumeInput').getAttribute('required') !== null
                 && await page.locator('#auditionVideoInput').getAttribute('required') !== null);
           }
         }

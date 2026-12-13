@@ -70,7 +70,7 @@ Video files are limited to 100 MB. ARTEMIS keeps the reviewed clip in private ap
 
 In the audition form, open **Google Drive · Optional** to add a link to the individual video file. When the video link is the only source, it must allow downloading without sign-in. For a restricted link, attach the same clip. ARTEMIS keeps the reviewed video, the source link and a SHA-256 digest of the submitted bytes. Earlier records that only have a link use the Drive preview and its sharing settings.
 
-For a linked presentation photo, attach the same photo for review. ARTEMIS retains the findings, digest and Drive link for that photo.
+Dance applicants submit a performer résumé and a performance video. No face photo is required. Existing photo attachments remain available to authorized reviewers.
 
 ### Enable direct upload to the student's Drive
 

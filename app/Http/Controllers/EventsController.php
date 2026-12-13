@@ -71,6 +71,8 @@ class EventsController extends Controller
             $ts = strtotime($ev['event_date']);
             $visual = \App\Services\EventVisuals::forEvent($ev);
             $practiceOpen = EventRegistration::canPractice($ev, true);
+            $registrationReason = EventRegistration::closedReason($ev, $today);
+            $deadline = ($practiceOpen || !$registrationReason) ? EventRegistration::registrationDeadline($ev) : null;
             $practiceRpagOnly = $practiceOpen && EventRegistration::practiceRequiresRpag($ev);
             $practiceAvailable = $isStudent && $practiceOpen && (!$practiceRpagOnly || $hasActiveRpagMembership);
             $practiceRegistered = $practiceAvailable && (
@@ -87,7 +89,8 @@ class EventsController extends Controller
                 'endDate' => !empty($ev['event_end_date']) && $ev['event_end_date'] !== $ev['event_date'] ? format_date($ev['event_end_date'], 'F j, Y') : null,
                 'sourceUrl' => EventRegistration::sourceUrl($ev),
                 'sourceNote' => $ev['source_note'] ?? null,
-                'registrationReason' => EventRegistration::closedReason($ev, $today),
+                'registrationReason' => $registrationReason,
+                'registrationDeadline' => $deadline ? format_date($deadline, 'F j, Y') : null,
                 'externalJoinUrl' => EventRegistration::externalJoinUrl($ev, $today),
                 'month' => date('F', $ts),
                 'day' => (string) date('j', $ts),
@@ -115,7 +118,7 @@ class EventsController extends Controller
                 'requiresTravel' => (bool) $ev['requires_travel'],
                 'requiresTypeName' => $ev['requires_type_name'],
                 'eligible' => $ev['requires_application_type_id'] === null || isset($myApprovedTypeIds[(int) $ev['requires_application_type_id']]),
-                'closingSoon' => !\App\Services\EventRegistration::closedReason($ev) && $ts >= strtotime('today') && $ts <= strtotime('+3 days') && $ev['status'] === 'Upcoming',
+                'closingSoon' => !$registrationReason && ($deadline ?? $ev['event_date']) <= now()->addDays(3)->toDateString(),
                 // Art. XII (Culture and Arts Competition Participation) — Representation
                 // Guidelines (Sec. 47) and Code of Conduct (Sec. 49) acknowledgment gate,
                 // plus the Post-Competition documentation (Sec. 48) once the event is done.

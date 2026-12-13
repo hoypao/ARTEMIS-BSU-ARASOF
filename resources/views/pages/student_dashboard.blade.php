@@ -516,12 +516,7 @@
             'uploadAccept' => '.pdf,.docx,.jpg,.jpeg,.png', 'uploadIcon' => 'file-user', 'uploadRequired' => true,
           ])
           <div id="danceEvidenceFields" class="student-dance-evidence hidden">
-            <div class="student-dance-note" data-dance-only><i data-lucide="info"></i><p><strong>Dance-specific evidence</strong><span>“Face value” is handled as professional stage presentation only. ARTEMIS never scores attractiveness or personal traits.</span></p></div>
-            @include('partials.student_evidence_upload', [
-              'uploadId' => 'auditionHeadshotInput', 'uploadName' => 'audition_headshot', 'uploadLabel' => 'Presentation photo',
-              'uploadHelp' => 'JPG, PNG, or WEBP · recommended size 480 × 480 or larger',
-              'uploadAccept' => '.jpg,.jpeg,.png,.webp', 'uploadIcon' => 'image', 'uploadRequired' => true, 'uploadDanceOnly' => true,
-            ])
+            <div class="student-dance-note" data-dance-only><i data-lucide="info"></i><p><strong>Dance video</strong><span>Keep your full body in frame and include clear music so the trainer can review your timing and movement.</span></p></div>
             @include('partials.student_evidence_upload', [
               'uploadId' => 'auditionVideoInput', 'uploadName' => 'audition_video', 'uploadLabel' => 'Performance video',
               'uploadHelp' => 'MP4 or MOV · up to 100 MB · include performance audio for music',
@@ -540,9 +535,8 @@
                 <i data-lucide="chevron-down" aria-hidden="true"></i>
               </summary>
               <div class="student-drive-body">
-                <p id="auditionDriveHelp">ARTEMIS saves a private video copy for review. To submit a video link alone, use a file that Drive lets ARTEMIS download without sign-in. For a restricted video link, attach the same video file. For a photo link, attach the same photo.</p>
+                <p id="auditionDriveHelp">Paste a Google Drive file link that allows downloads without sign-in. If access is restricted, attach the same video above. ARTEMIS saves a private copy for review.</p>
                 <div class="student-drive-links">
-                  <label data-dance-only>Presentation photo link<input type="url" name="audition_photo_link" placeholder="Paste a Drive file link" aria-describedby="auditionDriveHelp" autocomplete="off" spellcheck="false"></label>
                   <label>Performance video link<input type="url" name="audition_video_link" placeholder="Paste a Drive file link" aria-describedby="auditionDriveHelp" autocomplete="off" spellcheck="false"></label>
                 </div>
                 @if (config('services.audition_drive.client_id'))
@@ -983,7 +977,6 @@ function updateDanceEvidence() {
     return option && String(option.dataset.name || option.textContent || '').toLowerCase().includes('dance');
   });
   var danceFields = document.getElementById('danceEvidenceFields');
-  var headshot = document.getElementById('auditionHeadshotInput');
   var video = document.getElementById('auditionVideoInput');
   var videoLink = danceFields.querySelector('[name="audition_video_link"]');
   var primary = selections[0]?.selectedOptions[0]?.textContent || '';
@@ -993,13 +986,10 @@ function updateDanceEvidence() {
   music = Boolean(audition && music);
   danceFields.classList.toggle('hidden', !hasDance && !music);
   danceFields.querySelectorAll('[data-dance-only]').forEach(el => { el.style.display = hasDance ? '' : 'none'; });
-  headshot.required = hasDance;
-  headshot.disabled = !hasDance;
   video.dataset.evidenceRequired = String(hasDance);
   video.required = hasDance && !videoLink.value.trim();
   video.disabled = !hasDance && !music;
   videoLink.disabled = video.disabled;
-  danceFields.querySelector('[name="audition_photo_link"]').disabled = headshot.disabled;
   const driveChoice = danceFields.querySelector('[name="save_to_my_drive"]');
   if (driveChoice) driveChoice.disabled = video.disabled;
 }

@@ -258,7 +258,7 @@ class StudentDashboardController extends Controller
             ORDER BY (status='Ongoing') DESC, event_date ASC, event_time ASC, event_id ASC");
         $eventQuery->execute(['today'=>now()->toDateString(),'started_today'=>now()->toDateString(),'ongoing_today'=>now()->toDateString()]);
         $upcomingEvents = array_slice(array_values(array_filter($eventQuery->fetchAll(), [\App\Services\PublicFeedVisibility::class, 'event'])), 0, 3);
-        $hasEventPractice = app()->isLocal()
+        $hasEventPractice = EventRegistration::practiceWindowIsOpen()
             && DB::table('events')->whereIn('source_key', EventRegistration::PRACTICE_SOURCES)->get()
                 ->contains(fn ($event) => EventRegistration::canPractice((array) $event, $hasActiveRpagMembership));
 

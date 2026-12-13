@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\EventRegistration;
 use App\Support\StudentSrCode;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use PDO;
 
 /**
@@ -144,7 +145,10 @@ class AuthController extends Controller
                 ? EventRegistration::BANTOG_PRACTICE_SOURCE
                 : ($query['practice'] ?? null);
             if ($practice && EventRegistration::practiceWindowIsOpen()) {
-                return redirect()->route('events', ['practice' => $practice]);
+                $event = DB::table('events')->where('source_key', $practice)->first();
+                if ($event && EventRegistration::canPractice((array) $event, true)) {
+                    return redirect()->route('events', ['practice' => $practice]);
+                }
             }
             if (isset($query['event'])) {
                 return redirect()->route('events', ['event' => $query['event']]);

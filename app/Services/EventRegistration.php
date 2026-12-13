@@ -7,7 +7,11 @@ final class EventRegistration
     public const PRACTICE_SOURCE_KEY = 'cegt-daegu-nasugbu-2026';
     public const BANTOG_PRACTICE_SOURCE = 'bantog-pista-sa-nayon-pb-2026';
     public const DEFENSE_FEATURED_SOURCE = self::BANTOG_PRACTICE_SOURCE;
-    public const PRACTICE_END_DATE = '2026-12-12';
+    public const PRACTICE_END_DATE = '2026-12-20';
+    private const ARCHIVE_PRACTICE_END_DATE = '2026-12-12';
+    private const INTERNAL_RSVP_DEADLINES = [
+        'artemis-open-arts-day-2026' => '2026-12-20',
+    ];
     public const DEFENSE_SAMPLE_SOURCES = [
         'artemis-defense-visual-arts-gallery-2026',
         'artemis-defense-stage-workshop-2026',
@@ -31,10 +35,20 @@ final class EventRegistration
         ...self::DEFENSE_SAMPLE_SOURCES,
     ];
 
-    public static function practiceWindowIsOpen(): bool
+    public static function practiceWindowIsOpen(?array $event = null): bool
     {
-        return app()->isLocal()
-            && now('Asia/Manila')->toDateString() <= self::PRACTICE_END_DATE;
+        $today = now('Asia/Manila')->toDateString();
+        if ($event === null) {
+            return $today <= self::PRACTICE_END_DATE;
+        }
+        if (!self::isDefenseSample($event)) {
+            return app()->isLocal() && $today <= self::ARCHIVE_PRACTICE_END_DATE;
+        }
+
+        // Only the four rescheduled activities may offer hosted practice.
+        $end = $event['event_end_date'] ?? $event['event_date'] ?? '';
+        return (app()->isLocal() || $end === self::PRACTICE_END_DATE)
+            && $today <= $end && $today <= self::PRACTICE_END_DATE;
     }
 
     public static function isDefenseSample(array $event): bool
@@ -50,15 +64,28 @@ final class EventRegistration
     public static function canPractice(array $event, bool $hasActiveRpagMembership = false): bool
     {
         $status = $event['status'] ?? '';
-        $eligibleStatus = $status === 'Completed'
-            || (self::isDefenseSample($event) && in_array($status, ['Upcoming', 'Ongoing'], true));
+        $eligibleStatus = self::isDefenseSample($event)
+            ? in_array($status, ['Upcoming', 'Ongoing'], true)
+            : $status === 'Completed';
 
-        return self::practiceWindowIsOpen()
+        return self::practiceWindowIsOpen($event)
             && in_array($event['source_key'] ?? null, self::PRACTICE_SOURCES, true)
             && $eligibleStatus
             && ($event['registration_mode'] ?? null) === 'closed'
             && (!self::practiceRequiresRpag($event) || $hasActiveRpagMembership)
             && PublicFeedVisibility::event($event);
+    }
+
+    public static function registrationDeadline(array $event): ?string
+    {
+        if (($event['registration_mode'] ?? '') === 'internal') {
+            return self::INTERNAL_RSVP_DEADLINES[$event['source_key'] ?? ''] ?? null;
+        }
+        if (self::isDefenseSample($event)) {
+            return min(self::PRACTICE_END_DATE, $event['event_end_date'] ?? $event['event_date'] ?? self::PRACTICE_END_DATE);
+        }
+        return in_array($event['source_key'] ?? null, self::PRACTICE_SOURCES, true)
+            ? self::ARCHIVE_PRACTICE_END_DATE : null;
     }
 
     public static function practiceSessionKey(int $userId, string $source): string
@@ -79,6 +106,8 @@ final class EventRegistration
             if (self::externalWindowEnded($event, $today)) return 'The organizer’s participation window has closed.';
             return ($event['registration_note'] ?? '') ?: 'Participation is handled by the organizer. Review the official source.';
         }
+        $deadline = self::registrationDeadline($event);
+        if ($deadline !== null && $today > $deadline) return 'The RSVP deadline has passed.';
         $eventDate = $event['event_date'] ?? '9999-12-31';
         $eventTime = $event['event_time'] ?? '';
         $alreadyStartedToday = $eventDate === $today && $today === $now->toDateString()

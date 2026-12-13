@@ -63,7 +63,7 @@
           @endforeach
         </dl>
       @endif
-      @if ((int) $a['is_dance_application'] === 1)
+      @if ((int) $a['is_dance_application'] === 1 && (!empty($intelligence['headshot_document_id']) || $photoUrl))
         <p class="supporting-presentation"><strong>Presentation photo</strong><br>{{ $intelligence['presentation_status'] ?? 'Human presentation review required' }} &middot; Assess stage readiness.</p>
       @endif
     </section>

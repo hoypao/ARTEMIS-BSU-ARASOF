@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\EventRegistration;
+
 /**
  * Port of index.php (public landing page + logged-in-student variant).
  * Query/aggregation logic is verbatim from the legacy preamble.
@@ -86,7 +88,9 @@ class HomeController extends Controller
         $culturalPrograms = \App\Services\CulturalPrograms::available();
 
         $eventsForJs = array_map(function ($ev) use ($myEventStatus, $myApprovedTypeIds) {
-            $ts = strtotime($ev['event_date']);
+            $practiceOpen = EventRegistration::canPractice($ev, true);
+            $reason = EventRegistration::closedReason($ev);
+            $deadline = ($practiceOpen || !$reason) ? EventRegistration::registrationDeadline($ev) : null;
             $status = $myEventStatus[$ev['event_id']] ?? null;
             $requiresTypeId = $ev['requires_application_type_id'] !== null ? (int) $ev['requires_application_type_id'] : null;
             return [
@@ -94,7 +98,9 @@ class HomeController extends Controller
                 'title' => $ev['title'],
                 'date' => \App\Services\EventSchedule::dateLabel($ev),
                 'status' => $ev['status'],
-                'registrationReason' => \App\Services\EventRegistration::closedReason($ev),
+                'registrationReason' => $reason,
+                'practiceOpen' => $practiceOpen,
+                'registrationDeadline' => $deadline ? format_date($deadline, 'F j, Y') : null,
                 'registrationMode' => $ev['registration_mode'] ?? 'internal',
                 'sourceUrl' => \App\Services\EventRegistration::sourceUrl($ev),
                 'location' => $ev['location'] ?: '',
@@ -103,7 +109,7 @@ class HomeController extends Controller
                     ? 'A national symposium on small-scale fisheries, with scientific presentations, arts sessions, creative works, and student competitions.'
                     : \App\Services\EventStudentSupport::description((string) ($ev['description'] ?? '')),
                 'registered' => in_array($status, ['Registered', 'Attended'], true),
-                'closingSoon' => $ev['status'] === 'Upcoming' && !\App\Services\EventRegistration::closedReason($ev) && $ts >= strtotime('today') && $ts <= strtotime('+3 days'),
+                'closingSoon' => !$reason && ($deadline ?? $ev['event_date']) <= now()->addDays(3)->toDateString(),
                 'requiresTravel' => (bool) $ev['requires_travel'],
                 'requiresTypeName' => $ev['requires_type_name'],
                 'eligible' => $requiresTypeId === null || isset($myApprovedTypeIds[$requiresTypeId]),

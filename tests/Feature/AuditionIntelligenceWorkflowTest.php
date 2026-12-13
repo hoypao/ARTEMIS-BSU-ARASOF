@@ -35,7 +35,9 @@ class AuditionIntelligenceWorkflowTest extends TestCase
         $this->withSession(['user' => $this->sessionUser($student)]);
         config(['services.audition_drive.client_id' => '']);
         $this->get('/student/dashboard?tab=applications')->assertOk()
-            ->assertSee('name="audition_photo_link"', false)->assertSee('name="audition_video_link"', false)
+            ->assertDontSee('name="audition_headshot"', false)->assertDontSee('name="audition_photo_link"', false)
+            ->assertSee('name="audition_resume"', false)->assertSee('name="audition_video"', false)
+            ->assertSee('name="audition_video_link"', false)
             ->assertDontSee('name="save_to_my_drive" value="1"', false);
         config(['services.audition_drive.client_id' => 'browser-test.apps.googleusercontent.com']);
         $this->get('/student/dashboard?tab=applications')->assertOk()
@@ -44,12 +46,10 @@ class AuditionIntelligenceWorkflowTest extends TestCase
         $type = DB::table('application_types')->where('code', 'audition_recruitment')->value('type_id');
         $this->post('/applications/apply', ['type_id' => $type, 'audition_photo_link' => '', 'audition_video_link' => ''])
             ->assertSessionHas('flash.error', 'Please select an approved audition call that is currently open for registration.');
-        foreach (['photo', 'video'] as $label) {
-            $this->post('/applications/apply', ['type_id' => $type, "audition_{$label}_link" => 'https://drive.google.com/drive/folders/abc'])
-                ->assertSessionHas('flash.error', "Use the Google Drive file link for the submitted {$label}.");
-        }
+        $this->post('/applications/apply', ['type_id' => $type, 'audition_video_link' => 'https://drive.google.com/drive/folders/abc'])
+            ->assertSessionHas('flash.error', 'Use the Google Drive file link for the submitted video.');
         $this->post('/applications/apply', ['type_id' => $type, 'audition_photo_link' => 'https://drive.google.com/file/d/abc/view'])
-            ->assertSessionHas('flash.error', 'Attach the same photo so ARTEMIS can review the evidence linked from Drive.');
+            ->assertSessionHas('flash.error', 'Please select an approved audition call that is currently open for registration.');
         $this->post('/applications/apply', ['type_id' => $type, 'audition_video_link' => 'https://drive.google.com/file/d/abc/view'])
             ->assertSessionHas('flash.error', 'Please select an approved audition call that is currently open for registration.');
     }

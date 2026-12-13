@@ -407,10 +407,10 @@
             <h3 id="eventJoinRequirementsTitle">Requirements to join</h3>
             <ul id="eventJoinRequirementsList"></ul>
           </section>
-          @if ($isStudent && app()->isLocal())
+          @if ($isStudent && \App\Services\EventRegistration::practiceWindowIsOpen())
             <section id="modalRsvpPractice" class="event-rsvp-practice hidden" aria-labelledby="modalRsvpPracticeTitle">
               <h3 id="modalRsvpPracticeTitle">RSVP practice</h3>
-              <p>Practice RSVP closes {{ format_date(\App\Services\EventRegistration::PRACTICE_END_DATE, 'F j, Y') }} at 11:59 PM (Philippine time).</p>
+              <p id="modalPracticeNote"></p>
               <p id="modalPracticeStatus" role="status"></p>
             </section>
           @endif
@@ -567,7 +567,7 @@ function statusExtraBadge(ev) {
 function eventRegistrationSummary(ev, separator) {
   if (ev.practiceAvailable) return ev.practiceRegistered ? 'Practice RSVP confirmed' : 'Practice RSVP open';
   if (ev.practiceRpagOnly) return 'Practice RSVP open to active RPAG';
-  if (ev.practiceOpen && !IS_LOGGED_IN) return 'Practice RSVP open';
+  if (ev.practiceOpen) return 'Practice RSVP open';
   if (ev.externalJoinUrl) return 'Join on organizer’s site';
   if (ev.registrationReason) return 'Registration closed';
   return ev.registered + (ev.expectedAttendees ? separator + ev.expectedAttendees : '') + ' registered';
@@ -785,7 +785,9 @@ function openEventModal(id) {
   else officialSourceLink.removeAttribute('href');
   document.getElementById('modalOfficialSourceNote').textContent = ev.sourceNote || '';
   var registrationNote = document.getElementById('modalRegistrationReason');
-  registrationNote.textContent = ev.practiceOpen ? '' : ev.registrationReason || '';
+  registrationNote.textContent = ev.registrationDeadline
+    ? (ev.practiceOpen ? 'Practice RSVP' : 'RSVP') + ' closes on ' + ev.registrationDeadline + ' at 11:59 PM (Philippine time).'
+    : ev.registrationReason || '';
   registrationNote.classList.toggle('hidden', !registrationNote.textContent);
   document.querySelector('.event-benefits-more').open = false;
   document.querySelector('.event-detail-benefits').open = false;
@@ -802,7 +804,7 @@ function openEventModal(id) {
     ['calendar', 'Date', ev.date + (ev.endDate ? ' – ' + ev.endDate : '')],
     ['clock', 'Time', ev.time || 'Not published'],
     ['map-pin', 'Venue', ev.location || 'Not published'],
-    ['users', 'Participation', ev.externalJoinUrl ? 'Through the organizer' : (ev.registrationReason ? 'Closed' : ev.registered + ' registered' + (ev.expectedAttendees > 0 ? ' · ' + ev.expectedAttendees + ' expected' : ''))],
+    ['users', 'Participation', ev.practiceOpen ? 'Practice RSVP' : ev.externalJoinUrl ? 'Through the organizer' : (ev.registrationReason ? 'Closed' : ev.registered + ' registered' + (ev.expectedAttendees > 0 ? ' · ' + ev.expectedAttendees + ' expected' : ''))],
     ['tag', 'Audience', ev.audience],
   ];
   document.getElementById('modalMetaGrid').innerHTML = metaFields.map(function (f) {
@@ -876,6 +878,9 @@ function updateModalCta(ev) {
   } else if (ev.externalJoinUrl) {
     label.textContent = 'Join on organizer’s site';
     btn.onclick = function () { window.open(ev.externalJoinUrl, '_blank', 'noopener,noreferrer'); };
+  } else if (ev.practiceOpen) {
+    label.textContent = 'Student practice RSVP only';
+    btn.disabled = true;
   } else if (!rsvpOpen) {
     label.textContent = ev.status === 'Planning' ? 'RSVP Not Yet Open' : 'Registration closed';
     btn.disabled = true; btn.style.opacity = '0.65';
@@ -913,6 +918,9 @@ function updatePracticeRsvp(ev) {
   panel.classList.toggle('hidden', !ev.practiceAvailable);
   if (!ev.practiceAvailable) return;
 
+  document.getElementById('modalPracticeNote').textContent = ev.practiceRpagOnly
+    ? 'Practice RSVP does not change your attendance.'
+    : 'Practice RSVP is saved for this session only. It does not change your attendance.';
   document.getElementById('modalPracticeStatus').textContent = ev.practiceRegistered ? 'Practice RSVP confirmed.' : '';
 }
 

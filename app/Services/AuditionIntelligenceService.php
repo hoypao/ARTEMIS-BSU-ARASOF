@@ -19,7 +19,7 @@ final class AuditionIntelligenceService
 
     private const DANCE_RUBRIC = ['timing', 'technique', 'coordination', 'musicality', 'stage_presence'];
     private const SAMPLED_DANCE_CRITERIA = ['technique', 'coordination', 'stage_presence'];
-    private const SAMPLED_DANCE_ENGINE = 'ollama-vision-sampled-frames-v9';
+    public const SAMPLED_DANCE_ENGINE = 'ollama-vision-sampled-frames-v9';
 
     public static function performanceRubric(bool $music): array
     {

@@ -9,7 +9,7 @@
       @empty($approvedAudition)
         <div>
           <dt>Before applying</dt>
-          <dd>Choose a group and prepare your performer résumé. Dance applicants also need a presentation photo and a performance video.</dd>
+          <dd>Choose a group and prepare your performer résumé. For dance auditions, upload your performance video or provide a downloadable Google Drive file link.</dd>
           <dd>OCA screens your application, assigned evaluators review the audition, and OCA releases the result.</dd>
         </div>
       @endempty

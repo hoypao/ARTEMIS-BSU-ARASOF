@@ -31,7 +31,7 @@ final class PublicFeedVisibility
             return false;
         }
         if (EventRegistration::isDefenseSample($record)) {
-            return EventRegistration::practiceWindowIsOpen();
+            return EventRegistration::practiceWindowIsOpen($record);
         }
         return !self::isSample($record) || self::isRescheduledSample($record);
     }
