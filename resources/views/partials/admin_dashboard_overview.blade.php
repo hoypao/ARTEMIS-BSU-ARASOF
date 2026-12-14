@@ -6,7 +6,6 @@
           <?php endforeach; ?>
         </section>
 
-@include('partials.stipend_snapshot', $budgetSnapshot)
 <section class="dashboard-work-section" aria-labelledby="dashboardWorkTitle">
   <header class="dashboard-section-heading"><div><span>Application operations</span><h2 id="dashboardWorkTitle">Your review desk.</h2></div><button type="button" data-section-link="applications">Open applications <i data-lucide="arrow-up-right"></i></button></header>
   <div class="dashboard-work-grid">

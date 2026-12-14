@@ -543,6 +543,10 @@
           <div><span class="qeo-overview-icon is-year"><i data-lucide="calendar-days"></i></span><p><strong><?= e($qeoKpis['paceFraction']) ?>%</strong><span>Year elapsed</span></p></div>
         </section>
 
+        @include('partials.stipend_snapshot', $budgetSnapshot['year'] === (int) $qeoKpis['year']
+            ? $budgetSnapshot
+            : \App\Services\StipendBudget::report((int) $qeoKpis['year']))
+
         <section class="qeo-metric-section" aria-labelledby="qeoObjectivesTitle">
           <div class="qeo-section-heading"><div><h3 id="qeoObjectivesTitle">Quality objective scorecard</h3><p>Review actuals, targets, and the documents needed to verify each result.</p></div><div class="qeo-scorecard-actions"><span id="qeoMetricResultCount" class="qeo-result-count" role="status">13 objectives</span><a class="qeo-primary-btn" href="{{ route('admin.reports.export', ['type' => 'qeo']) }}"><i data-lucide="download" aria-hidden="true"></i>Export CSV</a></div></div>
           <div class="qeo-toolbar">

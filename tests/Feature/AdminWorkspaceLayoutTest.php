@@ -39,6 +39,9 @@ class AdminWorkspaceLayoutTest extends TestCase
         $this->assertCount(18, array_unique($keys));
         $this->assertSame(1, $xpath->query('//div[@data-section="applications"]//input[@id="evaluatorNameInput"]')->length);
         $this->assertSame(0, $xpath->query('//div[@data-section="reports"]//input[@id="evaluatorNameInput"]')->length);
+        $this->assertSame(0, $xpath->query('//div[@data-section="dashboard"]//*[@id="stipendSnapshotTitle"]')->length);
+        $this->assertSame(1, $xpath->query('//div[@data-section="kpi"]//*[@id="stipendSnapshotTitle"]')->length);
+        $this->assertSame(1, $xpath->query('//div[@data-section="finance"]//*[@id="stipendBudget"]')->length);
         $this->assertSame(1, $xpath->query('//*[@id="applicationReviewEvidence"]//video[@id="viewAppVideo" and @controls]')->length);
         $this->assertSame(1, $xpath->query('//*[@id="applicationReviewEvidence"]//*[@id="viewAppIntelligenceBox"]')->length);
         $this->assertSame(1, $xpath->query('//*[@id="applicationReviewDecision"]//*[@id="viewAdvanceBtn"]')->length);
