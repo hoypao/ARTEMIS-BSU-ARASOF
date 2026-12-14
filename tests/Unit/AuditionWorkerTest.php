@@ -97,6 +97,7 @@ class AuditionWorkerTest extends TestCase
 
         return [
             'engine' => AuditionIntelligenceService::SAMPLED_DANCE_ENGINE,
+            'audioEvidence' => ['status' => 'Audio available'],
             'aiScore' => 100, 'rubricScores' => $scores, 'observations' => $observations,
             'danceRhythm' => ['method' => DanceRhythmEvidence::TRACKED_METHOD, 'scores' => $rhythm],
         ];

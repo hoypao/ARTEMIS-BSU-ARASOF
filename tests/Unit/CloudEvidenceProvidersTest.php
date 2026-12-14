@@ -53,15 +53,31 @@ class CloudEvidenceProvidersTest extends TestCase
 
     private function video(): string
     {
+        $path = $this->file('mp4', '');
+        $ffmpeg = config('artemis.audition_intelligence.ffmpeg_path') ?: 'ffmpeg';
+        $process = new \Symfony\Component\Process\Process([$ffmpeg, '-nostdin', '-v', 'error', '-y',
+            '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=2', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=8000',
+            '-t', '65', '-c:v', 'mpeg4', '-c:a', 'aac', $path]);
+        if ($process->run() === 127) $this->markTestSkipped('FFmpeg needed for the playable video fixture.');
+        $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
+        return $path;
+    }
+
+    public function test_metadata_only_video_cannot_receive_a_score(): void
+    {
         $payload = str_repeat(chr(0), 4).pack('N4', 0, 0, 1000, 65000);
         $mvhd = pack('N', 8 + strlen($payload)).'mvhd'.$payload;
-        return $this->file('mp4', pack('N', 24).'ftyp'.'isom'.pack('N', 512).'isomiso2'.pack('N', 8 + strlen($mvhd)).'moov'.$mvhd);
+        $file = $this->file('mp4', pack('N', 24).'ftyp'.'isom'.pack('N', 512).'isomiso2'.pack('N', 8 + strlen($mvhd)).'moov'.$mvhd);
+        $result = app(AuditionIntelligenceService::class)->inspectDanceVideo($file);
+        $this->assertNull($result['findings']['aiScore']);
+        $this->assertSame('AI processing error', $result['status']);
+        Http::assertNothingSent();
     }
 
     private function feedback(): array
     {
         $scores = ['timing' => 17, 'technique' => 16, 'coordination' => 17, 'musicality' => 18, 'stage_presence' => 16];
-        $observations = array_map(fn ($criterion) => ['criterion' => $criterion, 'timestampSeconds' => 12, 'evidence' => 'Visible movement supports this criterion'], array_keys($scores));
+        $observations = array_map(fn ($criterion) => ['criterion' => $criterion, 'timestampSeconds' => $criterion === 'coordination' ? 13 : 12, 'evidence' => 'Visible movement supports this criterion'], array_keys($scores));
         $observations[] = ['criterion' => 'musicality', 'timestampSeconds' => 16, 'evidence' => 'The dancer pauses as the audible phrase resolves.'];
         return ['sufficientEvidence' => true, 'rubricScores' => $scores,
             'summary' => 'Visible movement and audible music support these provisional observations.',
@@ -196,14 +212,14 @@ class CloudEvidenceProvidersTest extends TestCase
         $this->assertNull(app(AzureDocumentReader::class)->extract($this->file('webp', 'unsupported-fixture')));
         Http::assertNothingSent();
     }
-    public function test_cloud_failure_is_a_manual_review_state_not_a_zero_score(): void
+    public function test_cloud_failure_is_a_processing_error_without_a_score(): void
     {
         Http::fake(['*' => Http::response([], 503)]);
         $result = app(AuditionIntelligenceService::class)->inspectDanceVideo($this->video());
         $this->assertNull($result['findings']['aiScore']);
         $this->assertSame('Unavailable', $result['findings']['aiScoringStatus']);
         $this->assertNull($result['findings']['provider']);
-        $this->assertSame('Video Verified - Human Evaluation Required', $result['status']);
+        $this->assertSame('AI processing error', $result['status']);
     }
 
     public function test_cloud_duration_budget_does_not_restrict_uploads_or_send_long_video(): void

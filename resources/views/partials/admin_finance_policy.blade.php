@@ -3,7 +3,7 @@
   <div class="admin-page-hero-side"><i data-lucide="shield-check"></i><span><strong>This is an allowance, not a student payment</strong>ARTEMIS calculates only from OCA-verified participation.</span></div>
 </section>
 
-@include('partials.stipend_budget', \App\Services\StipendBudget::report(request()->integer('budget_year', now()->year)))
+@include('partials.stipend_budget', $budgetSnapshot)
 
 <section class="finance-metrics">
   <article><span class="is-blue"><i data-lucide="files"></i></span><div><strong><?= count($stipendApplications) ?></strong><small>Stipend applications</small></div></article>

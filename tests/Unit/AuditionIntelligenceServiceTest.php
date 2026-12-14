@@ -65,7 +65,7 @@ class AuditionIntelligenceServiceTest extends TestCase
         file_put_contents($path, 'This is not a PDF.');
         try {
             $result = app(AuditionIntelligenceService::class)->analyzeResume($path, []);
-            $this->assertSame('Needs Human Review', $result['status']);
+            $this->assertSame('Resume text unavailable', $result['status']);
             $this->assertFalse($result['findings']['textAvailable']);
         } finally {
             @unlink($path);
@@ -99,7 +99,7 @@ class AuditionIntelligenceServiceTest extends TestCase
             $this->assertContains('Contemporary Dance', $names);
             $this->assertContains('Choir', $names);
             $this->assertNotContains('Visual Arts', $names);
-            $this->assertStringContainsString('Human Confirmation Required', $result['status']);
+            $this->assertSame('Analyzed', $result['status']);
         } finally {
             @unlink($path);
         }
@@ -117,8 +117,8 @@ class AuditionIntelligenceServiceTest extends TestCase
             $service = app(AuditionIntelligenceService::class);
             $this->assertSame(65.0, $service->videoDurationSeconds($path));
             $result = $service->inspectDanceVideo($path);
-            $this->assertSame('Video Verified - Human Evaluation Required', $result['status']);
-            $this->assertStringContainsString('trainer must confirm', $result['findings']['signals'][1]['message']);
+            $this->assertSame('AI processing error', $result['status']);
+            $this->assertStringContainsString('OCA decides admission', $result['findings']['signals'][1]['message']);
         } finally {
             @unlink($path);
         }
@@ -134,7 +134,7 @@ class AuditionIntelligenceServiceTest extends TestCase
         try {
             config(['artemis.audition_intelligence.video_ai_enabled' => false]);
             $result = app(AuditionIntelligenceService::class)->inspectDanceVideo($path);
-            $this->assertSame('Video Verified - Human Evaluation Required', $result['status']);
+            $this->assertSame('AI processing error', $result['status']);
             $this->assertSame(30.0, $result['duration']);
             $this->assertStringContainsString('does not impose a performance-duration minimum', $result['findings']['signals'][0]['message']);
         } finally {

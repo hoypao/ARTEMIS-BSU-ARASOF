@@ -133,6 +133,7 @@ Route::middleware(['role:admin', 'throttle:30,1'])->prefix('admin/audition-worke
     Route::post('/preview', [AuditionWorkerController::class, 'preview']);
     Route::post('/claim', [AuditionWorkerController::class, 'claim']);
     Route::post('/complete', [AuditionWorkerController::class, 'complete']);
+    Route::post('/retry', [AuditionWorkerController::class, 'retry'])->name('admin.audition-worker.retry');
 });
 
 Route::middleware('role:admin')->group(function () {

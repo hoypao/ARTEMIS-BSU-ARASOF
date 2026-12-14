@@ -13,12 +13,13 @@ test('roster buttons send their action to the session URL', async t => {
   const page = await browser.newPage();
   const endpoint = 'https://portal.invalid/training/42';
   await page.route('**/*', route => route.fulfill({ status: 422, json: { message: 'Review required' } }));
+  const actions = ['close', 'verify', 'verify_qr', 'cancel'];
   await page.setContent('<div class="ar-panel"><form method="post" action="' + endpoint + '">' +
     '<input type="hidden" name="entry" value="77">' +
-    ['close', 'verify', 'verify_qr'].map(action => '<button name="action" value="' + action + '">' + action + '</button>').join('') +
+    actions.map(action => '<button name="action" value="' + action + '">' + action + '</button>').join('') +
     '</form></div>');
   await page.addScriptTag({ path: path.join(__dirname, '../public/assets/js/student-records.js') });
-  for (const action of ['close', 'verify', 'verify_qr']) {
+  for (const action of actions) {
     const [request] = await Promise.all([
       page.waitForRequest(r => r.method() === 'POST', { timeout: 5000 }),
       page.getByRole('button', { name: action, exact: true }).click(),

@@ -59,8 +59,7 @@ class TrainerDashboardController extends Controller
             "SELECT c.*,
                     COUNT(DISTINCT a.application_id) AS applicant_count,
                     COUNT(DISTINCT r.application_id) AS rated_count,
-                    COUNT(DISTINCT CASE WHEN a.current_stage = 3 AND a.status = 'Evaluation' THEN a.application_id END) AS evaluation_count,
-                    COUNT(DISTINCT CASE WHEN a.current_stage = 3 AND a.status = 'Evaluation' AND r.rating_id IS NULL THEN a.application_id END) AS pending_rating_count
+                    COUNT(DISTINCT CASE WHEN a.current_stage = 3 AND a.status = 'Evaluation' THEN a.application_id END) AS evaluation_count
              FROM audition_call_evaluators ace
              JOIN audition_calls c ON c.audition_call_id = ace.audition_call_id
              LEFT JOIN applications a ON a.audition_call_id = c.audition_call_id
@@ -157,6 +156,10 @@ class TrainerDashboardController extends Controller
                 $aa['trainer_action_label'] = 'Evaluation unavailable';
                 $aa['trainer_action_text'] = $aa['rating_lock_reason'];
                 $aa['trainer_action_tone'] = 'waiting';
+            } elseif ($stage === 3 && $aa['rating_id'] === null && isset($aa['automatic_score'])) {
+                $aa['trainer_action_label'] = 'AI rating complete';
+                $aa['trainer_action_text'] = $aa['automatic_score'].'/100 · Trainer feedback is optional. OCA records the decision.';
+                $aa['trainer_action_tone'] = 'complete';
             } elseif ($stage === 3 && $aa['rating_id'] === null) {
                 $aa['trainer_action_label'] = 'Your evaluation is required';
                 $aa['trainer_action_text'] = 'Record your rating and Pass/Fail recommendation for the OCA decision.';
@@ -167,14 +170,14 @@ class TrainerDashboardController extends Controller
                 $aa['trainer_action_tone'] = 'complete';
             } elseif ($stage === 4) {
                 $aa['trainer_action_label'] = 'With OCA for decision';
-                $aa['trainer_action_text'] = 'Trainer evaluation is complete. OCA is recording and releasing the confirmed result.';
+                $aa['trainer_action_text'] = 'Evaluation is complete. OCA is recording and releasing the confirmed result.';
                 $aa['trainer_action_tone'] = 'complete';
             } else {
                 $aa['trainer_action_label'] = 'Waiting for OCA result';
                 $aa['trainer_action_text'] = 'OCA will release the final result.';
                 $aa['trainer_action_tone'] = 'waiting';
             }
-            if ($aa['rating_id'] === null && $aa['rating_lock_reason'] === null) {
+            if ($aa['rating_id'] === null && $aa['rating_lock_reason'] === null && !isset($aa['automatic_score'])) {
                 $auditionPendingCount++;
                 $aa['queue_state'] = 'action';
             } elseif ($aa['rating_id'] !== null && $aa['status'] !== 'Incomplete') {
@@ -186,6 +189,12 @@ class TrainerDashboardController extends Controller
             }
         }
         unset($aa);
+        $pendingByCall = array_count_values(array_column(array_filter($auditionApplications,
+            fn ($application) => $application['queue_state'] === 'action'), 'audition_call_id'));
+        foreach ($assignedAuditionCalls as &$assignedCall) {
+            $assignedCall['pending_rating_count'] = $pendingByCall[$assignedCall['audition_call_id']] ?? 0;
+        }
+        unset($assignedCall);
 
         // Contract evidence, verified service attendance, and honorarium claim
         // states stay visible to the trainer without granting approval rights.
@@ -238,7 +247,7 @@ class TrainerDashboardController extends Controller
              JOIN applications a ON a.user_id=u.user_id
              JOIN application_types t ON t.type_id=a.type_id AND t.code='stipend'
              LEFT JOIN stipend_disbursements s ON s.application_id=a.application_id
-             WHERE p.trainer_id=:trainer AND a.status <> 'Rejected'
+             WHERE p.trainer_id=:trainer AND u.graduation_archived_at IS NULL AND a.status <> 'Rejected'
                AND COALESCE(s.status,'Evidence Review') <> 'Released'
                AND a.application_id=(
                    SELECT MAX(a2.application_id) FROM applications a2
@@ -417,6 +426,15 @@ class TrainerDashboardController extends Controller
             $id = (int) $application['application_id'];
             $application['audition_documents'] = $auditionDocumentsByApp[$id] ?? [];
             $application['intelligence'] = $auditionIntelligenceByApp[$id] ?? null;
+            $assessment = $application['intelligence'];
+            $document = (int) ($assessment['dance_video_document_id'] ?? 0);
+            if (!empty($assessment['consent_at']) && $assessment['video_status'] === \App\Services\AuditionScore::COMPLETE
+                && in_array($document, array_column($application['audition_documents'], 'document_id'))) {
+                $application['automatic_score'] = \App\Services\AuditionScore::automaticRating(
+                    $assessment['video_findings'] ?? [], (float) $assessment['video_duration_seconds'],
+                    (int) $application['audition_video_revision'], $document
+                );
+            }
         }
 
         return $auditionApplications;

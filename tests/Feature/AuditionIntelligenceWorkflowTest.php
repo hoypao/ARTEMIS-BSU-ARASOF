@@ -96,7 +96,7 @@ class AuditionIntelligenceWorkflowTest extends TestCase
             'sourceUrl' => 'https://drive.google.com/file/d/fixture/view', 'submittedSha256' => hash('sha256', $videoHeader),
         ];
         DB::table('audition_intelligence_assessments')->updateOrInsert(['application_id' => $applicationId], [
-            'dance_video_document_id' => null, 'video_status' => ReviewAuditionVideo::PENDING,
+            'dance_video_document_id' => null, 'video_status' => ReviewAuditionVideo::PENDING, 'consent_at' => now(),
             'video_duration_seconds' => 6, 'video_findings' => json_encode($findings), 'engine' => 'local-evidence-v1',
         ]);
 
@@ -111,7 +111,7 @@ class AuditionIntelligenceWorkflowTest extends TestCase
         Storage::disk('local')->assertMissing($stagedPath);
         $record = DB::table('audition_intelligence_assessments')->where('application_id', $applicationId)->first();
         $review = json_decode($record->video_findings, true);
-        $this->assertSame(ReviewAuditionVideo::MANUAL_REVIEW, $record->video_status);
+        $this->assertSame(ReviewAuditionVideo::ERROR, $record->video_status);
         $this->assertNull($review['rubricScores']);
         foreach (['discipline', 'callCriteria', 'sourceUrl', 'submittedSha256'] as $key) {
             $this->assertSame($findings[$key], $review[$key]);
@@ -123,7 +123,7 @@ class AuditionIntelligenceWorkflowTest extends TestCase
             'video_findings' => json_encode($findings),
         ]);
         $job->failed(new \RuntimeException('Fixture failure'));
-        $this->assertDatabaseHas('audition_intelligence_assessments', ['application_id' => $applicationId, 'video_status' => ReviewAuditionVideo::MANUAL_REVIEW]);
+        $this->assertDatabaseHas('audition_intelligence_assessments', ['application_id' => $applicationId, 'video_status' => ReviewAuditionVideo::ERROR]);
         Storage::disk('local')->assertMissing($stagedPath);
     }
 

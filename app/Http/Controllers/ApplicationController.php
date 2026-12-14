@@ -429,10 +429,8 @@ class ApplicationController extends Controller
                 $intelligenceService = app(AuditionIntelligenceService::class);
                 $resume = isset($auditionStoredPaths['resume'])
                     ? $intelligenceService->analyzeResume($auditionStoredPaths['resume'], $auditionCategories, $portfolioNote)
-                    : ['status' => 'Needs Human Review', 'findings' => ['signals' => []], 'engine' => 'local-evidence-v1', 'modelVersion' => null, 'confidence' => null];
+                    : ['status' => 'Resume not supplied', 'findings' => ['signals' => []], 'engine' => 'local-evidence-v1', 'modelVersion' => null, 'confidence' => null];
                 $video = $auditionVideoAnalysis ?? ['status' => 'Not Applicable', 'duration' => null, 'findings' => null];
-                $ready = $resume['status'] !== 'Needs Human Review'
-                    && (!$isDanceApplication || (float) ($video['duration'] ?? 0) > 0);
                 $stmt = $pdo->prepare(
                     'INSERT INTO audition_intelligence_assessments
                      (application_id,resume_document_id,dance_video_document_id,consent_at,resume_status,resume_findings,video_status,video_duration_seconds,video_findings,system_recommendation,confidence,engine,model_version,human_decision_required,analyzed_at)
@@ -447,7 +445,7 @@ class ApplicationController extends Controller
                     'video_status' => $video['status'],
                     'duration' => $video['duration'] ?? null,
                     'video_findings' => isset($video['findings']) ? json_encode($video['findings'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
-                    'recommendation' => $ready ? 'Ready for Human Evaluation' : 'Needs Human Review',
+                    'recommendation' => $video['status'],
                     'confidence' => $resume['confidence'],
                     'engine' => $resume['engine'],
                     'model_version' => $resume['modelVersion'],
@@ -986,7 +984,8 @@ class ApplicationController extends Controller
                 }
                 $stmt = $pdo->prepare('SELECT COUNT(*) FROM audition_call_evaluators WHERE audition_call_id = :id');
                 $stmt->execute(['id' => $app['audition_call_id']]);
-                if ((int) $stmt->fetchColumn() < 1) {
+                $panelCompletion = audition_evaluation_completion($pdo, $applicationId);
+                if ((int) $stmt->fetchColumn() < 1 && !isset($panelCompletion['automaticScore'])) {
                     return response()->json(['error' => 'Select at least one active trainer/evaluator before moving this application to Trainer Evaluation.'], 422);
                 }
             }
@@ -1010,9 +1009,9 @@ class ApplicationController extends Controller
             $historyRemarks = match (true) {
                 (int) $app['current_stage'] === 1 => 'OCA review started.',
                 $app['type_code'] === 'audition_recruitment' && (int) $app['current_stage'] === 2
-                    => 'Assigned trainer/evaluator confirmed; moved to Trainer Evaluation.',
+                    => isset($panelCompletion['automaticScore']) ? 'Automatic score available for evaluation.' : 'Assigned evaluator confirmed.',
                 $app['type_code'] === 'audition_recruitment' && (int) $app['current_stage'] === 3
-                    => 'Evaluator evidence reviewed; moved to OCA Decision.',
+                    => isset($panelCompletion['automaticScore']) ? $panelCompletion['message'] : 'Evaluator evidence reviewed. Moved to OCA Decision.',
                 default => null,
             };
         }
@@ -1535,7 +1534,8 @@ class ApplicationController extends Controller
                 ]);
                 DB::table('audition_intelligence_assessments')->updateOrInsert(['application_id' => $applicationId], [
                     'dance_video_document_id' => $documentId,
-                    'video_status' => $queueReview ? ReviewAuditionVideo::PENDING : ReviewAuditionVideo::MANUAL_REVIEW,
+                    'video_status' => $queueReview ? ReviewAuditionVideo::PENDING : ReviewAuditionVideo::ERROR,
+                    'system_recommendation' => $queueReview ? ReviewAuditionVideo::PENDING : ReviewAuditionVideo::ERROR,
                     'video_duration_seconds' => $video['duration'],
                     'video_findings' => json_encode($video['findings'], JSON_THROW_ON_ERROR),
                     'updated_at' => now(),

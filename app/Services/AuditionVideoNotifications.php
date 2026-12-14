@@ -15,6 +15,7 @@ class AuditionVideoNotifications
                  WHERE application_id = a.application_id AND event_code = :event
              )
              WHERE a.current_stage = 2 AND a.status = 'Under Review'
+               AND EXISTS (SELECT 1 FROM users student WHERE student.user_id = a.user_id AND student.graduation_archived_at IS NULL)
              ORDER BY h.history_id DESC"
         );
         $stmt->execute(['event' => ARTEMIS_AUDITION_REPLACEMENT_SUBMITTED]);
@@ -40,9 +41,9 @@ class AuditionVideoNotifications
                 'category' => 'Ready for OCA decision',
                 'icon' => 'clipboard-check',
                 'color' => '#15803D',
-                'msg' => 'Trainer evaluation is complete for ' . $panel['application_code'] . '. Review it for the OCA decision.',
-                'time' => time_ago($panel['last_rated_at']),
-                'sortAt' => strtotime($panel['last_rated_at']),
+                'msg' => (isset($panel['automatic_score']) ? 'AI scoring' : 'Trainer evaluation').' is complete for ' . $panel['application_code'] . '. Review it for the OCA decision.',
+                'time' => time_ago(isset($panel['automatic_score']) ? $panel['ai_updated_at'] : $panel['last_rated_at']),
+                'sortAt' => strtotime(isset($panel['automatic_score']) ? $panel['ai_updated_at'] : $panel['last_rated_at']),
             ];
         }
         usort($items, static fn (array $a, array $b): int => ($b['sortAt'] <=> $a['sortAt']) ?: ($b['id'] <=> $a['id']));
@@ -102,6 +103,7 @@ class AuditionVideoNotifications
                  WHERE application_id = a.application_id AND event_code = :event
              )
              WHERE e.trainer_id = :trainer AND a.current_stage = 3 AND a.status = 'Evaluation'
+               AND EXISTS (SELECT 1 FROM users student WHERE student.user_id = a.user_id AND student.graduation_archived_at IS NULL)
              ORDER BY h.history_id DESC"
         );
         $stmt->execute(['event' => ARTEMIS_AUDITION_REPLACEMENT_READY, 'trainer' => $trainerId]);

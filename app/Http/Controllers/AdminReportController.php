@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AuditionScore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -13,7 +14,14 @@ class AdminReportController extends Controller
         $pdo = getDB();
         $reports = [
             'applications' => [
-                "SELECT a.application_code,u.id_number,CONCAT(u.first_name,' ',u.last_name) student,t.name application_type,a.status,a.submitted_at,a.decided_at,a.remarks FROM applications a JOIN users u ON u.user_id=a.user_id JOIN application_types t ON t.type_id=a.type_id",
+                "SELECT a.application_code,u.id_number,CONCAT(u.first_name,' ',u.last_name) student,t.name application_type,
+                        a.status,a.submitted_at,a.decided_at,a.remarks,a.audition_video_revision,
+                        i.video_status,i.video_findings,i.video_duration_seconds,v.document_id
+                 FROM applications a JOIN users u ON u.user_id=a.user_id JOIN application_types t ON t.type_id=a.type_id
+                 LEFT JOIN audition_intelligence_assessments i ON i.application_id=a.application_id
+                     AND t.code='audition_recruitment' AND i.consent_at IS NOT NULL
+                 LEFT JOIN application_documents v ON v.document_id=i.dance_video_document_id
+                     AND v.application_id=a.application_id AND v.superseded_at IS NULL",
                 'a.submitted_at',
             ],
             'events' => [
@@ -111,7 +119,21 @@ class AdminReportController extends Controller
             }
             $statement = $pdo->prepare("$sql ORDER BY $order");
             $statement->execute($bindings);
-            $rows = $statement->fetchAll();
+            $rows = $statement->fetchAll(\PDO::FETCH_ASSOC);
+            if ($type === 'applications') {
+                foreach ($rows as &$row) {
+                    $findings = json_decode($row['video_findings'] ?? '', true);
+                    $rating = $row['video_status'] === AuditionScore::COMPLETE && is_array($findings)
+                        ? AuditionScore::automaticRating($findings, (float) $row['video_duration_seconds'],
+                            (int) $row['audition_video_revision'], (int) $row['document_id'])
+                        : null;
+                    // Never export private video links, hashes or observation text.
+                    unset($row['video_status'], $row['video_findings'], $row['video_duration_seconds'],
+                        $row['audition_video_revision'], $row['document_id']);
+                    $row['automatic_dance_score_out_of_100'] = $rating;
+                }
+                unset($row);
+            }
         }
 
         $filename = 'ARTEMIS_' . ucfirst($type) . '_' . date('Y-m-d') . '.csv';

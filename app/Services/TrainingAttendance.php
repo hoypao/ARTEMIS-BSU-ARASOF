@@ -47,7 +47,10 @@ final class TrainingAttendance
     {
         $actor = current_user();
         abort_unless(in_array($actor['role'], ['trainer', 'admin'], true), 403);
-        return DB::table('training_sessions')
+        return DB::table('training_sessions')->select('training_sessions.*')
+            ->when(Schema::hasTable('training_cancellations'), fn ($q) => $q
+                ->leftJoin('training_cancellations as c', 'c.session_id', '=', 'training_sessions.id')
+                ->addSelect('c.cancelled_at', 'c.reason as cancellation_reason'))
             ->when($actor['role'] === 'trainer', fn ($q) => $q->where('trainer_id', $actor['user_id']));
     }
 
@@ -61,7 +64,7 @@ final class TrainingAttendance
             $sessions = self::sessions()->orderByDesc('session_date')->orderByDesc('starts_at')->get();
             $training = request()->filled('session_id')
                 ? $sessions->firstWhere('id', request()->integer('session_id'))
-                : ($sessions->first(fn ($s) => !$s->closed_at && $s->session_date === today()->toDateString()) ?? $sessions->first());
+                : ($sessions->first(fn ($s) => !$s->closed_at && empty($s->cancelled_at) && $s->session_date === today()->toDateString()) ?? $sessions->first());
             if ($training) {
                 $roster = DB::table('training_roster as r')->join('users as u', 'u.user_id', '=', 'r.user_id')
                     ->where('r.session_id', $training->id)->orderBy('u.last_name')
@@ -98,7 +101,7 @@ final class TrainingAttendance
                 'trainingId' => $session->id, 'eventType' => 'Training', 'title' => $session->title,
                 'audience' => $session->troupe_name, 'location' => $session->venue,
                 'rawDate' => $session->session_date, 'start' => $session->starts_at, 'end' => $session->ends_at,
-                'status' => $session->closed_at ? 'Completed' : ($session->session_date.' '.$session->starts_at > $now ? 'Upcoming' : 'Ongoing'),
+                'status' => !empty($session->cancelled_at) ? 'Cancelled' : ($session->closed_at ? 'Completed' : ($session->session_date.' '.$session->starts_at > $now ? 'Upcoming' : 'Ongoing')),
                 'members' => array_sum($stats), 'attended' => $stats['Attended'] ?? 0,
                 'absent' => $stats['Absent'] ?? 0, 'checkedIn' => $stats['Checked in'] ?? 0,
             ];
@@ -107,7 +110,7 @@ final class TrainingAttendance
 
     public static function nextTraining(Collection $history, string $today): ?object
     {
-        return $history->filter(fn ($item) => !$item->closed_at && !$item->excused_at
+        return $history->filter(fn ($item) => empty($item->cancelled_at) && !$item->closed_at && !$item->excused_at
                 && $item->session_date >= $today && !$item->scan_out)
             ->sortBy(fn ($item) => $item->session_date.' '.$item->starts_at)->first();
     }
@@ -136,6 +139,10 @@ final class TrainingAttendance
             ->select(['r.*', 's.session_date', 's.title', 's.troupe_name', 's.venue', 's.starts_at', 's.ends_at',
                 's.break_minutes', 's.closed_at', 's.certified_at'])
             ->when($hasQrChecks, self::includeQrVerification(...))
+            ->when(Schema::hasTable('training_cancellations'), fn ($q) => $q
+                ->leftJoin('training_cancellations as c', 'c.session_id', '=', 's.id')
+                ->addSelect('c.cancelled_at')
+                ->when($verifiedOnly, fn ($query) => $query->whereNull('c.session_id')))
             ->when($verifiedOnly && $hasQrChecks, fn ($q) => $q->whereNull('qr.roster_id'))
             ->get()
             ->map(fn ($row) => self::describe($row, $row));
@@ -149,7 +156,7 @@ final class TrainingAttendance
 
     public static function canVerifyQrOnly(object $row, object $session): bool
     {
-        return $session->closed_at && !$session->trainer_id && !$session->certified_at && !$session->sheet_path
+        return empty($session->cancelled_at) && $session->closed_at && !$session->trainer_id && !$session->certified_at && !$session->sheet_path
             && $row->scan_in && $row->scan_out && $row->scan_in_by && $row->scan_out_by
             && !$row->corrected_at && !$row->corrected_in && !$row->corrected_out
             && !$row->excused_at && !$row->returned_at && !$row->verified_at && empty($row->qr_verified_at)
@@ -179,7 +186,13 @@ final class TrainingAttendance
         $row->minutes = $row->arrival && $row->departure
             ? self::minutes($session->starts_at, $session->ends_at, $row->arrival, $row->departure, $session->break_minutes)
             : 0;
+        $cancelled = !empty($session->cancelled_at);
+        if ($cancelled) {
+            $row->minutes = 0;
+            $row->attendance_verified_at = null;
+        }
         $row->label = match (true) {
+            $cancelled => 'Cancelled',
             (bool) $row->excused_at => 'Excused',
             (bool) $row->returned_at => 'Needs correction',
             $row->corrected_at && !$row->verified_at => 'For review',
@@ -193,7 +206,7 @@ final class TrainingAttendance
         $row->tone = match ($row->label) {
             'Attended' => 'good',
             'Absent', 'Needs correction' => 'bad',
-            'Expected', 'Excused', 'Checked in' => 'neutral',
+            'Cancelled', 'Expected', 'Excused', 'Checked in' => 'neutral',
             default => 'wait',
         };
         $row->times = ($row->arrival ? date('g:i A', strtotime($row->arrival)) : '—').' – '.

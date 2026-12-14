@@ -148,6 +148,21 @@ class AdminDashboardController extends Controller
             $studentId = $archiveStudent->user_id;
             $archiveRecords = [
                 'training' => \App\Services\TrainingAttendance::history($studentId),
+                'assessments' => $connection->table('audition_intelligence_assessments as i')
+                    ->join('applications as a', 'a.application_id', '=', 'i.application_id')
+                    ->where('a.user_id', $studentId)->whereNotNull('i.video_findings')
+                    ->latest('i.analyzed_at')->get(['a.application_code', 'i.video_findings', 'i.video_duration_seconds', 'i.analyzed_at'])
+                    ->map(function ($item) {
+                        $f = json_decode($item->video_findings, true);
+                        $scores = \App\Services\AuditionIntelligenceService::supportedRubricSuggestions(is_array($f) ? $f : [], $item->video_duration_seconds);
+                        $item->total = count($scores) === 5 ? round(array_sum($scores), 2) : null;
+                        unset($item->video_findings);
+                        return $item;
+                    }),
+                'evaluations' => $connection->table('audition_ratings as r')
+                    ->join('applications as a', 'a.application_id', '=', 'r.application_id')
+                    ->where('a.user_id', $studentId)->latest('r.rated_at')
+                    ->get(['a.application_code', 'r.video_revision', 'r.score', 'r.decision', 'r.rated_at']),
                 'payments' => $connection->table('stipend_disbursements as d')
                     ->join('applications as a', 'a.application_id', '=', 'd.application_id')->where('a.user_id', $studentId)
                     ->latest('d.payment_date')->get(['a.application_code', 'd.status', 'd.payment_reference',
@@ -362,6 +377,7 @@ class AdminDashboardController extends Controller
                 [
                     'auditionCallLinked' => !empty($a['audition_call_id']),
                     'assignedEvaluatorCount' => (int) ($a['audition_available_evaluator_count'] ?? 0),
+                    'automaticScore' => $panelCompletionByApp[$a['application_id']]['automaticScore'] ?? null,
                 ]
             );
         }
@@ -756,6 +772,16 @@ class AdminDashboardController extends Controller
             $trainerAvailabilityByCall[(int) $call['audition_call_id']] = audition_trainer_availability($pdo, (int) $call['audition_call_id']);
         }
         $ratingsByCall = [];
+        foreach ($applications as $application) {
+            $panel = $panelCompletionByApp[$application['application_id']] ?? [];
+            if (!isset($panel['automaticScore'])) continue;
+            $ratingsByCall[$application['audition_call_id']][] = [
+                'application_code' => $application['application_code'],
+                'applicant_name' => trim($application['first_name'].' '.$application['last_name']),
+                'trainer_name' => 'Automatic dance rating', 'score' => $panel['automaticScore'],
+                'decision' => 'OCA decides', 'remarks' => $panel['ruleLabel'],
+            ];
+        }
         foreach ($pdo->query(
             "SELECT a.audition_call_id, a.application_code, CONCAT(s.first_name, ' ', s.last_name) AS applicant_name,
                     CONCAT(t.first_name, ' ', t.last_name) AS trainer_name, r.score, r.decision, r.remarks, r.rated_at

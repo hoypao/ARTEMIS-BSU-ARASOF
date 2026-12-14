@@ -11,6 +11,7 @@ class StudentArchiveController extends Controller
 {
     public function update(Request $request): RedirectResponse
     {
+        abort_unless((current_user()['role'] ?? null) === 'admin', 403);
         abort_if($request->boolean('practice_archive'), 404);
         $data = $request->validate([
             'sr_code' => ['required', 'string', 'max:20'],
@@ -24,6 +25,9 @@ class StudentArchiveController extends Controller
             ->where('user_id', $data['student_id'])->where('id_number', $data['sr_code']);
         StudentRecordsSchema::archive();
         $changed = DB::transaction(function () use ($archive, $student, $data) {
+            $record = (clone $student)->lockForUpdate()->first(['graduation_archived_at']);
+            if (!$record) return null;
+            if ($archive === (bool) $record->graduation_archived_at) return 0;
             $changed = ($archive ? $student->whereNull('graduation_archived_at') : $student->whereNotNull('graduation_archived_at'))
                 ->update([
                     'graduation_archived_at' => $archive ? now() : null,
@@ -39,8 +43,9 @@ class StudentArchiveController extends Controller
         });
 
         return redirect()->route('admin.dashboard', ['section' => 'student-archive', 'sr_code' => $data['sr_code']])
-            ->with($changed ? 'archive_success' : 'archive_error', match (true) {
-                !$changed => 'The student record changed or the SR code no longer matches. Check the record and try again.',
+            ->with($changed !== null ? 'archive_success' : 'archive_error', match (true) {
+                $changed === null => 'The SR code no longer matches this student. Check the record and try again.',
+                !$changed => $archive ? 'This student is already archived.' : 'This student is already outside the archive.',
                 $archive => 'Student archived. OCA can still open the student’s records here.',
                 default => 'Student restored from the graduation archive.',
             });

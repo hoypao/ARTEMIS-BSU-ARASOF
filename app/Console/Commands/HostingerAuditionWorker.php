@@ -246,6 +246,8 @@ final class HostingerAuditionWorker extends Command
             $result = $intelligence->inspectDanceVideo($path, true, $task['discipline'], $task['criteria'], $task['start']);
             $findings = $result['findings'];
             if ($task['discipline'] === 'Dance' && ($findings['provider'] ?? null) !== 'ollama') {
+                $reason = str_contains($findings['processingError'] ?? '', 'cannot be decoded') || !$result['duration']
+                    ? 'unreadable' : 'unavailable';
                 throw new RuntimeException('The local vision model did not return evidence.');
             }
             if (!hash_equals($task['digest'], hash_file('sha256', $path))) {
@@ -255,7 +257,7 @@ final class HostingerAuditionWorker extends Command
             if ($preview) {
                 throw $error;
             }
-            $response = $this->post('complete', ['lease' => $task['lease'], 'retry' => true]);
+            $response = $this->post('complete', ['lease' => $task['lease'], 'retry' => true, 'reason' => $reason ?? 'download']);
             $this->status('Could not analyze the file. Server response: '.$response->json('status'));
             return;
         } finally {

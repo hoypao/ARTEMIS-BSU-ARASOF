@@ -1,6 +1,7 @@
 @php
+  $cancelled = !empty($training->cancelled_at);
   $closed = $training?->closed_at;
-  $canScan = $training && !$closed && $training->session_date === today()->toDateString();
+  $canScan = $training && !$cancelled && !$closed && $training->session_date === today()->toDateString();
 @endphp
 <section class="ar-panel ar-box" aria-labelledby="trainingHeading">
   <header class="ar-head">
@@ -8,7 +9,7 @@
       <span class="ar-icon"><i data-lucide="scan-line"></i></span>
       <div><small>Events · Training</small>
         <h2 id="trainingHeading">Manage roster</h2>
-        <p>{{ $training ? ($closed ? 'Check attendance and resolve missing scans before verifying hours.' : 'Scan each member’s personal QR at time in and time out. Close the training to mark absences.') : 'Training unavailable or outside your assigned groups.' }}</p>
+        <p>{{ $cancelled ? 'Cancelled. The original roster and scans are retained without absences or credit.' : ($training ? ($closed ? 'Check attendance and resolve missing scans before verifying hours.' : 'Scan each member’s personal QR at time in and time out. Close the training to mark absences.') : 'Training unavailable or outside your assigned groups.') }}</p>
       </div>
     </div>
     <div class="ar-actions">
@@ -36,7 +37,7 @@
           <p>{{ format_date($training->session_date) }} · {{ format_date($training->starts_at, 'g:i A') }} – {{ format_date($training->ends_at, 'g:i A') }} · {{ $training->venue }}</p>
           <p>{{ $training->break_minutes }} min break · Only time within the schedule counts.</p>
         </div>
-        <span class="ar-pill {{ $closed ? 'neutral' : 'good' }}">{{ $closed ? 'Closed' : 'Open' }}</span>
+        <span class="ar-pill {{ $cancelled || $closed ? 'neutral' : 'good' }}">{{ $cancelled ? 'Cancelled' : ($closed ? 'Closed' : 'Open') }}</span>
       </header>
       <label>Find a member<input type="search" data-roster-search placeholder="Student name or SR code"></label>
       <div class="ar-stack">
@@ -58,7 +59,7 @@
             </div>
             @if ($entry->graduation_archived_at)
               <p>Archived graduate · History retained</p>
-            @elseif (!$entry->attendance_verified_at && !$entry->excused_at)
+            @elseif (!$cancelled && !$entry->attendance_verified_at && !$entry->excused_at)
               @if (!$entry->arrival && !$entry->departure)
                 <details class="ar-disclosure" data-excuse>
                   <summary>Mark excused</summary>
@@ -117,6 +118,12 @@
       </div>
     </section>
     <aside class="ar-stack">
+      @if ($cancelled)
+        <section class="ar-box">
+          <h3>Session cancelled</h3>
+          <p>{{ format_date($training->cancelled_at, 'M j, Y Â· g:i A') }} Â· {{ $training->cancellation_reason }}</p>
+        </section>
+      @else
       @if (!$closed)
         <section class="ar-box">
           <div><small>Attendance</small><h3>Student QR</h3></div>
@@ -163,6 +170,18 @@
           <p class="ar-note">Only OCA-verified hours may support a separate stipend claim. Verification does not create a payment.</p>
         @endif
       </section>
+      @if ($isOca && !$closed)
+        <details class="ar-disclosure ar-box">
+          <summary>Cancel training</summary>
+          <form method="post" action="{{ $updateUrl }}" class="ar-stack">
+            @csrf
+            <label>Cancellation reason<input name="reason" required maxlength="300"></label>
+            <label class="ar-confirm"><input type="checkbox" name="confirmed" value="1" required> Keep the roster and scans, exclude all attendance and hours, and close this session permanently.</label>
+            <button class="ar-btn soft" name="action" value="cancel">Confirm cancellation</button>
+          </form>
+        </details>
+      @endif
+      @endif
     </aside>
   </div>
 @endif

@@ -1,9 +1,10 @@
 <section id="myEligibility" class="ar-panel ar-box" tabindex="-1" aria-labelledby="eligibilityHeading">
   <header class="ar-head">
-    <div><small>My profile</small><h2 id="eligibilityHeading"><strong>Benefits &amp; eligibility</strong></h2>
+    <div><h2 id="eligibilityHeading"><i data-lucide="badge-check" aria-hidden="true"></i> Benefits &amp; Eligibility</h2>
       <p>Choose a benefit to see what you have on file and what you still need.</p></div>
     <span class="ar-pill {{ $hasActiveRpagMembership ? 'good' : 'neutral' }}">{{ $studentRoleLabel }}</span>
   </header>
+  @include('partials.student_benefits_guide')
   <div class="ar-columns ar-benefits" data-benefits>
     <div class="ar-stack">
       <h3>Benefits</h3>

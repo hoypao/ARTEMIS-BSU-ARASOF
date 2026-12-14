@@ -106,6 +106,9 @@
     <main class="admin-content-frame flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
 
       <!-- DASHBOARD -->
+      @php
+        $budgetSnapshot = \App\Services\StipendBudget::report(request()->integer('budget_year', now()->year));
+      @endphp
       <div class="admin-section admin-command-center flex flex-col gap-5" data-section="dashboard">
         @include('partials.admin_dashboard_overview')
       </div>
@@ -1477,12 +1480,14 @@
 <div id="viewAppIntelligenceBox" class="hidden application-intelligence-review">
         <div class="application-intelligence-heading"><span><i data-lucide="scan-line"></i></span><div><strong>AI assessment</strong><small>Compare with the submitted video</small></div><em id="viewAppIntelligenceRecommendation"></em></div>
         <div id="viewAppAiScoreHero" class="application-ai-score-hero"></div>
+        <p id="videoScoreMessage" class="text-sm text-gray-700 my-2" role="status"></p>
+        <button type="button" class="ar-btn soft" id="retryVideoScore" hidden>Retry video scoring</button>
         <details class="application-intelligence-more">
           <summary><span>Score breakdown &amp; evidence</span><i data-lucide="chevron-down"></i></summary>
           <div id="viewAppAiRubric" class="application-ai-rubric"></div>
           <div id="viewAppTalentDeclarations" class="application-intelligence-talents"></div>
           <div id="viewAppIntelligenceFindings" class="application-intelligence-findings"></div>
-          <p><i data-lucide="shield-check"></i>AI is advisory. Human reviewers verify the performance; OCA records the decision.</p>
+          <p><i data-lucide="shield-check"></i>Complete automatic dance ratings satisfy scoring. OCA records the admission decision.</p>
         </details>
       </div>
 </section>
@@ -2616,7 +2621,10 @@ function syncReviewAssistant(app) {
       assistant.confirmed.push('Linked to a controlled audition call');
     } else assistant.blockers.push('No controlled audition call is linked to this application.');
     var assignedEvaluators = app.auditionCall ? (app.auditionCall.assignedEvaluators || []) : [];
-    if (assignedEvaluators.length) {
+    if (app.panelCompletion?.rule === 'automatic_dance') {
+      knownSignals++;
+      assistant.confirmed.push('Automatic rating recorded. Trainer feedback is optional.');
+    } else if (assignedEvaluators.length) {
       knownSignals++;
       assistant.confirmed.push(assignedEvaluators.length + ' active trainer/evaluator assignment(s) recorded');
     } else if (app.stage >= 2) assistant.blockers.push('Select an active trainer/evaluator before moving the application to Trainer Evaluation.');
@@ -2647,9 +2655,9 @@ function syncReviewAssistant(app) {
     assistant.stateLabel = remaining ? 'Review advised' : 'Ready for OCA action';
     assistant.summary = remaining ? remaining + ' item(s) still need OCA attention or verification.' : 'All configured review signals currently have recorded evidence.';
     if (app.stage === 1) assistant.nextAction = 'Start OCA review. No narrative note is required just to open the review.';
-    else if (app.stage === 2 && app.typeCode === 'audition_recruitment') assistant.nextAction = 'Select an active trainer/evaluator, then move the application to Trainer Evaluation.';
+    else if (app.stage === 2 && app.typeCode === 'audition_recruitment') assistant.nextAction = app.panelCompletion?.rule === 'automatic_dance' ? 'Check the submission, then continue to evaluation.' : 'Select an active trainer/evaluator, then move the application to Trainer Evaluation.';
     else if (app.stage === 2) assistant.nextAction = 'Verify the recorded requirements, then document the review basis before moving to evaluation.';
-    else if (app.stage === 3 && app.typeCode === 'audition_recruitment') assistant.nextAction = 'Compare the evaluator records, then move the application to OCA Decision.';
+    else if (app.stage === 3 && app.typeCode === 'audition_recruitment') assistant.nextAction = 'Check the rating and performance evidence, then move the application to OCA Decision.';
     else if (app.stage === 3) assistant.nextAction = 'Complete the evaluation and record the basis before moving to the final review step.';
     else if (app.stage === 4 && app.typeCode === 'audition_recruitment') assistant.nextAction = 'Record and release the OCA decision as Accepted or Not Accepted.';
     else if (app.stage === 4) assistant.nextAction = 'Record the authorized final outcome and its documentary reference.';
@@ -2703,7 +2711,8 @@ function renderEvaluatorAssignment(app) {
   document.getElementById('viewAppAssignEvaluatorBtn').disabled = !available.length;
 
   var hint = document.getElementById('viewAppEvaluatorHint');
-  if (!assignments.length && !available.length) hint.textContent = 'No unassigned active trainer account is available.';
+  if (app.panelCompletion?.rule === 'automatic_dance') hint.textContent = 'Trainer feedback is optional for this scored performance.';
+  else if (!assignments.length && !available.length) hint.textContent = 'No unassigned active trainer account is available.';
   else if (!assignments.length) hint.textContent = 'Choose any active trainer to continue to Trainer Evaluation. Schedule warnings do not block assignment.';
   else if (app.stage === 2) hint.textContent = 'Assignment ready. OCA may now move this record to Trainer Evaluation.';
   else if (app.stage === 3) hint.textContent = 'Assigned trainers submit ratings from their Trainer dashboard.';
@@ -2763,7 +2772,9 @@ function openViewApp(code) {
   document.getElementById('viewAppTimingBadge').innerHTML = app.workflow ? workflowBadgeHtml(app.workflow) : '';
   var historicalStudentAppeal = app.typeCode === 'appeal_admission';
   var dedicatedPathfit = app.typeCode === 'pathfit_exemption';
-  var auditionOwnerText = app.stage === 1
+  var auditionOwnerText = app.panelCompletion?.rule === 'automatic_dance'
+    ? '<strong>Automatic rating complete.</strong> Trainer feedback is optional. OCA reviews the evidence and releases the result.'
+    : app.stage === 1
     ? '<strong>OCA starts the review.</strong> No evaluator action is required yet.'
     : (app.stage === 2
       ? '<strong>OCA selects an active trainer/evaluator.</strong> Schedule overlaps are advisory and do not block assignment.'
@@ -2798,7 +2809,7 @@ function openViewApp(code) {
   var pathfitFinalReview = pathfitOpen && [3, 4].includes(app.stage);
   var advanceBtn = document.getElementById('viewAdvanceBtn');
   var isAudition = app.typeCode === 'audition_recruitment';
-  var assignedEvaluatorReady = !isAudition || !!(app.auditionCall && (app.auditionCall.assignedEvaluators || []).length);
+  var assignedEvaluatorReady = !isAudition || app.panelCompletion?.rule === 'automatic_dance' || !!(app.auditionCall && (app.auditionCall.assignedEvaluators || []).length);
   var evaluatorRatingReady = !isAudition || app.stage < 3 || !!(app.panelCompletion && app.panelCompletion.complete);
   var canAdvance = regularOcaFlow && !resolved && !awaitingCorrection && app.stage < 4 && (app.stage !== 2 || assignedEvaluatorReady) && (app.stage !== 3 || evaluatorRatingReady);
   var nextStageLabel = stagesFor(app.typeCode)[app.stage] || 'next stage';
@@ -2806,7 +2817,7 @@ function openViewApp(code) {
   advanceBtn.classList.toggle('hidden', !showAdvance && !pathfitInitialReview);
   advanceBtn.disabled = !canAdvance && !pathfitInitialReview;
   advanceBtn.querySelector('span').textContent = pathfitInitialReview ? 'Record initial qualification'
-    : (app.stage === 1 ? 'Start OCA review' : (isAudition && app.stage === 2 ? 'Send to trainer' : 'Continue to ' + nextStageLabel));
+    : (app.stage === 1 ? 'Start OCA review' : (isAudition && app.stage === 2 ? (app.panelCompletion?.rule === 'automatic_dance' ? 'Continue to evaluation' : 'Send to trainer') : 'Continue to ' + nextStageLabel));
   advanceBtn.title = 'Move application to ' + nextStageLabel;
   var approveBtn = document.getElementById('viewApproveBtn');
   var rejectBtn = document.getElementById('viewRejectBtn');
@@ -2864,7 +2875,7 @@ function openViewApp(code) {
   if (app.auditionCall) {
     callBox.classList.remove('hidden');
     var panel = app.panelCompletion || {};
-    callBox.innerHTML = '<div class="text-xs font-medium text-gray-500 mb-2 flex items-center gap-1"><i data-lucide="calendar-check" class="w-3 h-3"></i> Audition Call Context</div><div class="application-call-title">' + escapeHtml(app.auditionCall.title || 'Untitled call') + '</div><div class="application-call-meta"><span>' + escapeHtml(app.auditionCall.code || 'No code') + '</span><span>' + escapeHtml(app.auditionCall.group || 'RPAG pending') + '</span><span>' + escapeHtml(app.auditionCall.schedule || 'Schedule pending') + '</span><span>' + escapeHtml(app.auditionCall.venue || 'Venue pending') + '</span></div><div class="mt-3 rounded-xl border px-3 py-2.5 text-xs ' + (panel.complete ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800') + '"><div class="font-semibold flex items-center gap-1.5"><i data-lucide="' + (panel.complete ? 'badge-check' : 'users-round') + '" class="w-3.5 h-3.5"></i>' + escapeHtml(panel.complete ? 'Evaluator panel complete' : 'Evaluator panel pending') + '</div><div class="mt-1">' + escapeHtml(panel.message || 'Panel completion data is unavailable.') + '</div><div class="mt-1 opacity-75">' + escapeHtml(panel.ruleLabel || '') + '</div></div>';
+    callBox.innerHTML = '<div class="text-xs font-medium text-gray-500 mb-2 flex items-center gap-1"><i data-lucide="calendar-check" class="w-3 h-3"></i> Audition Call Context</div><div class="application-call-title">' + escapeHtml(app.auditionCall.title || 'Untitled call') + '</div><div class="application-call-meta"><span>' + escapeHtml(app.auditionCall.code || 'No code') + '</span><span>' + escapeHtml(app.auditionCall.group || 'RPAG pending') + '</span><span>' + escapeHtml(app.auditionCall.schedule || 'Schedule pending') + '</span><span>' + escapeHtml(app.auditionCall.venue || 'Venue pending') + '</span></div><div class="mt-3 rounded-xl border px-3 py-2.5 text-xs ' + (panel.complete ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800') + '"><div class="font-semibold flex items-center gap-1.5"><i data-lucide="' + (panel.complete ? 'badge-check' : 'users-round') + '" class="w-3.5 h-3.5"></i>' + escapeHtml(panel.rule === 'automatic_dance' ? 'Automatic rating complete' : panel.complete ? 'Evaluator panel complete' : 'Evaluator panel pending') + '</div><div class="mt-1">' + escapeHtml(panel.message || 'Panel completion data is unavailable.') + '</div><div class="mt-1 opacity-75">' + escapeHtml(panel.ruleLabel || '') + '</div></div>';
   } else callBox.classList.add('hidden');
 
   var historyBox = document.getElementById('viewAppHistoryBox');
@@ -2877,11 +2888,11 @@ function openViewApp(code) {
   var allScreened = !!(app.docs && app.docs.length && app.docs.every(function (doc) { return !!doc.screening; }));
   var screeningRisk = !!(app.docs && app.docs.some(function (doc) { return doc.screening && doc.screening.verdict === 'Possible inconsistency detected'; }));
   var evaluatorReady = app.typeCode !== 'audition_recruitment' || !!(app.panelCompletion && app.panelCompletion.complete);
-  var intelligenceReady = app.typeCode !== 'audition_recruitment' || !!(app.intelligence && app.intelligence.recommendation === 'Ready for Human Evaluation');
+  var intelligenceReady = app.typeCode !== 'audition_recruitment' || app.intelligence?.videoFindings?.aiScoringStatus === 'Scored';
   var legacyConflict = app.typeCode === 'audition_recruitment' && app.status === 'Approved' && !evaluatorReady;
   var readiness = document.getElementById('viewAppReadinessBox');
   readiness.className = 'application-review-readiness' + (legacyConflict || screeningRisk ? ' has-warning' : '');
-  readiness.innerHTML = '<div class="readiness-heading"><div><strong>' + (legacyConflict ? 'Historical inconsistency' : (docsComplete && evaluatorReady && !screeningRisk ? 'Decision evidence summary' : 'Review needs attention')) + '</strong><span>Advisory checks; authorized OCA personnel make the final decision.</span></div><span class="readiness-state">' + (legacyConflict || screeningRisk ? 'Review required' : (docsComplete && evaluatorReady ? 'Evidence present' : 'Incomplete')) + '</span></div><div class="readiness-checks">' + readinessItem('Submission complete', docsComplete) + readinessItem('Documents screened', allScreened) + (app.typeCode === 'audition_recruitment' ? readinessItem('Intelligent evidence ready', intelligenceReady) : '') + readinessItem('Evaluator panel complete', evaluatorReady) + '</div>' + (legacyConflict ? '<p class="readiness-warning">This approved historical record has no complete evaluator panel evidence. OCA should reconcile it through an audited correction; ARTEMIS has not changed the decision.</p>' : '') + (app.decisionRecord ? '<div class="readiness-decision"><span>' + escapeHtml(app.decisionRecord.outcome) + ' by ' + escapeHtml(app.decisionRecord.authorityRole) + '</span><strong>' + escapeHtml(app.decisionRecord.authorityName) + '</strong><span>' + escapeHtml(app.decisionRecord.referenceNumber) + ' &middot; ' + escapeHtml(app.decisionRecord.decisionDate) + '</span></div>' : (app.decidedAt ? '<div class="readiness-decision"><span>Legacy final decision</span><strong>' + escapeHtml(app.reviewer || 'Reviewer not recorded') + '</strong><span>No structured authority record &middot; ' + escapeHtml(app.decidedAt) + '</span></div>' : ''));
+  readiness.innerHTML = '<div class="readiness-heading"><div><strong>' + (legacyConflict ? 'Historical inconsistency' : (docsComplete && evaluatorReady && !screeningRisk ? 'Decision evidence summary' : 'Review needs attention')) + '</strong><span>Advisory checks; authorized OCA personnel make the final decision.</span></div><span class="readiness-state">' + (legacyConflict || screeningRisk ? 'Review required' : (docsComplete && evaluatorReady ? 'Evidence present' : 'Incomplete')) + '</span></div><div class="readiness-checks">' + readinessItem('Submission complete', docsComplete) + readinessItem('Documents screened', allScreened) + (app.typeCode === 'audition_recruitment' ? readinessItem('Intelligent evidence ready', intelligenceReady) : '') + readinessItem('Evaluation complete', evaluatorReady) + '</div>' + (legacyConflict ? '<p class="readiness-warning">This approved historical record has no complete evaluator panel evidence. OCA should reconcile it through an audited correction; ARTEMIS has not changed the decision.</p>' : '') + (app.decisionRecord ? '<div class="readiness-decision"><span>' + escapeHtml(app.decisionRecord.outcome) + ' by ' + escapeHtml(app.decisionRecord.authorityRole) + '</span><strong>' + escapeHtml(app.decisionRecord.authorityName) + '</strong><span>' + escapeHtml(app.decisionRecord.referenceNumber) + ' &middot; ' + escapeHtml(app.decisionRecord.decisionDate) + '</span></div>' : (app.decidedAt ? '<div class="readiness-decision"><span>Legacy final decision</span><strong>' + escapeHtml(app.reviewer || 'Reviewer not recorded') + '</strong><span>No structured authority record &middot; ' + escapeHtml(app.decidedAt) + '</span></div>' : ''));
 
   var eligBox = document.getElementById('viewAppEligibilityBox');
   if (app.eligibility && app.eligibility.checks && app.eligibility.checks.length) {
@@ -2930,9 +2941,39 @@ function openViewApp(code) {
     var aiScore = suggestedScores.length === criteria.length ? suggestedScores.reduce(function (sum, value) { return sum + value; }, 0) : null;
     var aiConfidence = videoFindings.confidence == null ? null : Number(videoFindings.confidence);
     var aiStatus = videoFindings.aiScoringStatus || 'Not Configured';
+    var automatic = app.panelCompletion?.rule === 'automatic_dance';
+    var retry = document.getElementById('retryVideoScore');
+    var message = document.getElementById('videoScoreMessage');
+    message.textContent = videoFindings.processingError || videoFindings.summary || '';
+    retry.hidden = app.stage > 3 || !['Under Review', 'Pending', 'Evaluation'].includes(app.status)
+      || !videoFindings.submittedSha256 || ['Pending', 'Scored'].includes(aiStatus);
+    retry.disabled = false;
+    retry.onclick = async function submitRetry() {
+      retry.disabled = true;
+      message.textContent = 'Checking the original video…';
+      try {
+        var response = await fetch(<?= json_encode(route('admin.audition-worker.retry')) ?>, {
+          method: 'POST', headers: {Accept:'application/json', 'Content-Type':'application/json', 'X-CSRF-TOKEN':CSRF_TOKEN},
+          body: JSON.stringify({application_id: app.appId, video_revision: app.videoRevision, csrf_token: CSRF_TOKEN})
+        });
+        var result = await response.json();
+        if (response.ok) {
+          videoFindings.aiScoringStatus = 'Pending';
+          videoFindings.processingError = null;
+        }
+        if (retry.onclick !== submitRetry) return;
+        message.textContent = result.message || 'Scoring could not be queued. Refresh and try again.';
+        retry.disabled = response.ok;
+        if (response.ok) document.getElementById('viewAppIntelligenceRecommendation').textContent = 'Scoring queued';
+      } catch {
+        if (retry.onclick !== submitRetry) return;
+        message.textContent = 'Could not reach the scoring queue. Refresh and try again.';
+        retry.disabled = false;
+      }
+    };
     var partialReview = aiScore == null && suggestedScores.length > 0;
     var unreadableVideo = intelligence.videoStatus === 'Needs Better Evidence';
-    var reviewLabel = aiScore != null ? 'Full AI rubric' : (partialReview ? 'Partial AI review' : (unreadableVideo ? 'Video could not be read' : (aiStatus === 'Pending' ? 'AI review pending' : 'Trainer scoring needed')));
+    var reviewLabel = aiScore != null ? (automatic ? 'Automatic rating' : 'Full AI rubric') : (partialReview ? 'Partial AI review' : (unreadableVideo ? 'Video could not be read' : (aiStatus === 'Pending' ? 'AI review pending' : 'Scoring unavailable')));
     document.getElementById('viewAppIntelligenceRecommendation').textContent = reviewLabel;
     var aiScoreLabel = partialReview ? 'AI suggestions for ' + suggestedScores.length + ' of ' + criteria.length + ' criteria' : (aiStatus === 'Pending' ? 'AI review pending' : (aiStatus === 'Insufficient Evidence' ? 'More evidence needed to score' : 'Score unavailable'));
     var frameCount = Number(videoFindings.frameCount);
@@ -2941,19 +2982,19 @@ function openViewApp(code) {
     var analysisSource = videoFindings.provider === 'gemini' ? 'Video/audio analysis'
       : frameCount + sampleLabel + (rhythm?.tempoBpm ? ' + soundtrack analysis' : '');
     var scoreSource = videoFindings.provider === 'ollama' && frameCount > 0 ? 'The AI reviewed ' + frameCount + sampleLabel + '. ' : '';
-    var aiScoreHelp = partialReview ? scoreSource + 'The trainer scores the remaining criteria using the submitted video.' : (aiStatus === 'Pending'
-      ? 'The trainer can review the video now. Refresh the page later for AI suggestions.'
-      : (unreadableVideo ? 'Check the video evidence before scoring.' : (aiStatus === 'Not Configured' ? 'AI scoring is not configured.' : 'The trainer can score the submitted video.')));
+    var aiScoreHelp = partialReview ? scoreSource + 'Only supported criteria are shown. No total was issued.' : (aiStatus === 'Pending'
+      ? 'Waiting for the scoring worker. Refresh to see the result.'
+      : 'Check the original file and scoring service before retrying.');
     document.getElementById('viewAppAiScoreHero').innerHTML = aiScore == null
       ? '<div class="application-ai-score-empty"><span><i data-lucide="circle-help"></i></span><div><strong>' + aiScoreLabel + '</strong><small>' + aiScoreHelp + '</small></div></div>'
-      : '<div class="application-ai-score-value"><strong>' + aiScore.toFixed(1) + '</strong><span>/100</span></div><div class="application-ai-score-copy"><span>AI advisory score</span><strong>Trainer confirmation required</strong><small>' + escapeHtml(analysisSource + ' · ' + (videoFindings.modelVersion || 'local vision model')) + '</small></div>' + (aiConfidence == null ? '' : '<em>' + aiConfidence.toFixed(0) + '% model estimate</em>');
+      : '<div class="application-ai-score-value"><strong>' + Number(aiScore.toFixed(2)) + '</strong><span>/100</span></div><div class="application-ai-score-copy"><span>AI score</span><strong>' + (automatic ? 'Automatic rating · OCA decides admission' : 'Performance assessment') + '</strong><small>' + escapeHtml(analysisSource + ' · ' + (videoFindings.modelVersion || 'local vision model')) + '</small></div>' + (aiConfidence == null ? '' : '<em>' + aiConfidence.toFixed(0) + '% model estimate</em>');
     var rubricLabels = { ensemble_balance:'Ensemble balance', phrasing:'Phrasing', timing:'Timing', technique:'Technique', coordination:'Coordination', musicality:'Musicality', stage_presence:'Stage presence' };
     document.getElementById('viewAppAiRubric').innerHTML = aiStatus === 'Pending' ? '' : criteria.map(function (key) {
       var value = aiRubric[key];
-      if (!Number.isFinite(value)) return '<div><span><strong>' + rubricLabels[key] + '</strong><b>Trainer scores</b></span></div>';
-      return '<div><span><strong>' + rubricLabels[key] + '</strong><b>' + value.toFixed(1) + '/20</b></span><i><em style="width:' + (value * 5) + '%"></em></i></div>';
+      if (!Number.isFinite(value)) return '<div><span><strong>' + rubricLabels[key] + '</strong><b>No score</b></span></div>';
+      return '<div><span><strong>' + rubricLabels[key] + '</strong><b>' + Number(value.toFixed(2)) + '/20</b></span><i><em style="width:' + (value * 5) + '%"></em></i></div>';
     }).join('');
-    document.getElementById('viewAppIntelligenceFindings').innerHTML = '<div><span>Résumé match</span><strong>' + escapeHtml(intelligence.resumeStatus || 'Not analyzed') + '</strong><small>' + escapeHtml(detected.length ? detected.map(function (item) { return item.category + ' · ' + item.confidence + '%'; }).join(', ') : 'No category match; trainer verifies manually.') + '</small></div><div><span>Video check</span><strong>' + escapeHtml(reviewLabel) + '</strong><small>' + escapeHtml(intelligence.videoDuration == null ? 'Duration unavailable' : intelligence.videoDuration.toFixed(1) + ' seconds') + '</small>' + (videoFindings.summary ? '<small>' + escapeHtml(videoFindings.summary) + '</small>' : '') + '</div>';
+    document.getElementById('viewAppIntelligenceFindings').innerHTML = '<div><span>Résumé match</span><strong>' + escapeHtml(/human/i.test(intelligence.resumeStatus) ? 'Previous analysis' : intelligence.resumeStatus || 'Not analyzed') + '</strong><small>' + escapeHtml(detected.length ? detected.map(function (item) { return item.category + ' · ' + item.confidence + '%'; }).join(', ') : 'No category match; trainer verifies manually.') + '</small></div><div><span>Video check</span><strong>' + escapeHtml(reviewLabel) + '</strong><small>' + escapeHtml(intelligence.videoDuration == null ? 'Duration unavailable' : intelligence.videoDuration.toFixed(1) + ' seconds') + '</small>' + (videoFindings.summary ? '<small>' + escapeHtml(videoFindings.summary) + '</small>' : '') + '</div>';
     if (intelligence.presentationStatus && intelligence.presentationStatus !== 'Not Applicable') {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Photo check</span><strong>' + escapeHtml(intelligence.presentationStatus) + '</strong><small>Only photo quality was checked.</small></div>';
     }
@@ -2976,7 +3017,7 @@ function openViewApp(code) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Musicality evidence</span><small>'
         + (rhythm.accentAlignment.stable
           ? 'Movement response to audible accents passed the ±50 ms alignment check.'
-          : 'Musicality needs trainer review. The movement-to-accent estimate varied under the ±50 ms alignment check.')
+          : 'Musicality is unavailable. The movement-to-accent estimate varied under the ±50 ms alignment check.')
         + '</small></div>';
     }
     if (Number.isFinite(videoFindings.verifiedPerformanceStartSeconds)) {
@@ -3026,7 +3067,7 @@ function openViewApp(code) {
         + (rating.intelligenceReview ? '<p>' + escapeHtml(rating.intelligenceReview) + '</p>' : '') + breakdown
         + (rating.remarks ? '<p>Evaluator notes · ' + escapeHtml(rating.remarks) + '</p>' : '')
         + '<p class="text-[10px] text-gray-400 mt-1">Recorded ' + escapeHtml(rating.ratedAt || 'date unavailable') + '</p></div>';
-    }).join('') : '<p class="text-xs text-amber-700">No evaluator rating has been recorded. Approval is blocked until at least one assigned human evaluator submits evidence.</p>';
+    }).join('') : '<p class="text-xs text-gray-600">' + escapeHtml(app.panelCompletion?.message || 'No trainer rating recorded.') + '</p>';
   } else {
     ratingsBox.classList.add('hidden');
   }
@@ -5653,7 +5694,7 @@ document.getElementById('viewAppAssignEvaluatorBtn').addEventListener('click', f
     (app.auditionCall.trainerOptions || []).forEach(function (item) {
       if (Number(item.id) === Number(result.data.assignment.trainerId)) item.assigned = true;
     });
-    if (app.panelCompletion) {
+    if (app.panelCompletion && app.panelCompletion.rule !== 'automatic_dance') {
       app.panelCompletion.assignedCount = app.auditionCall.assignedEvaluators.length;
       app.panelCompletion.requiredCount = app.auditionCall.completionRule === 'minimum_count'
         ? Number(app.auditionCall.minimumEvaluatorCount || 1)
@@ -5834,7 +5875,7 @@ function openRemarks(code, action) {
   if (finalDecision && app.typeCode === 'audition_recruitment') {
     var panel = app.panelCompletion || {};
     panelSummary.className = 'text-xs rounded-xl border px-3 py-2.5 ' + (panel.complete ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800');
-    panelSummary.innerHTML = '<strong>' + escapeHtml(panel.complete ? 'Panel complete' : 'Panel incomplete') + '</strong><span class="block mt-1">' + escapeHtml(panel.message || 'Panel completion data is unavailable.') + '</span>';
+    panelSummary.innerHTML = '<strong>' + escapeHtml(panel.rule === 'automatic_dance' ? 'Automatic rating complete' : panel.complete ? 'Panel complete' : 'Panel incomplete') + '</strong><span class="block mt-1">' + escapeHtml(panel.message || 'Panel completion data is unavailable.') + '</span>';
     panelSummary.classList.remove('hidden');
   } else {
     panelSummary.classList.add('hidden');

@@ -36,7 +36,8 @@ function audition_call_accepts_registration(array $call, ?int $at = null): bool
 function audition_evaluation_panels(\PDO $pdo, ?int $applicationId = null): array
 {
     $scope = $applicationId === null
-        ? "t.code = 'audition_recruitment' AND a.current_stage IN (3, 4) AND a.status = 'Evaluation' AND a.audition_call_id IS NOT NULL"
+        ? "t.code = 'audition_recruitment' AND a.current_stage IN (3, 4) AND a.status = 'Evaluation' AND a.audition_call_id IS NOT NULL
+            AND EXISTS (SELECT 1 FROM users student WHERE student.user_id = a.user_id AND student.graduation_archived_at IS NULL)"
         : 'a.application_id = :application_id';
     $stmt = $pdo->prepare(
         "SELECT a.application_id, a.application_code, a.audition_video_revision, a.audition_call_id,
@@ -44,9 +45,15 @@ function audition_evaluation_panels(\PDO $pdo, ?int $applicationId = null): arra
                 c.minimum_evaluator_count,
                 COUNT(e.trainer_id) AS assigned_count,
                 COUNT(r.rating_id) AS completed_count,
-                MAX(r.rated_at) AS last_rated_at
+                MAX(r.rated_at) AS last_rated_at,
+                MAX(v.document_id) AS current_video_id, MAX(i.video_duration_seconds) AS video_seconds,
+                MAX(i.video_findings) AS video_findings, MAX(i.updated_at) AS ai_updated_at
          FROM applications a
          JOIN application_types t ON t.type_id = a.type_id
+         LEFT JOIN audition_intelligence_assessments i ON i.application_id = a.application_id
+             AND i.consent_at IS NOT NULL AND i.video_status = 'AI Scored'
+         LEFT JOIN application_documents v ON v.document_id = i.dance_video_document_id
+             AND v.application_id = a.application_id AND v.superseded_at IS NULL
          LEFT JOIN audition_calls c ON c.audition_call_id = a.audition_call_id
          LEFT JOIN audition_call_evaluators e ON e.audition_call_id = c.audition_call_id
          LEFT JOIN audition_ratings r ON r.application_id = a.application_id
@@ -57,7 +64,15 @@ function audition_evaluation_panels(\PDO $pdo, ?int $applicationId = null): arra
                   c.evaluation_completion_rule, c.minimum_evaluator_count"
     );
     $stmt->execute($applicationId === null ? [] : ['application_id' => $applicationId]);
-    return $stmt->fetchAll();
+    $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    foreach ($rows as &$row) {
+        $f = json_decode($row['video_findings'] ?? '', true);
+        $row['automatic_score'] = is_array($f) ? \App\Services\AuditionScore::automaticRating(
+            $f, (float) $row['video_seconds'], (int) $row['audition_video_revision'], (int) $row['current_video_id']
+        ) : null;
+        unset($row['video_findings']);
+    }
+    return $rows;
 }
 
 /** @return array{complete:bool,rule:string,ruleLabel:string,assignedCount:int,completedCount:int,requiredCount:int,missingCount:int,message:string} */
@@ -68,6 +83,14 @@ function audition_evaluation_panel_state(array $row): array
         : 'all_assigned';
     $assigned = (int) ($row['assigned_count'] ?? 0);
     $completed = (int) ($row['completed_count'] ?? 0);
+    if (!empty($row['audition_call_id']) && isset($row['automatic_score'])) {
+        return [
+            'complete' => true, 'rule' => 'automatic_dance', 'ruleLabel' => 'Dance · 5 criteria × 20 points',
+            'assignedCount' => $assigned, 'completedCount' => $completed, 'requiredCount' => 0, 'missingCount' => 0,
+            'automaticScore' => $row['automatic_score'],
+            'message' => 'AI rating complete ('.$row['automatic_score'].'/100). OCA records the final decision.',
+        ];
+    }
     $required = $rule === 'minimum_count'
         ? max(1, (int) ($row['minimum_evaluator_count'] ?? 1))
         : $assigned;

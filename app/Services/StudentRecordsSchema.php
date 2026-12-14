@@ -65,6 +65,16 @@ final class StudentRecordsSchema
         });
     }
 
+    public static function trainingCancellations(): void
+    {
+        self::create('training_cancellations', function (Blueprint $t) {
+            $t->unsignedBigInteger('session_id')->primary();
+            $t->unsignedBigInteger('cancelled_by');
+            $t->dateTime('cancelled_at');
+            $t->string('reason', 300);
+        });
+    }
+
     public static function qrVerifications(): void
     {
         self::create('training_qr_verifications', function (Blueprint $t) {

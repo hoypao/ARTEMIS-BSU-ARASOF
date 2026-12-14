@@ -16,10 +16,11 @@
     $pending = $videoStatus === \App\Jobs\ReviewAuditionVideo::PENDING;
     $statusLabel = match (true) {
         $pending => 'AI review pending',
-        count($suggestions) === count($criteria) => 'Trainer confirmation needed',
+        $videoStatus === \App\Services\AuditionScore::COMPLETE && count($suggestions) === count($criteria) => 'Automatic rating complete',
+        count($suggestions) === count($criteria) => 'Previous AI assessment',
         !empty($suggestions) => 'Partial AI review',
         $videoStatus === 'Needs Better Evidence' => 'Video could not be read',
-        default => 'Trainer scoring needed',
+        default => 'Scoring unavailable',
     };
 @endphp
 
@@ -30,7 +31,9 @@
         @isset($intelligence['video_duration_seconds']) &middot; {{ number_format($intelligence['video_duration_seconds'], 1) }} s @endisset
       </span>
       <h4>{{ $statusLabel }}</h4>
-      @if ($pending)
+      @if (!empty($videoFindings['processingError']))
+        <p class="evidence-meta">{{ $videoFindings['processingError'] }} OCA can check the source and retry scoring.</p>
+      @elseif ($pending)
         <p class="evidence-meta">You can score the video now or refresh the page later for AI suggestions.</p>
       @elseif ($videoStatus === 'Needs Better Evidence')
         <p class="evidence-meta">Check the video evidence before scoring.</p>
@@ -39,7 +42,7 @@
       @elseif (count($suggestions) < count($criteria))
         <p class="evidence-meta">AI suggestions for {{ count($suggestions) }} of {{ count($criteria) }} criteria. Use the video to complete the rubric.</p>
       @elseif (!($showEvidenceScores ?? true))
-        <p class="evidence-meta">Latest AI advisory total <strong>{{ round(array_sum($suggestions), 1) }}/100</strong></p>
+        <p class="evidence-meta">Latest AI total <strong>{{ round(array_sum($suggestions), 2) }}/100</strong></p>
       @endif
       @if ($danceRhythm)
         <p class="evidence-meta">{{ $danceRhythm['status'] }}
@@ -56,7 +59,7 @@
         <p class="evidence-meta">
           {{ $danceRhythm['accentAlignment']['stable']
             ? 'Movement response to audible accents passed the ±50 ms alignment check.'
-            : 'Musicality needs trainer review. The movement-to-accent estimate varied under the ±50 ms alignment check.' }}
+            : 'Musicality is unavailable. The movement-to-accent estimate varied under the ±50 ms alignment check.' }}
         </p>
       @endisset
       @isset($videoFindings['verifiedPerformanceStartSeconds'])
@@ -73,17 +76,17 @@
   @endif
 
   @if ($suggestions && ($showEvidenceScores ?? true))
-    <section class="evidence-score-section" aria-label="AI score suggestions">
+    <section class="evidence-score-section" aria-label="AI scores">
       <div class="evidence-section-heading">
-        <h4>AI score suggestions</h4>
+        <h4>AI scores</h4>
         @if (count($suggestions) === count($criteria))
-          <span class="evidence-meta">Advisory total {{ round(array_sum($suggestions), 2) }}/100</span>
+          <span class="evidence-meta">Total {{ round(array_sum($suggestions), 2) }}/100</span>
         @endif
       </div>
       <dl class="evidence-score-list">
         @foreach ($criteria as $criterion => $criterionLabel)
           <div @class(['has-suggestion' => isset($suggestions[$criterion])])>
-            <dt>{{ $criterionLabel }}</dt><dd>{{ isset($suggestions[$criterion]) ? $suggestions[$criterion].'/20' : 'Trainer review' }}</dd>
+            <dt>{{ $criterionLabel }}</dt><dd>{{ isset($suggestions[$criterion]) ? $suggestions[$criterion].'/20' : 'No score' }}</dd>
           </div>
         @endforeach
       </dl>

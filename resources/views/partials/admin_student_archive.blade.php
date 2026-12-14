@@ -66,7 +66,7 @@
               <label class="student-archive-confirm">
                 <input type="checkbox" name="confirm_graduation" value="1" required> I verified graduation against the official record.
               </label>
-              <button class="admin-page-primary-action" type="submit" name="action" value="archive"><i data-lucide="archive" aria-hidden="true"></i> Archive student</button>
+              <button class="admin-page-primary-action" type="submit" name="action" value="archive"><i data-lucide="archive" aria-hidden="true"></i> Confirm graduation &amp; archive</button>
             @endif
           </form>
         </section>

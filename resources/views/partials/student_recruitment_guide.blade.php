@@ -5,7 +5,7 @@
       <span class="student-call-status is-open">{{ count($publishedAuditionCalls) }} open</span>
     @endif
   </header>
-  <button type="button" data-tab-link="profile" data-jump="myEligibility" class="ar-benefit-link">Benefits &amp; eligibility <i data-lucide="arrow-right"></i></button>
+  <button type="button" data-tab-link="support" data-jump="myEligibility" class="ar-benefit-link">Benefits &amp; eligibility <i data-lucide="arrow-right"></i></button>
   @if ($visibleAuditionCalls)
     @include('partials.student_post_order', ['field' => 'call_order', 'scope' => 'audition calls', 'order' => $callOrder, 'tab' => 'applications', 'anchor' => 'audition-calls'])
     <p class="student-calls-note">You can apply to more than one group. Each group has its own audition and decision.</p>

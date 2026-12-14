@@ -13,7 +13,7 @@
       <select data-session-select>
         @unless ($training)<option value="">Select a training event</option>@endunless
         @foreach ($sessions as $item)
-          <option value="{{ \App\Services\TrainingAttendance::reportUrl($item->id) }}" @selected($training?->id === $item->id)>{{ format_date($item->session_date) }} · {{ format_date($item->starts_at, 'g:i A') }} · {{ $item->title }} · {{ $item->troupe_name }} · {{ $item->closed_at ? 'Closed' : 'Open' }}</option>
+          <option value="{{ \App\Services\TrainingAttendance::reportUrl($item->id) }}" @selected($training?->id === $item->id)>{{ format_date($item->session_date) }} · {{ format_date($item->starts_at, 'g:i A') }} · {{ $item->title }} · {{ $item->troupe_name }} · {{ !empty($item->cancelled_at) ? 'Cancelled' : ($item->closed_at ? 'Closed' : 'Open') }}</option>
         @endforeach
       </select>
     </label>
@@ -34,7 +34,8 @@
       <div>
         <small>{{ $training->troupe_name }}</small><h3 id="attendanceReportHeading">{{ $training->title }}</h3>
         <p>{{ format_date($training->session_date) }} · {{ format_date($training->starts_at, 'g:i A') }} – {{ format_date($training->ends_at, 'g:i A') }} · {{ $training->venue }}</p>
-        @unless ($training->closed_at)<p>Absences appear when the session is closed.</p>@endunless
+        @if (!empty($training->cancelled_at))<p>Cancelled Â· Excluded from attendance and hours.</p>
+        @elseif (!$training->closed_at)<p>Absences appear when the session is closed.</p>@endif
       </div>
       <a class="ar-btn" href="{{ \App\Services\TrainingAttendance::url($training->id) }}"><i data-lucide="users"></i> Manage roster</a>
     </header>

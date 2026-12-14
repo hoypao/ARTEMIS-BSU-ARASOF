@@ -276,7 +276,10 @@ function build_application_review_assistant(
         }
 
         $assignedEvaluatorCount = (int) ($context['assignedEvaluatorCount'] ?? 0);
-        if ($assignedEvaluatorCount > 0) {
+        if (isset($context['automaticScore'])) {
+            $knownSignals++;
+            $confirmed[] = 'Automatic dance evaluation completed for this video';
+        } elseif ($assignedEvaluatorCount > 0) {
             $knownSignals++;
             $confirmed[] = $assignedEvaluatorCount . ' active trainer/evaluator assignment(s) recorded';
         } elseif ($stage >= 2) {
@@ -285,7 +288,10 @@ function build_application_review_assistant(
             $verification[] = 'A trainer/evaluator will be selected during OCA Screening.';
         }
 
-        if ($auditionRatings) {
+        if (isset($context['automaticScore'])) {
+            $knownSignals++;
+            $confirmed[] = 'AI rating '.$context['automaticScore'].'/100';
+        } elseif ($auditionRatings) {
             $knownSignals++;
             $confirmed[] = count($auditionRatings) . ' evaluator record(s) available';
         } elseif ($stage >= 3) {
@@ -312,10 +318,10 @@ function build_application_review_assistant(
         $nextAction = match ($stage) {
             1 => 'Start OCA review. No narrative note is required just to open the review.',
             2 => $typeCode === 'audition_recruitment'
-                ? 'Select an active trainer/evaluator, then move the application to Trainer Evaluation.'
+                ? (isset($context['automaticScore']) ? 'Check the submitted evidence and continue to evaluation.' : 'Select an active trainer/evaluator, then move the application to Trainer Evaluation.')
                 : 'Verify the recorded requirements, then document the review basis before moving to evaluation.',
             3 => $typeCode === 'audition_recruitment'
-                ? 'Compare the evaluator records and move the application to OCA Decision.'
+                ? 'Review the scores and move the application to OCA Decision.'
                 : 'Complete the evaluation and record the basis before moving to the final review step.',
             4 => $typeCode === 'audition_recruitment'
                 ? 'Record and release the OCA decision as Accepted or Not Accepted.'

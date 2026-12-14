@@ -38,6 +38,8 @@ final class TrainingController extends Controller
                 ->where('p.trainer_id', $group->trainer_id)->lockForUpdate()->pluck('p.user_id')->unique();
             $this->ensure($members->isNotEmpty(), 'This group no longer has active members.');
             $overlap = DB::table('training_sessions as s')->join('training_roster as r', 'r.session_id', '=', 's.id')
+                ->when(Schema::hasTable('training_cancellations'), fn ($q) => $q->whereNotIn('s.id',
+                    DB::table('training_cancellations')->select('session_id')))
                 ->whereIn('r.user_id', $members)->where('s.session_date', $data['session_date'])
                 ->where('s.starts_at', '<', $data['ends_at'])->where('s.ends_at', '>', $data['starts_at'])->exists();
             $this->ensure(!$overlap && !Attendance::sessions()->where('slot', $data['slot'])->exists(),
@@ -59,7 +61,7 @@ final class TrainingController extends Controller
             $session = Attendance::sessions()->where('id', $id)->lockForUpdate()->first();
             abort_unless($session, 404);
             $now = now();
-            $this->ensure(!$session->closed_at && $session->session_date === $now->toDateString(), 'Choose an open session for today.');
+            $this->ensure(empty($session->cancelled_at) && !$session->closed_at && $session->session_date === $now->toDateString(), 'Choose an open session for today.');
             $this->ensure($now->timestamp >= strtotime($session->session_date.' '.$session->starts_at) - 900,
                 'Scanning opens 15 minutes before training.');
             $row = DB::table('training_roster as r')->join('users as u', 'u.user_id', '=', 'r.user_id')
@@ -98,11 +100,15 @@ final class TrainingController extends Controller
 
     public function update(Request $request, int $id)
     {
-        $request->validate(['action' => 'required|in:close,certify,sheet,excuse,correct,verify,verify_qr,return']);
+        $request->validate(['action' => 'required|in:close,cancel,certify,sheet,excuse,correct,verify,verify_qr,return']);
         $action = $request->input('action');
         $actor = current_user();
         $oca = $actor['role'] === 'admin';
-        abort_if(in_array($action, ['verify', 'verify_qr', 'return'], true) && !$oca, 403);
+        abort_if(in_array($action, ['cancel', 'verify', 'verify_qr', 'return'], true) && !$oca, 403);
+        if ($action === 'cancel') {
+            $request->validate(['reason' => 'required|string|max:300', 'confirmed' => 'accepted']);
+            StudentRecordsSchema::trainingCancellations();
+        }
         if ($action === 'verify_qr') {
             // Provision outside the transaction because MySQL commits on DDL.
             StudentRecordsSchema::qrVerifications();
@@ -113,6 +119,16 @@ final class TrainingController extends Controller
             $save = DB::table('training_sessions')->where('id', $id);
             $stamp = fn ($name) => [$name.'_by' => $actor['user_id'], $name.'_at' => now()];
 
+            $this->ensure(empty($session->cancelled_at), 'This session was cancelled. Its roster is read only.');
+            if ($action === 'cancel') {
+                $this->ensure(!$session->closed_at, 'A finalized session cannot be cancelled.');
+                DB::table('training_cancellations')->insert($stamp('cancelled') + [
+                    'session_id' => $id, 'reason' => $request->input('reason'),
+                ]);
+                // Release the unique slot for rescheduling without changing the recorded times.
+                $save->update(['slot' => hash('sha256', 'cancelled|'.$id.'|'.$session->slot)]);
+                return 'Session cancelled. Scans are retained without absences or credit.';
+            }
             if ($action === 'close') {
                 $this->ensure(!$session->closed_at && now()->timestamp >= strtotime($session->session_date.' '.$session->ends_at),
                     'Close the session after its scheduled end.');

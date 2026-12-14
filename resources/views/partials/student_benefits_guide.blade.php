@@ -1,5 +1,4 @@
-<section class="student-benefits-guide student-benefits-reference" aria-labelledby="studentBenefitsGuideTitle">
-  <h3 id="studentBenefitsGuideTitle">Benefits &amp; eligibility</h3>
+<section class="student-benefits-reference" aria-label="Benefit requirements">
 
   <div class="student-benefits-guide-body">
     <section aria-labelledby="studentBenefitsTitle">

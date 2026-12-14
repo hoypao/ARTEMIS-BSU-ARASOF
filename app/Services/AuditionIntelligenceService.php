@@ -38,13 +38,13 @@ final class AuditionIntelligenceService
         $music = !empty($findings['discipline']) && $findings['discipline'] !== 'Dance';
         $criteria = self::performanceRubric($music);
         $local = ($findings['provider'] ?? '') === 'ollama'
-            || str_starts_with($findings['engine'] ?? '', 'ollama-vision-sampled-frames');
+            || (is_string($findings['engine'] ?? null) && str_starts_with($findings['engine'], 'ollama-vision-sampled-frames'));
         if ($local) {
             $criteria = $music ? [] : array_intersect_key($criteria, array_flip(self::SAMPLED_DANCE_CRITERIA));
             if (!$music && in_array($findings['danceRhythm']['method'] ?? null, DanceRhythmEvidence::SUPPORTED_METHODS, true)) {
                 foreach (['timing', 'musicality'] as $criterion) {
                     $measured = $findings['danceRhythm']['scores'][$criterion] ?? null;
-                    if (is_numeric($measured) && (float) $measured === (float) ($scores[$criterion] ?? -1)) {
+                    if (is_numeric($measured) && is_numeric($scores[$criterion] ?? null) && (float) $measured === (float) $scores[$criterion]) {
                         $criteria[$criterion] = $criterion;
                     }
                 }
@@ -101,7 +101,7 @@ final class AuditionIntelligenceService
         }
 
         return [
-            'status' => $text !== '' ? 'Analyzed - Human Confirmation Required' : 'Needs Human Review',
+            'status' => $text !== '' ? 'Analyzed' : 'Resume text unavailable',
             'findings' => [
                 'detectedTalents' => $detected,
                 'signals' => $signals,
@@ -148,7 +148,7 @@ final class AuditionIntelligenceService
                 'duration' => null,
                 'findings' => ['signals' => [
                     ['level' => 'risk', 'message' => 'The video duration could not be read. Upload a valid MP4 or MOV file.'],
-                    ['level' => 'info', 'message' => 'Movement quality still requires trainer evaluation; no automated pass/fail was issued.'],
+                    ['level' => 'info', 'message' => 'No score issued. Retry with a playable video.'],
                 ]],
             ];
         }
@@ -161,6 +161,15 @@ final class AuditionIntelligenceService
         $cloudSelected = $verifiedPerformanceStart === null && (bool) config('artemis.audition_intelligence.video_ai_enabled', false)
             && config('artemis.audition_intelligence.video_ai_provider', 'ollama') === 'gemini';
         $gemini = app(GeminiDanceVideoAnalyzer::class);
+        if ($includeAiScore && ($this->videoAiConfigured() || $cloudSelected)) {
+            $decodeError = $this->decodeError($path);
+            if ($decodeError !== null) {
+                return ['duration' => $duration, 'status' => AuditionScore::ERROR, 'findings' => [
+                    'aiScoringStatus' => 'Unavailable', 'aiScore' => null, 'rubricScores' => null, 'observations' => [],
+                    'processingError' => $decodeError, 'signals' => [['level' => 'risk', 'message' => $decodeError]],
+                ]];
+            }
+        }
         $aiScore = $includeAiScore && $cloudSelected ? $gemini->analyze($path, $duration, $discipline, $criteria) : null;
         if ($discipline === 'Dance' && $includeAiScore && $aiScore === null && $this->videoAiConfigured()) {
             $aiScore = $this->analyzeDanceVideoWithLocalModel($path, $duration, $verifiedPerformanceStart ?? 0.0);
@@ -184,75 +193,69 @@ final class AuditionIntelligenceService
             $aiScore['observations'] = array_merge($aiScore['observations'], $rhythm['observations']);
             unset($rhythm['observations']);
         }
-        $suggestions = self::supportedRubricSuggestions(array_replace($aiScore ?? [], [
-            'discipline' => $discipline, 'provider' => $provider, 'danceRhythm' => $rhythm,
-        ]), $duration);
-        $completeRubric = count($suggestions) === count(self::performanceRubric($discipline !== 'Dance'));
-        $aiConfigured = ($discipline === 'Dance' && $this->videoAiConfigured()) || $gemini->configured();
-        $scoringStatus = match (true) {
-            $completeRubric => 'Scored',
-            $suggestions !== [] => 'Partial',
-            $aiScore !== null => 'Insufficient Evidence',
-            $aiConfigured => 'Unavailable',
-            default => 'Not Configured',
-        };
         $signals = [
-            ['level' => 'pass', 'message' => 'The uploaded performance video is readable. ARTEMIS does not impose a performance-duration minimum.'],
-            ['level' => 'info', 'message' => 'The trainer must confirm the applicable performance criteria before OCA records a final decision.'],
+            ['level' => 'pass', 'message' => 'Video duration detected. ARTEMIS does not impose a performance-duration minimum.'],
+            ['level' => 'info', 'message' => 'Scoring uses performance evidence. OCA decides admission.'],
         ];
-        if ($includeAiScore && $aiScore !== null && !$suggestions) {
-            $signals[] = ['level' => 'unknown', 'message' => 'The analysis did not capture enough usable performance evidence for a score. The trainer can assess the full performance.'];
-        } elseif ($includeAiScore && $aiScore !== null) {
-            $signals[] = ['level' => 'info', 'message' => $isCloud
-                ? 'Gemini analyzed video and audio and produced provisional scores with timestamped evidence for trainer review.'
-                : 'Movement samples support the visual rubric. Where measurable, motion and soundtrack comparisons support Coordination, Timing, and Musicality. A trainer confirms all scores.'];
-        } elseif ($includeAiScore) {
-            $signals[] = ['level' => 'unknown', 'message' => $aiConfigured
-                ? 'AI scoring could not be completed. The video remains available for trainer evaluation.'
-                : 'AI video scoring is not configured. No score was fabricated; the trainer evaluates the video directly.'];
-        }
-
+        $scoringStatus = !$includeAiScore ? 'Pending' : ($aiScore ? 'Analyzed' : 'Unavailable');
+        $error = $includeAiScore && !$aiScore
+            ? (($this->videoAiConfigured() && $discipline === 'Dance') || $gemini->configured()
+                ? 'The scoring service did not return usable evidence. Check the worker and retry.'
+                : 'No scoring service is configured for this discipline. Contact OCA.') : null;
         if ($includeAiScore && $cloudSelected && !$isCloud) {
-            $signals[] = ['level' => 'unknown', 'message' => 'Gemini was not configured, unavailable, or returned insufficient evidence. '.($aiScore !== null ? 'The displayed score uses the local sampled-frame fallback.' : 'Trainer review is required.')];
+            $signals[] = ['level' => 'unknown', 'message' => 'Gemini was not configured, unavailable, or returned insufficient evidence. '.($aiScore !== null ? 'The displayed score uses the local sampled-frame fallback.' : 'No score was issued.')];
         }
         if ($isCloud && !($aiScore['temporaryUploadDeleted'] ?? false)) {
             $signals[] = ['level' => 'unknown', 'message' => 'The temporary cloud upload could not be deleted immediately; provider retention applies.'];
         }
 
-        return [
-            'status' => match ($scoringStatus) {
-                'Scored' => 'AI Scored - Human Confirmation Required',
-                'Partial' => 'Partial AI Suggestions - Trainer Evaluation Required',
-                default => 'Video Verified - Human Evaluation Required',
-            },
-            'duration' => round($duration, 2),
-            'findings' => [
-                'signals' => $signals,
-                'discipline' => $discipline,
-                'callCriteria' => $criteria,
-                'audioEvidence' => $includeAiScore ? app(PerformanceAudioEvidence::class)->inspect($path, $duration, $discipline === 'Dance' ? '' : $criteria) : null,
-                'danceRhythm' => $rhythm,
-                'routineChecks' => $includeAiScore && $discipline === 'Dance' ? $this->compareRoutineCues($path, $duration, $criteria) : [],
-                'aiScoringStatus' => $scoringStatus,
-                'aiScore' => $completeRubric ? round(array_sum($suggestions), 1) : null,
-                'rubricScores' => $aiScore === null ? null : $suggestions,
-                'summary' => $aiScore['summary'] ?? null,
-                'strengths' => $aiScore['strengths'] ?? [],
-                'improvements' => $aiScore['improvements'] ?? [],
-                'confidence' => $aiScore['confidence'] ?? null,
-                'engine' => $aiScore['engine'] ?? null,
-                'modelVersion' => $aiScore['modelVersion'] ?? null,
-                'frameCount' => $isCloud ? null : ($aiScore['frameCount'] ?? 0),
-                'samplingMode' => $aiScore['samplingMode'] ?? null,
-                'verifiedPerformanceStartSeconds' => $provider === 'ollama' ? $verifiedPerformanceStart : null,
-                'observations' => $aiScore['observations'] ?? [],
-                'provider' => $provider,
-                'limitations' => $isCloud
-                    ? 'Video/audio AI scores and timestamps require trainer confirmation. Fast motion may be missed by video sampling; confidence is not calibrated accuracy.'
-                    : ($discipline === 'Dance' ? 'Local analysis estimates beat alignment, response to accents, and coordination between upper and lower motion. The trainer checks intentional offbeats, isolations, phrasing, and camera movement.'
-                        : 'Audio markers identify changes in volume. The trainer checks rhythm, pitch and ensemble balance by ear.'),
-            ],
+        $findings = [
+            'processingError' => $error,
+            'signals' => $signals,
+            'discipline' => $discipline,
+            'callCriteria' => $criteria,
+            'audioEvidence' => $includeAiScore ? app(PerformanceAudioEvidence::class)->inspect($path, $duration, $discipline === 'Dance' ? '' : $criteria) : null,
+            'danceRhythm' => $rhythm,
+            'routineChecks' => $includeAiScore && $discipline === 'Dance' ? $this->compareRoutineCues($path, $duration, $criteria) : [],
+            'aiScoringStatus' => $scoringStatus,
+            'aiScore' => null,
+            'rubricScores' => $aiScore['rubricScores'] ?? null,
+            'summary' => $aiScore['summary'] ?? null,
+            'strengths' => $aiScore['strengths'] ?? [],
+            'improvements' => $aiScore['improvements'] ?? [],
+            'confidence' => $aiScore['confidence'] ?? null,
+            'engine' => $aiScore['engine'] ?? null,
+            'modelVersion' => $aiScore['modelVersion'] ?? null,
+            'frameCount' => $isCloud ? null : ($aiScore['frameCount'] ?? 0),
+            'samplingMode' => $aiScore['samplingMode'] ?? null,
+            'verifiedPerformanceStartSeconds' => $provider === 'ollama' ? $verifiedPerformanceStart : null,
+            'observations' => $aiScore['observations'] ?? [],
+            'provider' => $provider,
+            'limitations' => $isCloud
+                ? 'Video sampling can miss fast motion. Model confidence is not measured accuracy.'
+                : ($discipline === 'Dance' ? 'Local analysis estimates beat alignment, response to accents, and coordination between upper and lower motion. The trainer checks intentional offbeats, isolations, phrasing, and camera movement.'
+                    : 'Audio markers identify changes in volume. The trainer checks rhythm, pitch and ensemble balance by ear.'),
         ];
+        if ($aiScore !== null) $findings = AuditionScore::finish($findings, $duration);
+        return ['status' => AuditionScore::label($findings), 'duration' => round($duration, 2), 'findings' => $findings];
+    }
+
+    /** The worker must decode video packets, not just trust MP4 duration metadata. */
+    private function decodeError(string $path): ?string
+    {
+        try {
+            $probe = new Process([config('artemis.audition_intelligence.ffmpeg_path') ?: 'ffmpeg',
+                '-nostdin', '-v', 'error', '-xerror', '-i', $path, '-map', '0:v:0', '-map', '0:a:0?',
+                '-progress', 'pipe:1', '-f', 'null', '-']);
+            $probe->setTimeout(180)->run();
+            if ($probe->getExitCode() === 127 || $probe->getExitCode() === 9009) {
+                return 'Video decoder unavailable. Check FFmpeg and retry.';
+            }
+            return $probe->isSuccessful() && preg_match('/^frame=\s*[1-9]\d*/m', $probe->getOutput())
+                ? null : 'Video cannot be decoded. Replace the damaged or unsupported file with a playable MP4 or MOV.';
+        } catch (\Throwable) {
+            return 'Video decoder unavailable or timed out. Check the worker and retry.';
+        }
     }
 
     /**

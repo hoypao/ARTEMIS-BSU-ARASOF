@@ -13,6 +13,7 @@
     <div class="ar-line"><div><strong>{{ $entry->title }}</strong>
       <p>{{ format_date($entry->session_date) }} · {{ format_date($entry->starts_at, 'g:i A') }} – {{ format_date($entry->ends_at, 'g:i A') }} · {{ $entry->venue }}</p>
       @if ($entry->arrival || $entry->departure)<p>{{ $entry->corrected_at ? 'Certified sheet' : 'QR' }} · {{ $entry->times }}</p>@endif
+      @if ($entry->label === 'Cancelled')<p>This session does not count toward attendance or training hours.</p>@endif
       @if ($entry->tone === 'wait')<p>Ask your trainer to review the certified sheet. Hours stay pending until OCA verification.</p>@endif
     </div>
     <div><span class="ar-pill {{ $entry->tone }}">{{ $entry->label }}</span>
@@ -23,6 +24,6 @@
     <p class="ar-note">No training sessions on your roster yet. Your trainer or OCA adds your group when scheduling training.</p>
   @endforelse
   <div class="ar-line"><p>Only verified time from qualifying activities can be considered for a stipend.</p>
-    <button type="button" class="ar-benefit-link" data-tab-link="profile" data-jump="myEligibility">Check my eligibility <i data-lucide="arrow-right"></i></button>
+    <button type="button" class="ar-benefit-link" data-tab-link="support" data-jump="myEligibility">Check my eligibility <i data-lucide="arrow-right"></i></button>
   </div>
 </section>

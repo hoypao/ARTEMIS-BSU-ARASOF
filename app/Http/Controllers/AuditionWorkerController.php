@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\ReviewAuditionVideo;
 use App\Services\AuditionIntelligenceService;
+use App\Services\AuditionScore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,41 @@ final class AuditionWorkerController extends Controller
         $digest = hash_file('sha256', $path);
         abort_if(isset($existing['submittedSha256']) && $existing['submittedSha256'] !== $digest, 409);
         return $this->assign($request, $row, $existing, $digest, ['preview' => true]);
+    }
+
+    /** OCA can retry an unsuccessful run only against the same active submission. */
+    public function retry(Request $request): Response
+    {
+        $this->requireActiveAdmin();
+        $data = $request->validate([
+            'application_id' => 'required|integer|min:1',
+            'video_revision' => 'required|integer|min:1',
+        ]);
+        return DB::transaction(function () use ($data) {
+            $row = $this->videos()->join('users as student', 'student.user_id', '=', 'a.user_id')
+                ->whereNull('student.graduation_archived_at')
+                ->where('a.application_id', $data['application_id'])
+                ->where('a.audition_video_revision', $data['video_revision'])
+                ->whereIn('a.status', ['Pending', 'Under Review', 'Evaluation'])->where('a.current_stage', '<=', 3)
+                ->whereNotIn('i.video_status', [ReviewAuditionVideo::PENDING, AuditionScore::COMPLETE])
+                ->lockForUpdate()->first();
+            if (!$row) return response()->json(['message' => 'This video is no longer eligible for a retry. Refresh the record.'], 409);
+            $f = json_decode($row->video_findings ?? '', true);
+            $path = resolve_artemis_document_path($row->file_path);
+            if (!is_array($f) || ($f['aiScoringStatus'] ?? '') === 'Scored'
+                || !is_string($f['submittedSha256'] ?? null) || !$path || !is_readable($path)
+                || !hash_equals($f['submittedSha256'], hash_file('sha256', $path))) {
+                return response()->json(['message' => 'The original unscored file could not be verified. Check the submission or request a replacement.'], 422);
+            }
+            $f['aiScoringStatus'] = 'Pending';
+            $f['processingError'] = null;
+            DB::table('audition_intelligence_assessments')->where('assessment_id', $row->assessment_id)
+                ->update(['video_status' => ReviewAuditionVideo::PENDING, 'system_recommendation' => ReviewAuditionVideo::PENDING,
+                    'video_findings' => json_encode($f, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+            Queue::connection(self::QUEUE)->push(new ReviewAuditionVideo((int) $row->application_id,
+                videoRevision: (int) $row->audition_video_revision));
+            return response()->json(['message' => 'Scoring queued. Refresh after the worker finishes.'], 202);
+        });
     }
 
     public function claim(Request $request): Response
@@ -65,7 +101,7 @@ final class AuditionWorkerController extends Controller
             $digest = $existing['submittedSha256'] ?? '';
             $path = resolve_artemis_document_path($row->file_path);
             if (!$path || !is_string($digest) || !hash_equals($digest, hash_file('sha256', $path))) {
-                $review->failed(null);
+                $review->recordFailure('The original video is missing or has changed. Check the submitted file before retrying.');
                 $job->delete();
                 return response()->noContent();
             }
@@ -99,13 +135,17 @@ final class AuditionWorkerController extends Controller
         $data = $request->validate([
             'lease' => ['required', 'string', 'size:32'],
             'retry' => ['sometimes', 'boolean'],
+            'reason' => ['sometimes', 'in:unreadable,unavailable,download'],
             'findings' => ['required_unless:retry,true', 'array'],
             'findings.observations' => ['array', 'max:200'],
             'findings.observations.*' => ['array'],
+            'findings.observations.*.timestampSeconds' => ['required', 'numeric', 'min:0'],
+            'findings.observations.*.criterion' => ['required', 'string', 'max:60'],
+            'findings.observations.*.evidence' => ['required', 'string', 'max:2000'],
+            'findings.audioEvidence' => ['nullable', 'array'],
+            'findings.danceRhythm' => ['nullable', 'array'],
             'findings.rubricScores' => ['nullable', 'array', 'max:5'],
             'findings.rubricScores.*' => ['numeric', 'between:0,20'],
-            'findings.danceRhythm' => ['nullable', 'array'],
-            'findings.audioEvidence' => ['nullable', 'array'],
             'findings.signals' => ['array'],
             'findings.routineChecks' => ['array'],
             'findings.strengths' => ['array'],
@@ -142,7 +182,7 @@ final class AuditionWorkerController extends Controller
                 return response()->json(['status' => 'superseded']);
             }
 
-            if (!empty($data['retry']) && $lease['attempt'] < 3) {
+            if (!empty($data['retry']) && ($data['reason'] ?? '') !== 'unreadable' && $lease['attempt'] < 3) {
                 $job->update(['reserved_at' => null, 'available_at' => time() + 90]);
                 return response()->json(['status' => 'retry scheduled']);
             }
@@ -151,14 +191,21 @@ final class AuditionWorkerController extends Controller
             $path = resolve_artemis_document_path($row->file_path);
             if (!empty($data['retry']) || !$path || !hash_equals($lease['digest'], hash_file('sha256', $path))
                 || ($existing['submittedSha256'] ?? null) !== $lease['digest']) {
-                (new ReviewAuditionVideo($lease['application'], videoRevision: $lease['revision']))->failed(null);
+                $message = match ($data['reason'] ?? '') {
+                    'unreadable' => 'The video could not be decoded. Request a playable MP4 or MOV replacement.',
+                    'unavailable' => 'The worker could not score this video. Check FFmpeg and the local model, then retry.',
+                    default => 'Could not verify or download the submitted video. Check the original file and retry.',
+                };
+                (new ReviewAuditionVideo($lease['application'], videoRevision: $lease['revision']))->recordFailure($message);
                 $job->delete();
-                return response()->json(['status' => 'manual review']);
+                return response()->json(['status' => 'processing error']);
             }
 
             [$findings, $status] = $this->reviewResult($existing, $data['findings'], (float) $row->video_duration_seconds);
+            $findings['videoDocumentId'] = (int) $row->document_id;
+            $findings['videoRevision'] = (int) $row->audition_video_revision;
             DB::table('audition_intelligence_assessments')->where('assessment_id', $row->assessment_id)
-                ->update(['video_status' => $status, 'video_findings' => json_encode($findings, JSON_THROW_ON_ERROR),
+                ->update(['video_status' => $status, 'system_recommendation' => $status, 'video_findings' => json_encode($findings, JSON_THROW_ON_ERROR),
                     'updated_at' => now()]);
             $job->delete();
             return $this->receipt($findings);
@@ -211,16 +258,14 @@ final class AuditionWorkerController extends Controller
         $findings = array_replace(Arr::except($existing, $fields), Arr::only($incoming, $fields));
         $findings['provider'] = $dance ? 'ollama' : null;
         unset($findings['aiScoringStatus']);
-        $scores = $dance ? AuditionIntelligenceService::supportedRubricSuggestions($findings, $duration) : [];
-        $complete = count($scores) === count(AuditionIntelligenceService::performanceRubric(false));
-        $findings['rubricScores'] = $scores;
-        $findings['aiScore'] = $complete ? round(array_sum($scores), 1) : null;
-        $findings['aiScoringStatus'] = $complete ? 'Scored' : ($scores ? 'Partial' : 'Insufficient Evidence');
-        $status = match ($findings['aiScoringStatus']) {
-            'Scored' => 'AI Scored - Human Confirmation Required',
-            'Partial' => 'Partial AI Suggestions - Trainer Evaluation Required',
-            default => ReviewAuditionVideo::MANUAL_REVIEW,
-        };
-        return [$findings, $status];
+        if (!$dance) {
+            $findings['aiScoringStatus'] = 'Unavailable';
+            $findings['processingError'] = 'The local vision worker does not support this discipline.';
+            $findings['rubricScores'] = [];
+            $findings['aiScore'] = null;
+        } else {
+            $findings = AuditionScore::finish($findings, $duration);
+        }
+        return [$findings, AuditionScore::label($findings)];
     }
 }

@@ -298,7 +298,7 @@
       <!-- PROFILE TAB -->
       <div class="tab-panel hidden flex-col gap-4 sm:gap-5" data-panel="profile">
         @include('partials.student_profile')
-        @include('partials.student_eligibility')
+        <button type="button" class="ar-benefit-link" data-tab-link="support" data-jump="myEligibility"><i data-lucide="badge-check"></i> Benefits &amp; eligibility <i data-lucide="arrow-right"></i></button>
         <a href="<?= e(APP_URL) ?>" class="student-text-action lg:hidden"><i data-lucide="house"></i> Back to Home</a>
       </div>
     </main>

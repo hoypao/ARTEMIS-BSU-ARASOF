@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Services\AuditionIntelligenceService;
+use App\Services\AuditionScore;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -11,7 +12,7 @@ use Throwable;
 class ReviewAuditionVideo implements ShouldQueue
 {
     public const PENDING = 'AI Review Pending';
-    public const MANUAL_REVIEW = 'Video Verified - Human Evaluation Required';
+    public const ERROR = AuditionScore::ERROR;
 
     public int $tries = 2;
     public int $timeout = 3300;
@@ -36,13 +37,13 @@ class ReviewAuditionVideo implements ShouldQueue
         $existing = json_decode($assessment->video_findings ?? '', true) ?: [];
         $path = $this->sourcePath($assessment->dance_video_document_id);
         if ($path === null || !is_readable($path)) {
-            $this->useManualReview($existing, 'The video copy for AI review is unavailable. Open the submitted video to review it.');
+            $this->processingError($existing, 'Video unavailable. Restore the original file or request a replacement before retrying.');
             return;
         }
         $digest = hash_file('sha256', $path);
         $submittedDigest = $existing['submittedSha256'] ?? null;
         if ($digest === false || (is_string($submittedDigest) && !hash_equals($submittedDigest, $digest))) {
-            $this->useManualReview($existing, 'The video changed after it was submitted. Verify the original evidence before scoring.');
+            $this->processingError($existing, 'The video changed after it was submitted. Verify the original evidence before scoring.');
             return;
         }
         $existing['submittedSha256'] = $digest;
@@ -52,16 +53,29 @@ class ReviewAuditionVideo implements ShouldQueue
             $existing['verifiedPerformanceStartSeconds'] ?? null
         );
         if ($digest !== hash_file('sha256', $path)) {
-            $this->useManualReview($existing, 'The video changed during AI review. Verify the original evidence before scoring.');
+            $this->processingError($existing, 'The video changed during AI review. Verify the original evidence before scoring.');
             return;
         }
-        if ($this->previousFindingsDigest !== null && empty($result['findings']['rubricScores'])) {
+        if ($this->previousFindingsDigest !== null && (empty($result['findings']['rubricScores'])
+            || (isset($existing['aiScore']) && !isset($result['findings']['aiScore'])))) {
             return;
         }
-        $this->saveReview($result['status'], array_replace($existing, $result['findings']));
+        if (empty($result['findings']['aiScoringStatus'])) {
+            $this->processingError($existing, 'Unreadable video. Replace with a playable MP4 or MOV file.');
+            return;
+        }
+        $findings = array_replace($existing, $result['findings']);
+        $findings['videoDocumentId'] = (int) $assessment->dance_video_document_id;
+        $findings['videoRevision'] = $this->videoRevision;
+        $this->saveReview($result['status'], $findings);
     }
 
     public function failed(?Throwable $exception): void
+    {
+        $this->recordFailure('AI processing failed. Check the video and worker, then retry.');
+    }
+
+    public function recordFailure(string $message): void
     {
         $assessment = $this->reviewableAssessment()->first();
         if (!$assessment) {
@@ -70,7 +84,7 @@ class ReviewAuditionVideo implements ShouldQueue
         }
 
         $existing = json_decode($assessment->video_findings ?? '', true) ?: [];
-        $this->useManualReview($existing, 'AI review could not be completed. Score the performance using the submitted video.');
+        $this->processingError($existing, $message);
     }
 
     private function reviewableAssessment()
@@ -87,7 +101,7 @@ class ReviewAuditionVideo implements ShouldQueue
                 }
             });
         if ($this->previousFindingsDigest === null) {
-            return $query->where('video_status', self::PENDING);
+            return $query->whereNotNull('consent_at')->where('video_status', self::PENDING);
         }
 
         return $query->whereNotNull('consent_at')->where('video_status', '<>', self::PENDING)
@@ -110,21 +124,23 @@ class ReviewAuditionVideo implements ShouldQueue
         return resolve_artemis_document_path($path);
     }
 
-    private function useManualReview(array $findings, string $message): void
+    private function processingError(array $findings, string $message): void
     {
         if ($this->previousFindingsDigest !== null) return;
         $findings['aiScoringStatus'] = 'Unavailable';
+        $findings['processingError'] = $message;
         $findings['aiScore'] = null;
         $findings['rubricScores'] = null;
         $findings['observations'] = [];
         $findings['signals'][] = ['level' => 'unknown', 'message' => $message];
-        $this->saveReview(self::MANUAL_REVIEW, $findings);
+        $this->saveReview(self::ERROR, $findings);
     }
 
     private function saveReview(string $status, array $findings): void
     {
         $this->reviewableAssessment()->update([
             'video_status' => $status,
+            'system_recommendation' => $status,
             'video_findings' => json_encode($findings, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
             'updated_at' => now(),
         ]);

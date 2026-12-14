@@ -1,5 +1,5 @@
 @php
-  $done = $eventCard['status'] === 'Completed';
+  $done = in_array($eventCard['status'], ['Completed', 'Cancelled'], true);
   $overdue = !$done && $eventCard['rawDate'] < today()->toDateString();
 @endphp
 <article class="ar-panel ar-box ar-training-event">

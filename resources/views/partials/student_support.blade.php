@@ -2,15 +2,11 @@
   <x-slot:heading>Your support &amp; <span>benefits</span></x-slot:heading>
 </x-student-workspace-banner>
 
-<button type="button" class="ar-benefit-link" data-tab-link="profile" data-jump="myEligibility">Check my personal eligibility <i data-lucide="arrow-right"></i></button>
 @include('partials.student_granted_benefits')
-@include('partials.student_benefits_guide')
-
-<div class="student-support-board">
-  <div class="student-support-column">
-    <section class="student-surface-card">
+    <section class="student-surface-card grade-standing" aria-labelledby="gradeStandingTitle">
       <header>
-        <div><small>ACADEMIC SUPPORT</small><h3>Grade evidence &amp; standing</h3></div>
+        <div><small>ACADEMIC SUPPORT</small><h3 id="gradeStandingTitle">Grade evidence &amp; standing</h3></div>
+        <button type="button" class="ar-benefit-link" data-jump="myEligibility"><i data-lucide="badge-check"></i> Check my eligibility</button>
         <span class="student-status-pill <?= $isOnProbation ? 'is-returned' : 'is-verified' ?>">
           <i data-lucide="<?= $isOnProbation ? 'triangle-alert' : 'badge-check' ?>"></i>
           <?= $isOnProbation ? 'Probation' : 'No active probation' ?>
@@ -71,8 +67,11 @@
           </article>
         <?php endforeach; ?>
       </div>
+      @include('partials.student_eligibility')
     </section>
 
+<div class="student-support-board">
+  <div class="student-support-column">
     <section class="student-surface-card">
       <header>
         <div><small>COMPETITION CONTINUITY</small><h3 id="myClassRequests" tabindex="-1">Class excuse requests</h3></div>
