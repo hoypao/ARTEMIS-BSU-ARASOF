@@ -16,7 +16,7 @@
     $pending = $videoStatus === \App\Jobs\ReviewAuditionVideo::PENDING;
     $statusLabel = match (true) {
         $pending => 'AI review pending',
-        $videoStatus === \App\Services\AuditionScore::COMPLETE && count($suggestions) === count($criteria) => 'Automatic rating complete',
+        isset($a['automatic_score']) && count($suggestions) === count($criteria) => 'Automatic rating complete',
         count($suggestions) === count($criteria) => 'Previous AI assessment',
         !empty($suggestions) => 'Partial AI review',
         $videoStatus === 'Needs Better Evidence' => 'Video could not be read',

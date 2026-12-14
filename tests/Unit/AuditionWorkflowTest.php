@@ -33,6 +33,31 @@ class AuditionWorkflowTest extends TestCase
         $this->assertFalse(audition_call_can_transition('Unknown', 'Published'));
     }
 
+    public function test_oca_distinguishes_published_calls_from_current_registration_and_explains_dance_scoring(): void
+    {
+        $call = static fn (int $id, int $category, int $start, int $end, string $status = 'Published') => [
+            'audition_call_id' => $id, 'call_code' => 'CALL-'.$id, 'talent_category_id' => $category,
+            'status' => $status, 'title' => 'Call '.$id, 'rpag_group' => 'Group',
+            'registration_opens_at' => now()->addDays($start)->toDateTimeString(),
+            'registration_closes_at' => now()->addDays($end)->toDateTimeString(),
+            'applicant_count' => 0, 'venue' => null, 'audition_at' => null,
+            'approval_reference' => null, 'selection_criteria' => null,
+        ];
+        $html = view('partials.admin_audition_calls', [
+            'calls' => [
+                $call(1, 1, -4, -1), $call(2, 2, -1, 1), $call(3, 2, 2, 4), $call(4, 2, -1, 1, 'Closed'),
+            ],
+            'talentCategoriesList' => [['category_id' => 1, 'name' => 'Dance'], ['category_id' => 2, 'name' => 'Music']],
+            'assignmentsByCall' => [], 'trainerAvailabilityByCall' => [], 'ratingsByCall' => [],
+        ])->render();
+
+        $this->assertStringContainsString('3 published · 1 accepting applications now', $html);
+        $this->assertSame(1, substr_count($html, 'Registration open</small>'));
+        $this->assertSame(1, substr_count($html, 'Registration ended'));
+        $this->assertSame(1, substr_count($html, 'Registration opens '.now()->addDays(2)->format('M j, Y')));
+        $this->assertSame(1, substr_count($html, 'makes trainer feedback optional'));
+    }
+
     public function test_only_published_call_inside_window_accepts_registration(): void
     {
         $at = strtotime('2026-09-15 10:00:00');

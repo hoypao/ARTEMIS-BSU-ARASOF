@@ -1,5 +1,8 @@
 <?php
 $publishedCount = count(array_filter($calls, fn ($c) => $c['status'] === 'Published'));
+$registrationTime = now()->getTimestamp();
+$acceptingCount = count(array_filter($calls, fn ($c) => audition_call_accepts_registration($c, $registrationTime)));
+$categoryNames = array_column($talentCategoriesList, 'name', 'category_id');
 $preparationCount = count(array_filter($calls, fn ($c) => in_array($c['status'], ['Draft','Endorsed for Approval','Approved'], true)));
 $totalApplicants = array_sum(array_map(fn ($c) => (int) $c['applicant_count'], $calls));
 $statusStyles = ['Draft'=>['#F3F4F6','#4B5563'],'Endorsed for Approval'=>['#FEF3C7','#B45309'],'Approved'=>['#DBEAFE','#1D4ED8'],'Published'=>['#DCFCE7','#15803D'],'Rejected'=>['#FEE2E2','#B91C1C'],'Closed'=>['#E5E7EB','#374151']];
@@ -18,10 +21,10 @@ $transitionMeta = [
       <?php if ($m=flash_get('error')): ?><div class="flex items-center gap-2 p-3.5 rounded-xl text-sm border" style="background:#FEF2F2;color:#B91C1C;border-color:#FEE2E2;"><i data-lucide="alert-circle" class="w-4 h-4"></i><?= e($m) ?></div><?php endif; ?>
       <section class="admin-page-hero">
         <div class="admin-page-hero-copy"><span class="admin-page-hero-icon"><i data-lucide="calendar-search"></i></span><div><span class="admin-page-eyebrow">Recruitment operations</span><h2>Audition calls and evaluation pipeline</h2><p>Create private drafts, document approval and publication, assign authorized evaluators, and preserve every controlled status transition.</p></div></div>
-        <div class="admin-page-hero-side"><i data-lucide="list-checks"></i><span><strong><?= count($calls) ?> audition call<?= count($calls) === 1 ? '' : 's' ?></strong><?= $publishedCount ?> published and accepting applicants based on schedule.</span></div>
+        <div class="admin-page-hero-side"><i data-lucide="list-checks"></i><span><strong><?= count($calls) ?> audition call<?= count($calls) === 1 ? '' : 's' ?></strong><?= $publishedCount ?> published · <?= $acceptingCount ?> accepting applications now</span></div>
       </section>
       <section class="applications-overview audition-overview" aria-label="Audition summary">
-        <?php foreach ([['All calls',count($calls),'All recruitment records','calendar-days','is-blue'],['In preparation',$preparationCount,'Draft or awaiting publication','file-clock','is-amber'],['Published',$publishedCount,'Visible during registration','radio','is-green'],['Applicants',$totalApplicants,'Across all audition calls','users','is-violet']] as [$label,$value,$note,$icon,$tone]): ?>
+        <?php foreach ([['All calls',count($calls),'All recruitment records','calendar-days','is-blue'],['In preparation',$preparationCount,'Draft or awaiting publication','file-clock','is-amber'],['Published',$publishedCount,$acceptingCount.' open for registration','radio','is-green'],['Applicants',$totalApplicants,'Across all audition calls','users','is-violet']] as [$label,$value,$note,$icon,$tone]): ?>
         <article class="applications-metric"><span class="applications-metric-icon <?= e($tone) ?>"><i data-lucide="<?= e($icon) ?>"></i></span><div><strong><?= (int)$value ?></strong><span><?= e($label) ?></span><small><?= e($note) ?></small></div></article>
         <?php endforeach; ?>
       </section>
@@ -65,9 +68,18 @@ $transitionMeta = [
       <section class="audition-register applications-register" aria-label="Audition records"><div class="events-toolbar audition-toolbar"><button type="button" id="createAuditionBtn" class="admin-page-primary-action"><i data-lucide="plus"></i><span>Create audition</span></button><label class="events-search"><i data-lucide="search"></i><span class="sr-only">Search auditions</span><input type="search" id="auditionSearch" placeholder="Search auditions..."></label><label class="audition-status-filter"><span class="sr-only">Audition status</span><select id="auditionStatusFilter"><option value="">All statuses</option><?php foreach(array_keys($statusStyles) as $status): ?><option><?= e($status) ?></option><?php endforeach; ?></select></label><span id="auditionResults" role="status" aria-live="polite"><?= count($calls) ?> calls</span></div><div class="audition-register-list">
         <?php if (!$calls): ?><div class="call-card bg-white border border-gray-100 rounded-2xl p-10 text-center"><div class="w-12 h-12 mx-auto rounded-2xl flex items-center justify-center mb-3" style="background:#FEE2E2;color:#B11226;"><i data-lucide="calendar-plus" class="w-6 h-6"></i></div><p class="text-sm font-medium">No audition calls yet</p><p class="text-xs text-gray-400 mt-1">Use Create audition to begin.</p></div><?php endif; ?>
         <?php foreach ($calls as $call): ?><?php $next=ARTEMIS_AUDITION_CALL_TRANSITIONS[$call['status']]??[]; [$statusBg,$statusText]=$statusStyles[$call['status']]??['#F3F4F6','#4B5563']; ?>
+        <?php
+            $isDanceCall = str_contains(strtolower($categoryNames[$call['talent_category_id'] ?? 0] ?? ''), 'dance');
+            $registrationLabel = match (true) {
+                $call['status'] !== 'Published' => null,
+                audition_call_accepts_registration($call, $registrationTime) => 'Registration open',
+                !empty($call['registration_opens_at']) && strtotime($call['registration_opens_at']) > $registrationTime => 'Registration opens '.format_date($call['registration_opens_at'], 'M j, Y'),
+                default => 'Registration ended',
+            };
+        ?>
         <article id="audition-call-<?= (int)$call['audition_call_id'] ?>" data-audition-call-id="<?= (int)$call['audition_call_id'] ?>" data-call-status="<?= e($call['status']) ?>" data-call-search="<?= e($call['title'].' '.$call['rpag_group'].' '.$call['call_code']) ?>" class="call-card audition-record">
           <button type="button" class="audition-record-summary audition-details-trigger" data-open-audition-details="<?= (int)$call['audition_call_id'] ?>" aria-haspopup="dialog" aria-controls="auditionDetails-<?= (int)$call['audition_call_id'] ?>" aria-expanded="false" aria-label="View details for <?= e($call['call_code']) ?>">
-              <span class="audition-record-identity"><span><?= e($call['call_code']) ?></span><strong><?= e($call['title']) ?></strong></span>
+              <span class="audition-record-identity"><span><?= e($call['call_code']) ?></span><strong><?= e($call['title']) ?></strong><?php if ($registrationLabel): ?><small><?= e($registrationLabel) ?></small><?php endif; ?></span>
               <span class="audition-record-schedule"><strong><?= $call['audition_at'] ? e(format_date($call['audition_at'], 'M j, Y')) : 'Not scheduled' ?></strong><?php if ($call['audition_at']): ?><small><?= e(format_date($call['audition_at'], 'g:i A')) ?></small><?php endif; ?></span>
               <span class="audition-record-applicants"><strong><?= (int)$call['applicant_count'] ?></strong><small>applicant<?= (int)$call['applicant_count'] === 1 ? '' : 's' ?></small></span>
               <span class="audition-record-status" style="background:<?= e($statusBg) ?>;color:<?= e($statusText) ?>;"><?= e($statusLabels[$call['status']] ?? $call['status']) ?></span>
@@ -85,7 +97,15 @@ $transitionMeta = [
                 <div><dt>Performing group</dt><dd><?= e($call['rpag_group'] ?: 'Not set') ?></dd></div>
                 <div><dt>Venue</dt><dd><?= e($call['venue'] ?: 'Not set') ?></dd></div>
               </dl>
-          <p class="audition-panel-rule">Evaluation requirement: <?= ($call['evaluation_completion_rule'] ?? 'all_assigned') === 'minimum_count' ? 'Minimum ' . (int)($call['minimum_evaluator_count'] ?? 1) . ' completed evaluations' : 'All assigned evaluators must submit their evaluation.' ?></p>
+          <p class="audition-panel-rule">
+            <?php if ($isDanceCall): ?>
+              A complete automatic rating for the current dance video makes trainer feedback optional. OCA decides admission.
+              <br><strong>Without a complete automatic rating</strong>
+            <?php else: ?>
+              <strong>Evaluation requirement</strong>
+            <?php endif; ?>
+            <?= ($call['evaluation_completion_rule'] ?? 'all_assigned') === 'minimum_count' ? 'Required evaluations: ' . (int)($call['minimum_evaluator_count'] ?? 1) : 'All assigned evaluators must submit their evaluation.' ?>
+          </p>
           <?php if (in_array($call['status'],['Draft','Approved'],true)): ?><details class="border border-gray-100 rounded-xl overflow-hidden"><summary class="px-3 py-2.5 cursor-pointer text-sm font-medium flex justify-between">Edit call details<i data-lucide="chevron-down" class="summary-chevron w-4 h-4 text-gray-400"></i></summary><div class="p-3 border-t bg-gray-50/50"><form method="POST" action="<?= e(APP_URL) ?>/admin/audition-calls/save" class="grid grid-cols-1 sm:grid-cols-2 gap-2"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="audition_call_id" value="<?= (int)$call['audition_call_id'] ?>"><label class="text-xs text-gray-600 sm:col-span-2">Selection criteria · optional cues (mm:ss expected pose, mm:ss entry part name, or mm:ss note A4)<textarea name="selection_criteria" maxlength="3000" class="field mt-1 w-full border rounded-lg px-2 py-2">{{ $call['selection_criteria'] ?? '' }}</textarea></label><label class="text-xs text-gray-600">Talent / Discipline<select name="talent_category_id" required class="field mt-1 w-full border rounded-lg px-2.5 py-2 text-sm bg-white"><?php foreach($talentCategoriesList as $category): ?><option value="<?= (int)$category['category_id'] ?>" <?= (int)($call['talent_category_id']??0)===(int)$category['category_id']?'selected':'' ?>><?= e($category['name']) ?></option><?php endforeach; ?></select></label><?php foreach ([['title','Title'],['rpag_group','RPAG / group'],['venue','Venue'],['request_note','Request note'],['approval_reference','OCA decision reference'],['publication_note','Publication note']] as [$name,$label]): ?><label class="text-xs text-gray-600"><?= e($label) ?><input name="<?= e($name) ?>" value="<?= e($call[$name]??'') ?>" class="field mt-1 w-full border rounded-lg px-2.5 py-2 text-sm" <?= in_array($name,['title','rpag_group'],true)?'required':'' ?>></label><?php endforeach; ?><?php foreach ([['registration_opens_at','Registration opens'],['registration_closes_at','Registration closes'],['audition_at','Audition schedule']] as [$name,$label]): ?><label class="text-xs text-gray-600"><?= e($label) ?><input type="datetime-local" name="<?= e($name) ?>" value="<?= $call[$name]?e(date('Y-m-d\TH:i',strtotime($call[$name]))):'' ?>" class="field mt-1 w-full border rounded-lg px-2.5 py-2 text-sm"></label><?php endforeach; ?><label class="text-xs text-gray-600">Panel completion rule<select name="evaluation_completion_rule" required class="field mt-1 w-full border rounded-lg px-2.5 py-2 text-sm bg-white"><option value="all_assigned" <?= ($call['evaluation_completion_rule']??'all_assigned')==='all_assigned'?'selected':'' ?>>All assigned evaluators</option><option value="minimum_count" <?= ($call['evaluation_completion_rule']??'all_assigned')==='minimum_count'?'selected':'' ?>>Minimum completed evaluations</option></select></label><label class="text-xs text-gray-600">Minimum evaluator count<input type="number" name="minimum_evaluator_count" min="1" max="20" value="<?= (int)($call['minimum_evaluator_count']??1) ?>" class="field mt-1 w-full border rounded-lg px-2.5 py-2 text-sm"></label><div class="sm:col-span-2"><button class="px-3 py-2 rounded-lg text-xs font-semibold text-white" style="background:#B11226;">Update Details</button></div></form></div></details><?php endif; ?>
           <?php if ($call['status']!=='Closed'): ?>
           <div class="audition-operations-grid">

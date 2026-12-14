@@ -3,8 +3,10 @@
 namespace Tests\Unit;
 
 use App\Services\AuditionIntelligenceService;
+use App\Services\AuditionScore;
 use App\Services\DanceRhythmEvidence;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Mockery;
 use Tests\TestCase;
@@ -69,7 +71,66 @@ class AuditionWorkerTest extends TestCase
         $this->preview($result)->assertStatus(422);
     }
 
-    private function sessionWithLease(bool $active = true): void
+    public function test_trainer_can_see_all_scores_but_only_a_current_validated_result_is_automatic(): void
+    {
+        $review = fn (array $application) => view('partials.trainer_dance_video_review', [
+            'a' => $application, 'videoDoc' => null, 'driveUrl' => null, 'videoUrl' => null,
+            'videoFindings' => ['discipline' => 'Dance'], 'suggestions' => $this->evidence()['rubricScores'],
+            'intelligence' => ['video_status' => AuditionScore::COMPLETE],
+        ])->render();
+
+        $html = $review(['automatic_score' => 70]);
+        $this->assertStringContainsString('Automatic rating complete', $html);
+        $this->assertStringContainsString('Total 70/100', $html);
+        foreach (AuditionIntelligenceService::performanceRubric(false) as $key => $label) {
+            $this->assertStringContainsString('<dt>'.$label.'</dt><dd>'.$this->evidence()['rubricScores'][$key].'/20</dd>', $html);
+        }
+        $this->assertStringContainsString('Previous AI assessment', $review([]));
+    }
+
+    public function test_queued_dance_completion_saves_only_the_current_ai_assessment_and_returns_all_five_scores(): void
+    {
+        File::ensureDirectoryExists(artemis_upload_root());
+        $path = tempnam(artemis_upload_root(), 'worker-test-');
+        $this->assertNotFalse($path);
+        try {
+            file_put_contents($path, 'Worker completion fixture');
+            $digest = hash_file('sha256', $path);
+            $this->sessionWithLease(reservation: ['id' => 42, 'attempt' => 1, 'digest' => $digest]);
+            DB::shouldReceive('transaction')->once()->andReturnUsing(fn ($callback) => $callback());
+            $job = Mockery::mock();
+            DB::shouldReceive('table')->once()->with('jobs')->andReturn($job);
+            $job->shouldReceive('where', 'whereNotNull', 'lockForUpdate')->andReturnSelf();
+            $job->shouldReceive('first')->andReturn((object) ['id' => 42]);
+            $job->shouldReceive('delete')->once();
+
+            $videos = Mockery::mock();
+            DB::shouldReceive('table')->once()->with('audition_intelligence_assessments as i')->andReturn($videos);
+            $videos->shouldReceive('join', 'whereColumn', 'whereNull', 'whereNotNull', 'select', 'where', 'lockForUpdate')->andReturnSelf();
+            $videos->shouldReceive('first')->once()->andReturn((object) [
+                'audition_video_revision' => 2, 'document_id' => 15, 'assessment_id' => 17,
+                'file_path' => 'uploads/documents/'.basename($path), 'video_duration_seconds' => 10,
+                'video_findings' => json_encode(['discipline' => 'Dance', 'submittedSha256' => $digest]),
+            ]);
+            $assessment = Mockery::mock();
+            DB::shouldReceive('table')->once()->with('audition_intelligence_assessments')->andReturn($assessment);
+            $assessment->shouldReceive('where')->once()->with('assessment_id', 17)->andReturnSelf();
+            $assessment->shouldReceive('update')->once()->with(Mockery::capture($saved));
+
+            $result = $this->evidence();
+            $this->postJson(self::API.'complete', ['lease' => self::LEASE, 'findings' => $result])
+                ->assertOk()->assertExactJson(['status' => 'Scored', 'score' => 70, 'criteria' => $result['rubricScores']]);
+            $this->assertSame(AuditionScore::COMPLETE, $saved['video_status']);
+            $findings = json_decode($saved['video_findings'], true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame(70.0, AuditionScore::automaticRating($findings, 10, 2, 15));
+            $this->assertNull(AuditionScore::automaticRating($findings, 10, 3, 15));
+            $this->assertNull(AuditionScore::automaticRating($findings, 10, 2, 16));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    private function sessionWithLease(bool $active = true, array $reservation = ['preview' => true]): void
     {
         $users = Mockery::mock();
         DB::shouldReceive('table')->once()->with('users')->andReturn($users);
@@ -79,7 +140,7 @@ class AuditionWorkerTest extends TestCase
         $users->shouldReceive('exists')->once()->andReturn($active);
         $this->withSession([
             'user' => ['user_id' => 5, 'role' => 'admin'],
-            'audition_worker' => ['lease' => self::LEASE, 'preview' => true,
+            'audition_worker' => $reservation + ['lease' => self::LEASE,
                 'application' => 9, 'revision' => 2, 'document' => 15],
         ]);
     }
