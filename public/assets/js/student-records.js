@@ -67,7 +67,9 @@
     if (submit.name) body.set(submit.name, submit.value);
     submit.disabled = true;
     try {
-      const response = await fetch(form.action, { method: 'POST', body, headers: { Accept: 'application/json' } });
+      // Roster submit buttons named "action" shadow the form.action property.
+      const endpoint = form.getAttribute('action') || location.href;
+      const response = await fetch(endpoint, { method: 'POST', body, headers: { Accept: 'application/json' } });
       if (response.redirected) throw Error('Session expired. Refresh and sign in again.');
       const result = await response.json().catch(() => ({}));
       if (response.ok && result.redirect) {
