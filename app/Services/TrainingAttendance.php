@@ -65,7 +65,9 @@ final class TrainingAttendance
             if ($training) {
                 $roster = DB::table('training_roster as r')->join('users as u', 'u.user_id', '=', 'r.user_id')
                     ->where('r.session_id', $training->id)->orderBy('u.last_name')
-                    ->get(['r.*', 'u.first_name', 'u.last_name', 'u.id_number', 'u.graduation_archived_at'])
+                    ->select('r.*', 'u.first_name', 'u.last_name', 'u.id_number', 'u.graduation_archived_at')
+                    ->when(Schema::hasTable('training_qr_verifications'), self::includeQrVerification(...))
+                    ->get()
                     ->map(fn ($row) => self::describe($row, $training));
             }
         }
@@ -126,13 +128,32 @@ final class TrainingAttendance
         if (!$students || !Schema::hasTable('training_roster')) {
             return collect();
         }
+        $hasQrChecks = Schema::hasTable('training_qr_verifications');
         return DB::table('training_roster as r')->join('training_sessions as s', 's.id', '=', 'r.session_id')
             ->whereIn('r.user_id', $students)
             ->when($verifiedOnly, fn ($q) => $q->whereNotNull('r.verified_at'))
             ->orderByDesc('s.session_date')->orderByDesc('s.starts_at')
-            ->get(['r.*', 's.session_date', 's.title', 's.troupe_name', 's.venue', 's.starts_at', 's.ends_at',
+            ->select(['r.*', 's.session_date', 's.title', 's.troupe_name', 's.venue', 's.starts_at', 's.ends_at',
                 's.break_minutes', 's.closed_at', 's.certified_at'])
+            ->when($hasQrChecks, self::includeQrVerification(...))
+            ->when($verifiedOnly && $hasQrChecks, fn ($q) => $q->whereNull('qr.roster_id'))
+            ->get()
             ->map(fn ($row) => self::describe($row, $row));
+    }
+
+    private static function includeQrVerification($query): void
+    {
+        $query->leftJoin('training_qr_verifications as qr', 'qr.roster_id', '=', 'r.id')
+            ->addSelect('qr.verified_at as qr_verified_at');
+    }
+
+    public static function canVerifyQrOnly(object $row, object $session): bool
+    {
+        return $session->closed_at && !$session->trainer_id && !$session->certified_at && !$session->sheet_path
+            && $row->scan_in && $row->scan_out && $row->scan_in_by && $row->scan_out_by
+            && !$row->corrected_at && !$row->corrected_in && !$row->corrected_out
+            && !$row->excused_at && !$row->returned_at && !$row->verified_at && empty($row->qr_verified_at)
+            && $row->minutes > 0;
     }
 
     public static function minutes(string $start, string $end, string $in, string $out, int $break): int
@@ -150,6 +171,9 @@ final class TrainingAttendance
 
     public static function describe(object $row, object $session): object
     {
+        // Only verified_at on the original roster can support a stipend claim.
+        $row->qr_verified_at ??= null;
+        $row->attendance_verified_at = $row->qr_verified_at ?? $row->verified_at ?? null;
         $row->arrival = $row->corrected_in ?? ($row->scan_in ? substr($row->scan_in, 11) : null);
         $row->departure = $row->corrected_out ?? ($row->scan_out ? substr($row->scan_out, 11) : null);
         $row->minutes = $row->arrival && $row->departure

@@ -52,12 +52,13 @@
               <div>
                 <span data-label class="ar-pill {{ $entry->tone }}">{{ $entry->label }}</span>
                 <p data-duration>{{ $entry->minutes ? \App\Services\TrainingAttendance::duration($entry->minutes) : '' }}</p>
-                @if ($entry->verified_at)<span class="ar-pill good">OCA verified</span>@endif
+                @if ($entry->attendance_verified_at)<span class="ar-pill good">OCA verified</span>@endif
+                @if ($entry->qr_verified_at)<p>Attendance only · No stipend credit</p>@endif
               </div>
             </div>
             @if ($entry->graduation_archived_at)
               <p>Archived graduate · History retained</p>
-            @elseif (!$entry->verified_at && !$entry->excused_at)
+            @elseif (!$entry->attendance_verified_at && !$entry->excused_at)
               @if (!$entry->arrival && !$entry->departure)
                 <details class="ar-disclosure" data-excuse>
                   <summary>Mark excused</summary>
@@ -85,7 +86,14 @@
                 </details>
               @endif
               @if ($isOca && $closed && $entry->minutes > 0 && !$entry->returned_at)
-                @if ($training->certified_at || $training->sheet_path)
+                @if (\App\Services\TrainingAttendance::canVerifyQrOnly($entry, $training))
+                  <form class="ar-stack" method="post" action="{{ $updateUrl }}">
+                    @csrf
+                    <input type="hidden" name="entry" value="{{ $entry->id }}">
+                    <p>Both QR scans are complete. This finalizes attendance without stipend credit.</p>
+                    <button class="ar-btn" name="action" value="verify_qr"><i data-lucide="badge-check"></i> Verify {{ $entry->minutes }} min · Attendance only</button>
+                  </form>
+                @elseif ($training->certified_at || $training->sheet_path)
                   <form method="post" action="{{ $updateUrl }}">
                     @csrf
                     <input type="hidden" name="entry" value="{{ $entry->id }}">
@@ -140,7 +148,7 @@
         @endif
         @if ($closed)
           @if ($training->certified_at)<span class="ar-pill good">Trainer certified · {{ format_date($training->certified_at) }}</span>
-          @elseif (!$training->sheet_path)<p>OCA verification requires trainer certification or a certified sheet.</p>@endif
+          @elseif (!$training->sheet_path)<p>Stipend hours require trainer certification or a certified attendance sheet.</p>@endif
           @if ($training->sheet_path)
             <a class="ar-btn soft" href="{{ route('training.sheet', $training->id) }}"><i data-lucide="file-check-2"></i> Open certified sheet</a>
             <p>Use this sheet for time corrections. OCA verifies them before crediting hours.</p>

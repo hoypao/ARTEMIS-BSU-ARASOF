@@ -6,7 +6,7 @@
         <li>
           @if ($key === 'training')
             <div class="student-archive-history-item"><strong>{{ $item->title }}</strong><span class="student-archive-pill">{{ $item->label }}</span></div>
-            <p>{{ format_date($item->session_date) }} · {{ $item->times }} · {{ $item->verified_at ? $item->minutes.' min verified' : 'No verified hours' }}</p>
+            <p>{{ format_date($item->session_date) }} · {{ $item->times }} · {{ $item->attendance_verified_at ? $item->minutes.' min verified' : 'No verified hours' }}{{ $item->qr_verified_at ? ' · No stipend credit' : '' }}</p>
             <a class="student-archive-file" href="{{ \App\Services\TrainingAttendance::url($item->session_id) }}">View session and evidence</a>
           @elseif ($key === 'payments')
             <div class="student-archive-history-item"><strong>{{ $item->application_code }} · {{ $item->verified_hours }} verified hours</strong><span class="student-archive-pill">{{ $item->status }}</span></div>

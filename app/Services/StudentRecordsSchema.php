@@ -65,6 +65,15 @@ final class StudentRecordsSchema
         });
     }
 
+    public static function qrVerifications(): void
+    {
+        self::create('training_qr_verifications', function (Blueprint $t) {
+            $t->unsignedBigInteger('roster_id')->primary();
+            $t->unsignedBigInteger('verified_by');
+            $t->dateTime('verified_at');
+        });
+    }
+
     public static function archive(): void
     {
         self::create('student_archive_actions', function (Blueprint $t) {

@@ -6,6 +6,7 @@ use App\Services\StudentRecordsSchema;
 use App\Services\TrainingAttendance as Attendance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 final class TrainingController extends Controller
@@ -97,11 +98,15 @@ final class TrainingController extends Controller
 
     public function update(Request $request, int $id)
     {
-        $request->validate(['action' => 'required|in:close,certify,sheet,excuse,correct,verify,return']);
+        $request->validate(['action' => 'required|in:close,certify,sheet,excuse,correct,verify,verify_qr,return']);
         $action = $request->input('action');
         $actor = current_user();
         $oca = $actor['role'] === 'admin';
-        abort_if(in_array($action, ['verify', 'return']) && !$oca, 403);
+        abort_if(in_array($action, ['verify', 'verify_qr', 'return'], true) && !$oca, 403);
+        if ($action === 'verify_qr') {
+            // Provision outside the transaction because MySQL commits on DDL.
+            StudentRecordsSchema::qrVerifications();
+        }
         $message = DB::transaction(function () use ($action, $id, $request, $actor, $oca) {
             $session = Attendance::sessions()->where('id', $id)->lockForUpdate()->first();
             abort_unless($session, 404);
@@ -136,7 +141,9 @@ final class TrainingController extends Controller
             $entry = DB::table('training_roster')->where('session_id', $id)->where('id', $request->integer('entry'));
             $row = (clone $entry)->lockForUpdate()->first();
             abort_unless($row, 404);
-            $this->ensure(!$row->verified_at && !$row->excused_at, 'This entry is finalized.');
+            $qrVerified = Schema::hasTable('training_qr_verifications')
+                && DB::table('training_qr_verifications')->where('roster_id', $row->id)->exists();
+            $this->ensure(!$row->verified_at && !$row->excused_at && !$qrVerified, 'This entry is finalized.');
             $this->ensure(DB::table('users')->where('user_id', $row->user_id)->whereNull('graduation_archived_at')->exists(),
                 'Archived attendance is read only.');
             if ($action === 'excuse') {
@@ -157,6 +164,12 @@ final class TrainingController extends Controller
             }
             Attendance::describe($row, $session);
             $this->ensure($row->minutes > 0 && !$row->returned_at, 'A complete time record is required for review.');
+            if ($action === 'verify_qr') {
+                $this->ensure(Attendance::canVerifyQrOnly($row, $session),
+                    'Attendance only requires original time-in and time-out scans for an OCA-managed session without certification.');
+                DB::table('training_qr_verifications')->insert(['roster_id' => $row->id] + $stamp('verified'));
+                return 'QR attendance verified. No stipend credit.';
+            }
             if ($action === 'return') {
                 $request->validate(['review_note' => 'required|string|max:300']);
                 $entry->update($stamp('returned') + ['review_note' => $request->input('review_note')]);

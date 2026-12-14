@@ -27,7 +27,7 @@
     <div><span>Attended</span><strong>{{ $roster->where('label', 'Attended')->count() }}</strong></div>
     <div><span>Absent</span><strong>{{ $training->closed_at ? $roster->where('label', 'Absent')->count() : '—' }}</strong></div>
     <div><span>Excused</span><strong>{{ $roster->where('label', 'Excused')->count() }}</strong></div>
-    <div><span>Verified time</span><strong>{{ \App\Services\TrainingAttendance::duration($roster->whereNotNull('verified_at')->sum('minutes')) }}</strong></div>
+    <div><span>Verified time</span><strong>{{ \App\Services\TrainingAttendance::duration($roster->whereNotNull('attendance_verified_at')->sum('minutes')) }}</strong></div>
   </div>
   <section class="ar-panel ar-box" data-attendance-report aria-labelledby="attendanceReportHeading">
     <header class="ar-head">
@@ -59,7 +59,9 @@
               <td data-column="Time in">{{ $entry->arrival ? format_date($entry->arrival, 'g:i A') : '—' }}</td>
               <td data-column="Time out">{{ $entry->departure ? format_date($entry->departure, 'g:i A') : '—' }}</td>
               <td data-column="Status"><span class="ar-pill {{ $entry->tone }}">{{ $entry->label }}</span></td>
-              <td data-column="Verified time">{{ $entry->verified_at ? \App\Services\TrainingAttendance::duration($entry->minutes) : '—' }}</td>
+              <td data-column="Verified time">{{ $entry->attendance_verified_at ? \App\Services\TrainingAttendance::duration($entry->minutes) : '—' }}
+                @if ($entry->qr_verified_at)<p>OCA verified · No stipend credit</p>@endif
+              </td>
             </tr>
           @endforeach
         </tbody>

@@ -76,7 +76,7 @@
         location.assign(result.redirect);
         return;
       }
-      throw Error(response.status === 422 ? result.message : 'Unable to save. Refresh and check the latest record.');
+      throw Error(response.status === 422 && result.message ? result.message : 'Unable to save (HTTP ' + response.status + '). Refresh and check the latest record.');
     } catch (error) {
       let alert = one('[role="alert"]', form);
       if (!alert) {

@@ -7,7 +7,7 @@
     <div><span>Attended</span><strong>{{ $trainingHistory->where('label', 'Attended')->count() }}</strong></div>
     <div><span>Absent</span><strong>{{ $trainingHistory->where('label', 'Absent')->count() }}</strong></div>
     <div><span>Excused</span><strong>{{ $trainingHistory->where('label', 'Excused')->count() }}</strong></div>
-    <div><span>Verified time</span><strong>{{ \App\Services\TrainingAttendance::duration($trainingHistory->whereNotNull('verified_at')->sum('minutes')) }}</strong></div>
+    <div><span>Verified attendance</span><strong>{{ \App\Services\TrainingAttendance::duration($trainingHistory->whereNotNull('attendance_verified_at')->sum('minutes')) }}</strong></div>
   </div>
   @forelse ($trainingHistory as $entry)
     <div class="ar-line"><div><strong>{{ $entry->title }}</strong>
@@ -16,7 +16,8 @@
       @if ($entry->tone === 'wait')<p>Ask your trainer to review the certified sheet. Hours stay pending until OCA verification.</p>@endif
     </div>
     <div><span class="ar-pill {{ $entry->tone }}">{{ $entry->label }}</span>
-      @if ($entry->label === 'Attended')<p>{{ \App\Services\TrainingAttendance::duration($entry->minutes) }} · {{ $entry->verified_at ? 'OCA verified' : 'Pending verification' }}</p>@endif
+      @if ($entry->label === 'Attended')<p>{{ \App\Services\TrainingAttendance::duration($entry->minutes) }} · {{ $entry->attendance_verified_at ? 'OCA verified' : 'Pending verification' }}</p>@endif
+      @if ($entry->qr_verified_at)<p>Attendance only · No stipend credit</p>@endif
     </div></div>
   @empty
     <p class="ar-note">No training sessions on your roster yet. Your trainer or OCA adds your group when scheduling training.</p>

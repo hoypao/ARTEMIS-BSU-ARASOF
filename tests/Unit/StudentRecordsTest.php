@@ -33,6 +33,35 @@ class StudentRecordsTest extends TestCase
         $this->assertSame(0, TrainingAttendance::minutes('15:00', '17:00', '16:55', '17:00', 10));
     }
 
+    public function test_oca_qr_attendance_is_final_but_never_marks_stipend_hours(): void
+    {
+        $session = (object) ['closed_at' => '2026-12-14 14:31:00', 'trainer_id' => null, 'certified_at' => null,
+            'sheet_path' => null, 'starts_at' => '14:21:00', 'ends_at' => '14:30:00', 'break_minutes' => 0];
+        $entry = (object) ['scan_in' => '2026-12-14 14:22:00', 'scan_out' => '2026-12-14 14:24:00',
+            'scan_in_by' => 8, 'scan_out_by' => 8, 'verified_at' => null, 'excused_at' => null,
+            'returned_at' => null, 'corrected_at' => null, 'corrected_in' => null, 'corrected_out' => null];
+        TrainingAttendance::describe($entry, $session);
+        $this->assertSame(2, $entry->minutes);
+        $this->assertTrue(TrainingAttendance::canVerifyQrOnly($entry, $session));
+        foreach (['scan_in' => null, 'scan_out' => null, 'scan_out_by' => null, 'corrected_at' => 'x',
+            'excused_at' => 'x', 'returned_at' => 'x', 'verified_at' => 'x', 'minutes' => 0] as $key => $value) {
+            $invalid = clone $entry;
+            $invalid->$key = $value;
+            $this->assertFalse(TrainingAttendance::canVerifyQrOnly($invalid, $session), $key);
+        }
+        foreach (['closed_at' => null, 'trainer_id' => 2, 'sheet_path' => 'sheet.pdf', 'certified_at' => 'x'] as $key => $value) {
+            $invalid = clone $session;
+            $invalid->$key = $value;
+            $this->assertFalse(TrainingAttendance::canVerifyQrOnly($entry, $invalid), $key);
+        }
+        $entry->qr_verified_at = '2026-12-14 14:32:00';
+        TrainingAttendance::describe($entry, $session);
+        $this->assertSame('Attended', $entry->label);
+        $this->assertSame($entry->qr_verified_at, $entry->attendance_verified_at);
+        $this->assertNull($entry->verified_at);
+        $this->assertFalse(TrainingAttendance::canVerifyQrOnly($entry, $session));
+    }
+
     public function test_absence_requires_closed_session_and_no_scans_or_excuse(): void
     {
         $session = (object) ['closed_at' => null];
