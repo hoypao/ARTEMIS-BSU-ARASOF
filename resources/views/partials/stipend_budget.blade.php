@@ -12,6 +12,23 @@
   @if (session('budget_success') || session('budget_error'))
     <div class="ar-note {{ session('budget_error') ? 'bad' : 'good' }}" role="status">{{ session('budget_success') ?? session('budget_error') }}</div>
   @endif
+  @if ($manualEstimate ?? null)
+    <section class="ar-inset ar-stack" aria-labelledby="stipendEstimateTitle">
+      <div class="ar-head">
+        <div>
+          <h3 id="stipendEstimateTitle">{{ $year }} stipend estimate</h3>
+          <p>{{ $manualEstimate['source'] }} · Annual stipend scholarship estimates across five programs</p>
+        </div>
+        <span class="ar-pill neutral">Planning only</span>
+      </div>
+      <div class="ar-stats ar-budget-values">
+        <div><span>Manual estimate</span><strong>{{ $peso($manualEstimate['allocation']) }}</strong></div>
+        <div><span>Estimated utilization rate</span><strong>{{ number_format($manualEstimate['rate'], 2) }}%</strong></div>
+        <div><span>Estimated remaining balance</span><strong>{{ $peso($manualEstimate['remaining']) }}</strong></div>
+      </div>
+      <p>Calculated using {{ $peso($released) }} in documented releases for {{ $year }}. Approved allocation is recorded separately below.</p>
+    </section>
+  @endif
   <div class="ar-columns">
     <div class="ar-stack">
       <div class="ar-inset ar-stack">

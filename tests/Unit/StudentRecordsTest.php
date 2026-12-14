@@ -26,6 +26,18 @@ class StudentRecordsTest extends TestCase
         $this->assertSame(200000, $report['afterPending']);
     }
 
+    public function test_2026_manual_estimate_uses_documented_releases_and_preserves_unset_approval(): void
+    {
+        $this->assertNull(StipendBudget::manualEstimate(2025, 0));
+        $this->assertNull(StipendBudget::manualEstimate(2027, 0));
+        $estimate = StipendBudget::manualEstimate(2026, 3_552_000);
+        $this->assertSame(355_200_000, $estimate['allocation']);
+        $this->assertSame(1.0, $estimate['rate']);
+        $this->assertSame(351_648_000, $estimate['remaining']);
+        $this->assertSame(0.0, StipendBudget::manualEstimate(2026, 0)['rate']);
+        $this->assertNull(StipendBudget::amounts(null, 3_552_000, 0)['rate']);
+    }
+
     public function test_only_complete_minutes_during_the_scheduled_slot_count(): void
     {
         $this->assertSame(105, TrainingAttendance::minutes('15:00', '17:00', '14:45:02', '17:04:30', 15));
