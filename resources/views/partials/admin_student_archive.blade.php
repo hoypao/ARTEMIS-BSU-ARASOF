@@ -1,4 +1,6 @@
-<div id="studentArchiveWorkspace" class="admin-section student-archive-workspace hidden flex-col gap-5" data-section="student-archive">
+<div id="studentArchiveWorkspace" class="admin-section student-archive-workspace hidden flex-col gap-5" data-section="student-archive"
+     data-archive-url="{{ route('admin.dashboard', ['section' => 'student-archive'], false) }}"
+     data-archive-pane="{{ route('admin.student-archive.pane', [], false) }}">
   <header class="admin-page-hero">
     <div class="admin-page-hero-copy">
       <span class="admin-page-hero-icon"><i data-lucide="archive" aria-hidden="true"></i></span>
@@ -14,6 +16,13 @@
     </div>
   </header>
 
+  <div class="student-archive-card student-archive-panel student-archive-load" data-archive-status hidden>
+    <p role="status" aria-live="polite"></p>
+    <button type="button" class="admin-page-primary-action" data-archive-retry hidden>Retry</button>
+  </div>
+  @fragment('student-archive-content')
+  <div class="student-archive-content" data-student-archive-content @isset($archiveDirectory) data-archive-loaded @endisset>
+  @isset($archiveDirectory)
   @if (session('archive_success'))
     <p class="student-archive-feedback is-success" role="status"><i data-lucide="circle-check" aria-hidden="true"></i>{{ session('archive_success') }}</p>
   @endif
@@ -31,7 +40,7 @@
         </div>
       </header>
 
-      <form method="GET" action="{{ route('admin.dashboard') }}" class="student-archive-form">
+      <form method="GET" action="{{ route('admin.dashboard', [], false) }}" class="student-archive-form">
         <input type="hidden" name="section" value="student-archive">
         <label for="studentArchiveSrCode">SR code</label>
         <input id="studentArchiveSrCode" name="sr_code" value="{{ $srCode }}" placeholder="e.g. 21-10234" required maxlength="20" autocomplete="off" spellcheck="false" class="adm-input modern-input">
@@ -169,7 +178,7 @@
         </header>
         <nav class="student-archive-filters" aria-label="Archive register views">
           @foreach (['expired' => 'Expired SR codes', 'inactive' => 'All inactive', 'archived' => 'Archived students'] as $filter => $label)
-            <a href="{{ route('admin.dashboard', ['section' => 'student-archive', 'sr_code' => $srCode, 'archive_filter' => $filter]) }}"
+            <a href="{{ route('admin.dashboard', ['section' => 'student-archive', 'sr_code' => $srCode, 'archive_filter' => $filter], false) }}"
                @if ($archiveFilter === $filter) aria-current="page" @endif>{{ $label }}</a>
           @endforeach
         </nav>
@@ -196,7 +205,7 @@
             @foreach ($archiveDirectory as $record)
               @php($selected = $archiveStudent?->id_number === $record->id_number)
               <li>
-                <a href="{{ route('admin.dashboard', ['section' => 'student-archive', 'sr_code' => $record->id_number, 'archive_filter' => $archiveFilter, 'archive_page' => $archiveDirectory->currentPage()]) }}"
+                <a href="{{ route('admin.dashboard', ['section' => 'student-archive', 'sr_code' => $record->id_number, 'archive_filter' => $archiveFilter, 'archive_page' => $archiveDirectory->currentPage()], false) }}"
                    @if ($selected) aria-current="true" @endif>
                   <span class="student-archive-icon student-archive-initials" aria-hidden="true">{{ mb_strtoupper(mb_substr($record->first_name, 0, 1).mb_substr($record->last_name, 0, 1)) }}</span>
                   <span class="student-archive-name"><strong>{{ $record->first_name }} {{ $record->last_name }}</strong><small>{{ $record->id_number }} @if ($record->course) · {{ $record->course }} @endif</small></span>
@@ -219,4 +228,7 @@
       </section>
     </div>
   </div>
+  @endisset
+  </div>
+  @endfragment
 </div>

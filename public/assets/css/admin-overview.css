@@ -103,6 +103,13 @@
 .admin-liquid .admin-command-panel>header p{font-size:11px;line-height:1.5;color:#918597;max-width:50ch}
 .admin-liquid .admin-command-panel>header span{font-size:10px!important;color:#a36b80}
 .admin-liquid .admin-member-summary,.admin-liquid .admin-event-statuses{padding:0 20px 14px}
+.admin-liquid .admin-event-closeout{grid-column:1/-1;display:flex;align-items:center;gap:9px;margin:0;padding:9px 11px;border:1px solid #f0dfb6;border-radius:11px;background:#fffaf0;color:#704d18}
+.admin-liquid .admin-event-closeout > svg{flex:0 0 auto;width:16px;height:16px}
+.admin-liquid .admin-event-closeout > span:first-of-type{min-width:0}
+.admin-liquid .admin-event-closeout strong,.admin-liquid .admin-event-closeout strong + span{display:block;line-height:1.35}
+.admin-liquid .admin-event-closeout strong{font-size:12px;font-weight:750}
+.admin-liquid .admin-event-closeout strong + span{color:#795c2e;font-size:11px}
+.admin-liquid .admin-event-closeout-count{flex:0 0 auto;margin-inline-start:auto;padding:3px 8px;border-radius:999px;background:#faebc9;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
 .admin-liquid .admin-member-distribution,.admin-liquid .admin-event-lower{padding:14px 20px 18px}
 .admin-liquid .admin-member-distribution em,.admin-liquid .admin-event-lower>div:first-child>i em,.admin-liquid .admin-coverage-bar>i{min-width:0}
 .admin-liquid .admin-member-distribution strong{font-size:11px}

@@ -2370,17 +2370,28 @@ dialog.audition-editor::backdrop { background:rgba(24,18,20,.58); backdrop-filte
 .admin-liquid .rpag-onboarding-count.is-pending { color:#7d5011; background:#fff1d6; }
 .admin-liquid .rpag-onboarding-group { margin-top:1rem; }
 .admin-liquid .rpag-onboarding-group h4 { display:flex; align-items:center; gap:.5rem; margin:0 0 .45rem; color:#38313b; font-size:.85rem; font-weight:750; }
-.admin-liquid .rpag-onboarding-group .rpag-onboarding-list { margin:0; padding:0 .85rem; border:1px solid #eee8ed; border-radius:12px; background:#fcfafb; }
-.admin-liquid .rpag-onboarding-group li { padding:.75rem 0; }
-.admin-liquid .rpag-onboarding-group li:last-child { border-bottom:0; }
-.admin-liquid .rpag-onboarding-group .rpag-onboarding-requirements { margin-top:.3rem; }
-.admin-liquid .rpag-onboarding-list { max-height:19rem; margin:.85rem 0 0; padding:0; overflow:auto; list-style:none; border-top:1px solid #eee8ed; }
-.admin-liquid .rpag-onboarding-list li { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.65rem .1rem; border-bottom:1px solid #eee8ed; }
-.admin-liquid .rpag-onboarding-list li strong { font-size:.88rem; color:#25222b; overflow-wrap:anywhere; }
-.admin-liquid .rpag-onboarding-list li p { overflow-wrap:anywhere; }
-.admin-liquid .rpag-onboarding-list li > a { flex:none; text-decoration:none; }
+.admin-liquid .rpag-onboarding-list { display:grid; gap:.6rem; margin:0; padding:0; list-style:none; }
+.admin-liquid .rpag-onboarding-entry { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.7rem; padding:.8rem; border:1px solid #eee5e9; border-radius:13px; background:#fdfbfc; }
+.admin-liquid .rpag-onboarding-avatar { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:#f7e9ee; color:#95233a; font-size:.75rem; font-weight:800; }
+.admin-liquid .rpag-onboarding-identity { min-width:0; overflow-wrap:anywhere; }
+.admin-liquid .rpag-onboarding-identity strong { display:block; margin-bottom:.15rem; color:#25222b; font-size:.88rem; }
+.admin-liquid .rpag-onboarding-code { display:block; margin-top:.2rem; color:#696271; font-size:.68rem; font-variant-numeric:tabular-nums; }
+.admin-liquid .rpag-onboarding-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:.5rem; }
+.admin-liquid .rpag-onboarding-actions a { text-decoration:none; }
+.admin-liquid .rpag-onboarding-status { display:inline-flex; align-items:center; gap:.35rem; padding:.3rem .55rem; border-radius:999px; background:#ecf6ee; color:#205a39; font-size:.72rem; font-weight:700; }
+.admin-liquid .rpag-onboarding-status.is-pending { background:#fff1d6; color:#7d5011; }
+.admin-liquid .rpag-onboarding-status svg { width:14px; height:14px; flex:none; }
 .admin-liquid .rpag-onboarding-empty { margin-top:.85rem; padding:.65rem .75rem; border-radius:10px; background:#f7f5f7; }
-.admin-liquid .rpag-onboarding-history-title { width:fit-content; cursor:pointer; color:#433743; font-size:.86rem; font-weight:720; }
+.admin-liquid .rpag-onboarding-history { border:1px solid var(--talent-line); border-radius:16px; background:#fff; }
+.admin-liquid .rpag-onboarding-history-title { display:flex; align-items:center; gap:.75rem; padding:.85rem 1rem; border-radius:15px; cursor:pointer; list-style:none; }
+.admin-liquid .rpag-onboarding-history-title::-webkit-details-marker { display:none; }
+.admin-liquid .rpag-onboarding-history-title:hover { background:#fcf8fa; }
+.admin-liquid .rpag-onboarding-history-title strong,.admin-liquid .rpag-onboarding-history-title small { display:block; }
+.admin-liquid .rpag-onboarding-history-title strong { color:#332a35; font-size:.88rem; }
+.admin-liquid .rpag-onboarding-history-title small { margin-top:.15rem; color:#62596a; font-size:.75rem; }
+.admin-liquid .rpag-onboarding-chevron { flex:none; width:17px; height:17px; margin-inline-start:auto; color:#746371; }
+.admin-liquid .rpag-onboarding-history[open] .rpag-onboarding-chevron { transform:rotate(180deg); }
+.admin-liquid .rpag-onboarding-history-content { padding:.8rem 1rem 1rem; border-top:1px solid #eee5e9; }
 .admin-liquid .rpag-onboarding-context {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem .75rem;
   margin:0; padding:.65rem .75rem; border-radius:10px; background:#f7f4f6; color:#514955; font-size:.81rem;
@@ -2398,8 +2409,8 @@ dialog.audition-editor::backdrop { background:rgba(24,18,20,.58); backdrop-filte
 .admin-liquid .rpag-onboarding-record dd { margin:.15rem 0 0; color:#25222b; font-size:.86rem; font-weight:650; overflow-wrap:anywhere; }
 .admin-liquid .talent-match-toolbar .talent-mode-description { grid-column:1/-1; padding:.15rem .2rem 0; }
 @media (max-width:520px) {
-  .admin-liquid .rpag-onboarding-list li { align-items:flex-start; flex-direction:column; }
-  .admin-liquid .rpag-onboarding-group li > a { width:100%; }
+  .admin-liquid .rpag-onboarding-entry { grid-template-columns:auto minmax(0,1fr); align-items:start; }
+  .admin-liquid .rpag-onboarding-actions { grid-column:1/-1; justify-content:space-between; }
   .admin-liquid .rpag-onboarding-record { grid-template-columns:1fr; }
 }
 .admin-liquid .rpag-add-primary,

@@ -109,6 +109,14 @@ class AdminDashboardController extends Controller
             : view('pages.admin_dashboard', $viewData);
     }
 
+    public function archivePane(Request $request)
+    {
+        $content = view('partials.admin_student_archive', $this->studentArchiveData($request))
+            ->fragment('student-archive-content');
+
+        return response($content)->header('Cache-Control', 'no-store, private');
+    }
+
     private function studentArchiveData(Request $request): array
     {
         $input = $request->query('sr_code');
@@ -140,6 +148,7 @@ class AdminDashboardController extends Controller
                 ])->orderBy('u.id_number');
         }
         $archiveDirectory = $students->orderByDesc('u.user_id')->simplePaginate(15, ['*'], 'archive_page')
+            ->withPath(route('admin.dashboard', [], false))
             ->appends(['section' => 'student-archive', 'sr_code' => $srCode, 'archive_filter' => $archiveFilter]);
         $archiveRecords = [];
 

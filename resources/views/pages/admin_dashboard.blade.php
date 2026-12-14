@@ -53,6 +53,7 @@
 
 </style>
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/admin-workspace.css?v=<?= filemtime(public_path('assets/css/admin-workspace.css')) ?>">
+<script defer src="{{ asset('assets/js/admin-student-archive.js') }}?v={{ filemtime(public_path('assets/js/admin-student-archive.js')) }}"></script>
 <link rel="stylesheet" href="<?= e(APP_URL) ?>/assets/css/cultural-programs.css?v=<?= filemtime(public_path('assets/css/cultural-programs.css')) ?>">
 <script src="<?= APP_URL ?>/assets/js/admin-workspace.js?v=<?= filemtime(public_path('assets/js/admin-workspace.js')) ?>" defer></script>
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/application-review.css?v=<?= filemtime(public_path('assets/css/application-review.css')) ?>">
@@ -1369,11 +1370,9 @@
         </section>
       </div>
 
-      <!-- SETTINGS -->
-      @isset($archiveDirectory)
-        @include('partials.admin_student_archive')
-      @endisset
+      @include('partials.admin_student_archive')
 
+      <!-- SETTINGS -->
       <div class="admin-section settings-workspace hidden flex-col gap-5" data-section="settings">
         <section class="admin-page-hero">
           <div class="admin-page-hero-copy"><span class="admin-page-hero-icon"><i data-lucide="settings-2"></i></span><div><span class="admin-page-eyebrow">Workspace configuration</span><h2>System settings</h2><p>Maintain the displayed institutional information and internal application service targets used by the OCA workspace.</p></div></div>
@@ -2229,10 +2228,6 @@ var adminDashboardPath = @json(route('admin.dashboard', [], false));
 var adminEventsPath = @json(route('admin.events.index', [], false));
 
 function setSection(sec) {
-  if (sec === 'student-archive' && !document.getElementById('studentArchiveWorkspace')) {
-    window.location.assign(@json(route('admin.dashboard', ['section' => 'student-archive'], false)));
-    return;
-  }
   if (sec === 'training' && document.querySelector('[data-attendance-report][data-stale]')) {
     location.assign(@json(\App\Services\TrainingAttendance::reportUrl($trainingData['training']?->id)));
     return;
@@ -2301,6 +2296,9 @@ function setSection(sec) {
     document.body.scrollTop = 0;
     window.scrollTo(0, 0);
     document.documentElement.style.scrollBehavior = rootScrollBehavior;
+  }
+  if (sec !== previousSection) {
+    document.dispatchEvent(new CustomEvent('artemis:admin-section', { detail: { section: sec, previousSection } }));
   }
 }
 function moduleLabel(code) { var m = MODULES.find(function (x) { return x.code === code; }); return m ? m.label : ''; }

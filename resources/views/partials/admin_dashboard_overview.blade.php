@@ -81,10 +81,16 @@
 
           <article class="admin-command-panel admin-event-monitor">
             <header><div><span>Campus activities</span><h3>Events &amp; attendance</h3><p>Scheduled activities and recorded attendance.</p></div><button type="button" data-section-link="events">Open events <i data-lucide="arrow-up-right"></i></button></header>
-            <div class="admin-event-statuses"><?php foreach ([['Planning','clipboard-list'],['Upcoming','calendar-clock'],['Ongoing','radio'],['Completed','circle-check-big']] as [$status,$icon]): ?><div><i data-lucide="<?= e($icon) ?>"></i><strong><?= (int)$eventStatusCounts[$status] ?></strong><small><?= e($status) ?></small></div><?php endforeach; ?></div>
-            @if ($eventCloseoutCount > 0)
-                <p class="admin-mini-note">{{ $eventCloseoutCount }} past {{ Str::plural('event', $eventCloseoutCount) }} awaiting closeout.</p>
-            @endif
+            <div class="admin-event-statuses">
+              <?php foreach ([['Planning','clipboard-list'],['Upcoming','calendar-clock'],['Ongoing','radio'],['Completed','circle-check-big']] as [$status,$icon]): ?><div><i data-lucide="<?= e($icon) ?>"></i><strong><?= (int)$eventStatusCounts[$status] ?></strong><small><?= e($status) ?></small></div><?php endforeach; ?>
+              @if ($eventCloseoutCount > 0)
+                <p class="admin-event-closeout">
+                  <i data-lucide="calendar-check" aria-hidden="true"></i>
+                  <span><strong>Needs closeout</strong><span>Past events still marked Upcoming or Ongoing.</span></span>
+                  <span class="admin-event-closeout-count" aria-label="{{ $eventCloseoutCount }} {{ Str::plural('event', $eventCloseoutCount) }}">{{ $eventCloseoutCount }}</span>
+                </p>
+              @endif
+            </div>
             <div class="admin-event-lower"><div><span>Attendance recording for completed events</span><strong><?= $attendanceRecordingCoverage ?>%</strong><i><em style="width:<?= $attendanceRecordingCoverage ?>%;"></em></i><small><?= $finalizedAttendanceRecords ?> finalized of <?= $completedAttendanceRecords ?> non-cancelled registration(s)</small></div><div class="admin-program-mix"><span>Recorded program mix</span><?php if (!$eventTypeCounts): ?><small>No events recorded.</small><?php else: ?><?php foreach (array_slice($eventTypeCounts,0,4,true) as $type=>$count): ?><b><?= e($type) ?><em><?= (int)$count ?></em></b><?php endforeach; ?><?php endif; ?></div></div>
           </article>
         </section>

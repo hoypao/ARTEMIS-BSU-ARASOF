@@ -257,6 +257,9 @@
 .admin-liquid .admin-sidebar-account .role-profile-signout:focus-visible { outline-color:#a81025; outline-offset:-2px; }
 
 /* Student Archive */
+.student-archive-content { display:grid; gap:1.25rem; }
+.student-archive-load:not([hidden]) { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; }
+.student-archive-load p { margin:0; color:var(--admin-muted); font-size:.85rem; }
 .student-archive-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(290px, 34%);

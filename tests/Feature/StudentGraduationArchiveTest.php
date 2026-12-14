@@ -37,8 +37,16 @@ class StudentGraduationArchiveTest extends TestCase
         $this->get(route('admin.dashboard', [
             'section' => 'student-archive', 'archive_filter' => 'archived',
         ]))->assertOk()->assertViewHas('archiveDirectory', fn ($rows) => $rows->pluck('id_number')->contains('20-9750001'));
+        $pane = route('admin.student-archive.pane', ['archive_filter' => 'archived']);
+        $this->get($pane)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('data-archive-loaded', false)
+            ->assertSee('20-9750001')
+            ->assertDontSee('<html', false)
+            ->assertDontSee('studentArchiveWorkspace', false);
         $this->withSession(['user' => $student])->get(route('student.dashboard', ['tab' => 'profile']))
             ->assertOk()->assertSee('Expired in 2026');
+        $this->get($pane)->assertRedirect(route('student.dashboard'));
         $this->assertDatabaseHas('users', ['user_id' => $student['user_id'], 'graduation_archived_at' => null]);
     }
 
