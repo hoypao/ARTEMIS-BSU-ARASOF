@@ -29,6 +29,10 @@ The 15 December follow-up passed 125 unit tests with 526 assertions and the isol
 
 ### Dance evaluation
 
+The 15 December follow-up passed 128 unit tests with 559 assertions, including a simulated queued submission with a matching file digest. The portal recomputed all five criteria, accepted the total only for that document and revision, and wrote only to the simulated AI assessment. A read-only local dashboard check also confirmed that the trainer sees an action alert when an evaluation is required and no such alert when feedback is optional. OCA now sees registration availability separately from publication status.
+
+Two more local analyses of the same consented file produced five scores each. Timing, musicality and stage presence repeated. Coordination differed between runs, and technique differed from the earlier assessment. These results demonstrate coverage and a reproducibility limitation. A fresh hosted submission, independent evaluator comparisons and the live role checks remain outstanding.
+
 Each criterion is worth 20 points. A numeric rating requires all five. Missing audio, unsupported scores, repeated or invalid timestamps and a stale submission cannot provide a complete automatic rating. A valid zero is different from a missing value. No admission cutoff was introduced. The OCA decision and any trainer evaluation remain separate.
 
 Two consented local previews verified the original file fingerprints and used multiple movement samples, pose tracking and audio analysis. Both gave five scores and reproduced the stored totals. This small comparison cannot establish accuracy, fairness or repeatability across styles and recordings.

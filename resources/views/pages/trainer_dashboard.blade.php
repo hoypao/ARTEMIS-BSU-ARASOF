@@ -19,7 +19,7 @@ foreach ($trainerAnnouncements as $announcement) {
     ];
 }
 $pendingAuditions = array_filter($auditionApplications, static fn (array $application): bool =>
-    $application['rating_id'] === null && $application['rating_lock_reason'] === null
+    $application['queue_state'] === 'action'
     && !isset($auditionReplacementAlerts[$application['application_id']]));
 $pendingAuditionCount = count($pendingAuditions);
 if ($pendingAuditionCount > 0) {
