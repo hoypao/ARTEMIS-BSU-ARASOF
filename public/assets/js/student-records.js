@@ -36,6 +36,22 @@
   one('[data-session-select]')?.addEventListener('change', e => {
     if (e.target.value) location.assign(e.target.value);
   });
+  const report = one('[data-attendance-report]');
+  if (report) {
+    const rows = all('[data-report-status]', report);
+    const filter = () => {
+      const query = one('[data-report-search]', report).value.trim().toLowerCase();
+      const status = one('[data-report-filter]', report).value;
+      let shown = 0;
+      rows.forEach(row => {
+        row.hidden = (!!status && row.dataset.reportStatus !== status) || !row.cells[0].textContent.toLowerCase().includes(query);
+        if (!row.hidden) shown++;
+      });
+      one('[data-report-count]', report).textContent = shown + ' of ' + rows.length + ' members';
+    };
+    one('[data-report-search]', report).addEventListener('input', filter);
+    one('[data-report-filter]', report).addEventListener('change', filter);
+  }
   one('[data-roster-search]')?.addEventListener('input', e => {
     const query = e.target.value.trim().toLowerCase();
     all('[data-person]').forEach(row => { row.hidden = !row.dataset.index.toLowerCase().includes(query); });
@@ -135,6 +151,8 @@
       one('[data-excuse]', row)?.remove();
       one('[data-present]').textContent = all('[data-label].good').length;
       one('[data-review]').textContent = all('[data-label].wait').length;
+      // The report shares the dashboard page with the scanner. Refresh its snapshot on tab change.
+      if (report) report.dataset.stale = 'true';
       say(data.message, 'good');
     } catch {
       say('Could not confirm this scan. Refresh to check the roster before trying again.', 'bad');

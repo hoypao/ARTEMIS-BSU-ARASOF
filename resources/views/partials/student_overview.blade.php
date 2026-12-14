@@ -48,8 +48,24 @@
 
     <section class="student-surface-card student-overview-events">
   <header><div><small>YOUR CAMPUS</small><h3><?= in_array('Ongoing', array_column($upcomingEvents, 'status'), true) ? 'Current &amp; upcoming events' : 'Upcoming events' ?></h3></div><a href="<?= e(route('events')) ?>">View calendar <i data-lucide="arrow-up-right"></i></a></header>
-  <p class="student-order-caption">Event date · Soonest first</p>
-  <?php if (!$upcomingEvents): ?><div class="student-empty-state"><i data-lucide="calendar-days"></i><strong>No upcoming events</strong><span>Published schedules will appear here. Explore Music, Dance, Theater, Film, and Visual Arts while you wait.</span><a class="student-text-action" href="{{ route('events', ['focus' => 'programs']) }}">Explore HULMAHAN programs <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div><?php endif; ?>
+  @php
+    $nextTraining = \App\Services\TrainingAttendance::nextTraining($trainingHistory, today()->toDateString());
+  @endphp
+  @if ($nextTraining)
+    <div class="ar-panel ar-inset ar-stack">
+      <div><small>Next training · {{ $nextTraining->troupe_name }}</small>
+        <h3>{{ $nextTraining->title }}</h3>
+        <p>{{ format_date($nextTraining->session_date) }} · {{ format_date($nextTraining->starts_at, 'g:i A') }} – {{ format_date($nextTraining->ends_at, 'g:i A') }}</p>
+        <p>{{ $nextTraining->venue }} · You’re on the roster.</p>
+      </div>
+      <div class="ar-actions">
+        <button type="button" class="ar-btn" data-tab-link="rpag" data-jump="studentCheckinCard"><i data-lucide="qr-code"></i> Show my QR</button>
+        <button type="button" class="ar-btn soft" data-tab-link="rpag" data-jump="myTraining">My training</button>
+      </div>
+    </div>
+  @endif
+  @if ($upcomingEvents)<p class="student-order-caption">Campus events · Soonest first</p>@endif
+  <?php if (!$upcomingEvents && !$nextTraining): ?><div class="student-empty-state"><i data-lucide="calendar-days"></i><strong>No upcoming events</strong><span>Published schedules will appear here. Explore Music, Dance, Theater, Film, and Visual Arts while you wait.</span><a class="student-text-action" href="{{ route('events', ['focus' => 'programs']) }}">Explore HULMAHAN programs <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div><?php endif; ?>
   <div class="student-event-preview-list">
     <?php foreach ($upcomingEvents as $event): ?>
       <article><span class="student-event-date"><b><?= e(format_date($event['event_date'], 'j')) ?></b><small><?= e(format_date($event['event_date'], 'M')) ?></small></span><div><strong><?= e($event['title']) ?></strong><p><?= e(format_date($event['event_date'], 'M j, Y')) ?><?= $event['event_time'] ? ' · '.e(format_date($event['event_time'], 'g:i A')) : '' ?></p><small><?= e($event['location'] ?: 'Venue to be announced') ?></small><?php if (\App\Services\PublicFeedVisibility::isRescheduledSample($event)): ?><em>Sample schedule · Confirm with OCA</em><?php endif; ?></div></article>

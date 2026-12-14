@@ -138,6 +138,7 @@ if ($pendingAttendanceCount > 0) {
       ]],
       ['label' => 'Trainer records', 'icon' => 'clipboard-list', 'items' => [
         ['key' => 'evaluation', 'label' => 'My Evaluation', 'icon' => 'clipboard-pen-line'],
+        ['key' => 'events', 'label' => 'Events', 'icon' => 'calendar-days'],
         ['key' => 'training', 'label' => 'Training Attendance', 'icon' => 'scan-line'],
         ['key' => 'records', 'label' => 'Service Records', 'icon' => 'receipt-text'],
       ]],
@@ -283,10 +284,15 @@ if ($pendingAttendanceCount > 0) {
       </div>
 
       <!-- SERVICE RECORDS TAB -->
+      @php $trainingData = \App\Services\TrainingAttendance::workspace(); @endphp
+      <div class="tab-panel hidden flex-col gap-4 sm:gap-6" data-panel="events">
+        @include('partials.trainer_events', $trainingData)
+      </div>
       <div class="tab-panel hidden flex-col gap-4 sm:gap-6" data-panel="training">
-        @include('partials.training_workspace', \App\Services\TrainingAttendance::workspace())
+        @include('partials.training_report', $trainingData)
       </div>
       <div class="tab-panel hidden flex-col gap-4 sm:gap-6" data-panel="records">
+        <button type="button" data-tab-link="events" class="ar-benefit-link"><i data-lucide="calendar-days"></i> Events</button>
         <button type="button" data-tab-link="training" class="ar-benefit-link"><i data-lucide="scan-line"></i> Training attendance</button>
         @include('partials.trainer_finance_records')
       </div>
@@ -582,8 +588,12 @@ if ($pendingAttendanceCount > 0) {
   lucide.createIcons();
 
   // Tab switching
-  var titles = { dashboard: 'Trainer Dashboard', applications: "My Members' Applications", evaluation: 'My Evaluation', training: 'Training Attendance', records: 'Service Records', auditions: 'Assigned Evaluations' };
+  var titles = { dashboard: 'Trainer Dashboard', applications: "My Members' Applications", evaluation: 'My Evaluation', events: 'Events', training: 'Training Attendance', records: 'Service Records', auditions: 'Assigned Evaluations' };
   function setTab(tab) {
+    if (tab === 'training' && document.querySelector('[data-attendance-report][data-stale]')) {
+      location.assign(@json(\App\Services\TrainingAttendance::reportUrl($trainingData['training']?->id)));
+      return;
+    }
     if (!Object.hasOwn(titles, tab)) return;
     if (tab !== 'auditions') document.querySelectorAll('.evaluation-evidence video').forEach(video => video.pause());
     document.querySelectorAll('.tab-panel').forEach(function (p) {

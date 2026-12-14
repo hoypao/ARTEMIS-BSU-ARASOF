@@ -69,6 +69,9 @@ class AdminOpsController extends Controller
             $eventId = (int) ($input['event_id'] ?? 0);
             $title = trim($input['title'] ?? '');
             $eventType = trim($input['event_type'] ?? '') !== '' ? trim($input['event_type']) : 'Cultural Night';
+            if (strcasecmp($eventType, 'Training') === 0) {
+                return response()->json(['error' => 'Use Create event and select a training group to build a private roster.'], 422);
+            }
             $date = trim($input['date'] ?? '');
             $time = trim((string) ($input['time'] ?? ''));
             $location = trim($input['location'] ?? '');

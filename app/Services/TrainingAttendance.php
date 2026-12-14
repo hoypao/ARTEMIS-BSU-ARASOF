@@ -10,6 +10,13 @@ final class TrainingAttendance
 {
     public static function url(?int $id = null): string
     {
+        return current_user()['role'] === 'admin'
+            ? route('admin.events.index', ['session_id' => $id])
+            : route('trainer.dashboard', ['tab' => 'events', 'session_id' => $id]);
+    }
+
+    public static function reportUrl(?int $id = null): string
+    {
         $oca = current_user()['role'] === 'admin';
         return route($oca ? 'admin.dashboard' : 'trainer.dashboard', [
             ($oca ? 'section' : 'tab') => 'training', 'session_id' => $id,
@@ -62,7 +69,45 @@ final class TrainingAttendance
                     ->map(fn ($row) => self::describe($row, $training));
             }
         }
-        return compact('groups', 'sessions', 'training', 'roster', 'isOca');
+        // Trainings use one private roster. Never copy their members into public RSVPs.
+        $trainingEvents = self::eventCards($sessions);
+        return compact('groups', 'sessions', 'training', 'roster', 'isOca', 'trainingEvents');
+    }
+
+    private static function eventCards(Collection $sessions): Collection
+    {
+        if ($sessions->isEmpty()) {
+            return collect();
+        }
+        $byId = $sessions->keyBy('id');
+        $counts = [];
+        $rows = DB::table('training_roster')->whereIn('session_id', $byId->keys())
+            ->select(['session_id', 'scan_in', 'scan_out', 'corrected_in', 'corrected_out',
+                'corrected_at', 'excused_at', 'returned_at', 'verified_at'])->cursor();
+        foreach ($rows as $row) {
+            $id = $row->session_id;
+            $label = self::describe($row, $byId[$id])->label;
+            $counts[$id][$label] = ($counts[$id][$label] ?? 0) + 1;
+        }
+        $now = now()->toDateTimeString();
+        return $sessions->map(function ($session) use ($counts, $now) {
+            $stats = $counts[$session->id] ?? [];
+            return [
+                'trainingId' => $session->id, 'eventType' => 'Training', 'title' => $session->title,
+                'audience' => $session->troupe_name, 'location' => $session->venue,
+                'rawDate' => $session->session_date, 'start' => $session->starts_at, 'end' => $session->ends_at,
+                'status' => $session->closed_at ? 'Completed' : ($session->session_date.' '.$session->starts_at > $now ? 'Upcoming' : 'Ongoing'),
+                'members' => array_sum($stats), 'attended' => $stats['Attended'] ?? 0,
+                'absent' => $stats['Absent'] ?? 0, 'checkedIn' => $stats['Checked in'] ?? 0,
+            ];
+        });
+    }
+
+    public static function nextTraining(Collection $history, string $today): ?object
+    {
+        return $history->filter(fn ($item) => !$item->closed_at && !$item->excused_at
+                && $item->session_date >= $today && !$item->scan_out)
+            ->sortBy(fn ($item) => $item->session_date.' '.$item->starts_at)->first();
     }
 
     public static function history(int $studentId): Collection

@@ -50,6 +50,25 @@ class StudentRecordsTest extends TestCase
         $this->assertSame('Excused', TrainingAttendance::describe($entry, $session)->label);
     }
 
+    public function test_student_training_card_keeps_time_in_until_time_out_and_skips_inactive_sessions(): void
+    {
+        $slot = ['session_date' => '2026-12-14', 'starts_at' => '09:00', 'closed_at' => null,
+            'scan_in' => null, 'scan_out' => null, 'excused_at' => null];
+        $finished = collect([
+            (object) (['session_date' => '2026-12-13'] + $slot),
+            (object) (['closed_at' => '2026-12-14 10:00:00'] + $slot),
+            (object) (['excused_at' => '2026-12-14 09:00:00'] + $slot),
+            (object) (['scan_out' => '2026-12-14 10:00:00'] + $slot),
+        ]);
+        $this->assertNull(TrainingAttendance::nextTraining($finished, '2026-12-14'));
+        $next = (object) (['session_date' => '2026-12-15'] + $slot);
+        $active = (object) (['starts_at' => '11:00', 'scan_in' => '2026-12-14 10:56:00'] + $slot);
+        $history = $finished->concat([$next, $active]);
+        $this->assertSame($active, TrainingAttendance::nextTraining($history, '2026-12-14'));
+        $active->scan_out = '2026-12-14 12:00:00';
+        $this->assertSame($next, TrainingAttendance::nextTraining($history, '2026-12-14'));
+    }
+
     public function test_correction_needs_oca_review_and_preserves_qr_time(): void
     {
         $session = (object) ['closed_at' => '2026-12-14 18:00:00', 'starts_at' => '15:00', 'ends_at' => '17:00', 'break_minutes' => 10];

@@ -315,7 +315,8 @@
 
       <!-- STUDENT STIPENDS -->
       <div class="admin-section hidden flex-col gap-5" data-section="training">
-        @include('partials.training_workspace', \App\Services\TrainingAttendance::workspace())
+        @php $trainingData = \App\Services\TrainingAttendance::workspace(); @endphp
+        @include('partials.training_report', $trainingData)
       </div>
       <div class="admin-section finance-workspace hidden flex-col gap-5" data-section="finance">
         @include('partials.admin_finance_policy')
@@ -799,6 +800,14 @@
 
       <!-- EVENTS -->
       <div class="admin-section events-workspace hidden flex-col gap-5" data-section="events">
+        @if (request()->filled('session_id'))
+          <div class="ar-stack ar-training-roster">
+            @include('partials.training_workspace', $trainingData)
+          </div>
+        @endif
+        @foreach ($trainingData['trainingEvents'] as $eventCard)
+          <template id="training-card-{{ $eventCard['trainingId'] }}">@include('partials.training_event_card')</template>
+        @endforeach
         <section class="events-hero admin-page-hero">
           <div class="events-hero-copy admin-page-hero-copy"><span class="events-hero-icon admin-page-hero-icon"><i data-lucide="calendar-range"></i></span><div><span class="events-eyebrow admin-page-eyebrow">Events</span><h2>RSVP &amp; Attendance</h2><p>Plan events, manage RSVP, and validate attendance through manual or QR check-in.</p></div></div>
           <div class="events-hero-actions">
@@ -828,6 +837,7 @@
             <label class="events-search"><i data-lucide="search"></i><span class="sr-only">Search events</span><input type="search" id="eventsSearch" placeholder="Search title, venue, type, or audience&hellip;"></label>
             <div id="eventsFilters" class="events-filters" role="group" aria-label="Filter events">
               <button type="button" class="is-active" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" data-filter="training" aria-pressed="false">Training</button>
               <button type="button" data-filter="active" aria-pressed="false">Active</button>
               <button type="button" data-filter="planning" aria-pressed="false">Planning</button>
               <button type="button" data-filter="closeout" aria-pressed="false">Needs closeout</button>
@@ -1659,20 +1669,30 @@
 <!-- ADD/EDIT EVENT MODAL -->
 <div id="eventModal" class="event-editor-modal hidden fixed inset-0 z-50 items-end sm:items-center justify-center sm:p-4 modal-backdrop-anim">
   <div class="event-editor-panel modal-panel-anim">
-    <header><div class="event-editor-title"><span><i data-lucide="calendar-plus-2"></i></span><div><small>Event operations</small><h3 id="eventModalTitle">Create a new event</h3><p>Define the public schedule, RSVP gates, and expected participation.</p></div></div><button type="button" id="eventModalCloseBtn" class="event-modal-close" aria-label="Close event form"><i data-lucide="x"></i></button></header>
+    <header><div class="event-editor-title"><span><i data-lucide="calendar-plus-2"></i></span><div><small>Event operations</small><h3 id="eventModalTitle">Create a new event</h3><p>Choose Training for group attendance or another event type for public registration.</p></div></div><button type="button" id="eventModalCloseBtn" class="event-modal-close" aria-label="Close event form"><i data-lucide="x"></i></button></header>
     <div class="event-editor-body">
       <input type="hidden" id="eventIdInput">
-      <section class="event-form-section"><div class="event-form-section-heading"><span>01</span><div><strong>Event identity</strong><small>Information displayed on the public events calendar.</small></div></div><div class="event-form-grid">
+      <section class="event-form-section"><div class="event-form-section-heading"><span>01</span><div><strong>Event identity</strong><small>Training events are visible only to the selected group and staff.</small></div></div><div class="event-form-grid">
         <label class="event-form-wide"><span>Event title <em>Required</em></span><input id="eventTitleInput" placeholder="e.g. Cultural Night 2026" class="adm-input modern-input"></label>
-        <label><span>Event type</span><select id="eventTypeInput" class="adm-input modern-input"><?php foreach (['Cultural Night', 'Festival', 'Awards Night', 'Competition', 'Seminar/Workshop', 'Conference', 'Other'] as $t): ?><option><?= e($t) ?></option><?php endforeach; ?></select></label>
+        <label><span>Event type</span><select id="eventTypeInput" class="adm-input modern-input"><?php foreach (['Cultural Night', 'Festival', 'Awards Night', 'Competition', 'Seminar/Workshop', 'Conference', 'Training', 'Other'] as $t): ?><option><?= e($t) ?></option><?php endforeach; ?></select></label>
+        <label class="event-form-wide" data-training-only hidden>
+          <span>Active RPAG group <em>Required</em></span>
+          <select id="eventGroupInput" class="adm-input modern-input">
+            <option value="">{{ $trainingData['groups']->count() ? 'Select a group' : 'No groups with active members' }}</option>
+            @include('partials.training_groups', ['groups' => $trainingData['groups']])
+          </select>
+          <small>Active members are added automatically. No separate registration is needed.</small>
+        </label>
         <label><span>Audience</span><input id="eventAudienceInput" placeholder="e.g. All Students" class="adm-input modern-input"></label>
         <label class="event-form-wide"><span>Public event summary <small>Optional</small></span><textarea id="eventDescriptionInput" rows="3" placeholder="Add only information participants need to know&hellip;" class="adm-input modern-input"></textarea></label>
       </div></section>
       <section class="event-form-section"><div class="event-form-section-heading"><span>02</span><div><strong>Schedule and operating state</strong><small>Time and venue support schedule-conflict detection.</small></div></div><div class="event-form-grid">
         <label><span>Date <em>Required</em></span><input id="eventDateInput" type="date" class="adm-input modern-input"></label>
-        <label><span>Time <small>Optional</small></span><input id="eventTimeInput" type="time" class="adm-input modern-input"></label>
+        <label><span data-event-optional>Time <small>Optional</small></span><span data-training-only hidden>Start (PHT) <em>Required</em></span><input id="eventTimeInput" type="time" class="adm-input modern-input"></label>
+        <label data-training-only hidden><span>End (PHT) <em>Required</em></span><input id="eventEndInput" type="time" class="adm-input modern-input"></label>
+        <label data-training-only hidden><span>Break (minutes)</span><input id="eventBreakInput" type="number" min="0" max="720" value="0" class="adm-input modern-input"></label>
         <label class="event-form-wide"><span>Publish on the calendar <small>Philippine time</small></span><input id="eventPublishAt" type="datetime-local" class="adm-input modern-input"><small>Planning keeps this event private. Choose Upcoming to publish immediately or set a release time.</small></label>
-        <label class="event-form-wide"><span>Location / venue</span><input id="eventLocationInput" placeholder="e.g. OCA Cultural Arts Studio" class="adm-input modern-input"></label>
+        <label class="event-form-wide"><span>Location / venue <em data-training-only hidden>Required</em></span><input id="eventLocationInput" placeholder="e.g. OCA Cultural Arts Studio" class="adm-input modern-input"></label>
         <label><span>Expected attendees</span><input id="eventAttendeesInput" type="number" min="0" placeholder="e.g. 120" class="adm-input modern-input"></label>
         <label><span>Status</span><select id="eventStatusInput" class="adm-input modern-input"><?php foreach (['Planning','Upcoming','Ongoing','Completed','Cancelled'] as $s): ?><option value="{{ $s }}">{{ ['Planning' => 'Planning · Private draft', 'Upcoming' => 'Upcoming · Approved for publication'][$s] ?? $s }}</option><?php endforeach; ?></select></label>
       </div></section>
@@ -1682,7 +1702,7 @@
       </div></section>
       <section class="event-form-section event-outcome-section"><div class="event-form-section-heading"><span>04</span><div><strong>Post-competition outcome</strong><small>Required for completed competitions.</small></div></div><label><span>Result or report reference</span><textarea id="eventResultInput" rows="3" placeholder="e.g. Champion, Folkloric Dance category — official results reference&hellip;" class="adm-input modern-input"></textarea></label><p><i data-lucide="bar-chart-3"></i>Completed competitions, seminars/workshops, and conferences feed QEO Objectives 6&ndash;8.</p></section>
     </div>
-    <footer><div><i data-lucide="info"></i><span>Only <strong>Upcoming</strong> events accept new RSVPs.</span></div><div><button type="button" id="eventCancelBtn" class="event-secondary-btn">Cancel</button><button type="button" id="eventSaveBtn" class="events-primary-btn"><i data-lucide="save"></i><span id="eventSaveLabel">Save event</span></button></div></footer>
+    <footer><div><i data-lucide="info"></i><span id="eventFooterTip">Only Upcoming events accept new RSVPs.</span></div><div><button type="button" id="eventCancelBtn" class="event-secondary-btn">Cancel</button><button type="button" id="eventSaveBtn" class="events-primary-btn"><i data-lucide="save"></i><span id="eventSaveLabel">Save event</span></button></div></footer>
   </div>
 </div>
 
@@ -2204,6 +2224,10 @@ function setSection(sec) {
     window.location.assign(@json(route('admin.dashboard', ['section' => 'student-archive'], false)));
     return;
   }
+  if (sec === 'training' && document.querySelector('[data-attendance-report][data-stale]')) {
+    location.assign(@json(\App\Services\TrainingAttendance::reportUrl($trainingData['training']?->id)));
+    return;
+  }
   var previousSection = state.section;
   if (sec === 'events' || previousSection === 'events') {
     var nextPath = sec === 'events' ? adminEventsPath : adminDashboardPath;
@@ -2277,6 +2301,7 @@ document.addEventListener('click', function (event) { var link = event.target.cl
 document.querySelectorAll('.admin-mobile-nav-btn').forEach(function (b) { b.addEventListener('click', function () { setSection(b.dataset.sec); }); });
 document.querySelectorAll('.admin-module-btn, .admin-module-jump').forEach(function (b) { b.addEventListener('click', function () { state.module = b.dataset.module; setSection('applications'); }); });
 // Initial section navigation can render Events before the module setup below.
+var TRAINING_EVENTS = @json($trainingData['trainingEvents']);
 var EVENT_FILTER = 'all';
 var dashboardQuery = new URLSearchParams(window.location.search);
 var requestedEquipmentView = dashboardQuery.get('equipment_view');
@@ -5952,10 +5977,11 @@ function eventCheckinIsOpen(ev) {
   return eventFilterGroup(ev) === 'active';
 }
 function updateEventSummary() {
-  document.getElementById('eventsTotalCount').textContent = EVENTS.length;
-  document.getElementById('eventsActiveCount').textContent = EVENTS.filter(function (ev) { return eventFilterGroup(ev) === 'active'; }).length;
+  var allEvents = TRAINING_EVENTS.concat(EVENTS);
+  document.getElementById('eventsTotalCount').textContent = allEvents.length;
+  document.getElementById('eventsActiveCount').textContent = allEvents.filter(function (ev) { return eventFilterGroup(ev) === 'active'; }).length;
   document.getElementById('eventsRsvpCount').textContent = EVENTS.reduce(function (total, ev) { return total + ev.registrations.filter(function (registration) { return registration.status === 'Registered' || registration.status === 'Attended'; }).length; }, 0);
-  document.getElementById('eventsAttendedCount').textContent = EVENTS.reduce(function (total, ev) { return total + eventStatusCount(ev, 'Attended'); }, 0);
+  document.getElementById('eventsAttendedCount').textContent = allEvents.reduce(function (total, ev) { return total + (ev.trainingId ? ev.attended : eventStatusCount(ev, 'Attended')); }, 0);
 }
 function eventWorkflowHtml(ev) {
   var active = eventStage(ev.status);
@@ -5969,15 +5995,18 @@ function eventWorkflowHtml(ev) {
 function renderEvents() {
   var grid = document.getElementById('eventsGrid');
   var query = document.getElementById('eventsSearch').value.toLocaleLowerCase().trim();
-  var visible = EVENTS.filter(function (ev) {
+  var records = TRAINING_EVENTS.filter(function (ev) { return ev.status !== 'Completed'; })
+    .concat(EVENTS, TRAINING_EVENTS.filter(function (ev) { return ev.status === 'Completed'; }));
+  var visible = records.filter(function (ev) {
     var text = [ev.title, ev.eventType, ev.location, ev.audience, ev.status,
       eventFilterGroup(ev) === 'closeout' ? 'Needs closeout' : ''].join(' ').toLocaleLowerCase();
-    return (!query || text.indexOf(query) !== -1) && (EVENT_FILTER === 'all' || eventFilterGroup(ev) === EVENT_FILTER);
+    return (!query || text.indexOf(query) !== -1) && (EVENT_FILTER === 'all' || (EVENT_FILTER === 'training' && ev.trainingId) || eventFilterGroup(ev) === EVENT_FILTER);
   });
-  document.getElementById('eventsResultCount').textContent = visible.length + ' of ' + EVENTS.length + ' event' + (EVENTS.length === 1 ? '' : 's');
+  document.getElementById('eventsResultCount').textContent = visible.length + ' of ' + records.length + ' event' + (records.length === 1 ? '' : 's');
   updateEventSummary();
   if (!visible.length) { grid.innerHTML = '<div class="events-empty"><span><i data-lucide="calendar-x-2"></i></span><strong>No matching event records</strong><p>Try another keyword or change the status filter.</p></div>'; lucide.createIcons(); return; }
   grid.innerHTML = visible.map(function (ev) {
+    if (ev.trainingId) return document.getElementById('training-card-' + ev.trainingId).innerHTML;
     var rosterCount = String(ev.registrations.length);
     if (ev.practiceRosterUrl) rosterCount += ' official';
     var date = new Date(ev.rawDate + 'T00:00:00');
@@ -6037,11 +6066,33 @@ function configureEventStatusOptions(currentStatus) {
     option.hidden = allowed.indexOf(option.value) === -1;
   });
 }
+function syncTrainingFields() {
+  var type = document.getElementById('eventTypeInput');
+  var editing = !!document.getElementById('eventIdInput').value;
+  var training = !editing && type.value === 'Training';
+  Array.from(type.options).forEach(function (option) {
+    if (option.value === 'Training') option.disabled = editing;
+  });
+  eventModal.querySelectorAll('[data-training-only]').forEach(function (field) { field.hidden = !training; });
+  ['eventAudienceInput', 'eventDescriptionInput', 'eventPublishAt', 'eventAttendeesInput', 'eventStatusInput'].forEach(function (id) {
+    document.getElementById(id).closest('label').hidden = training;
+  });
+  document.getElementById('eventRequiresTravelInput').closest('section').hidden = training;
+  eventModal.querySelector('.event-outcome-section').hidden = training;
+  eventModal.querySelector('[data-event-optional]').hidden = training;
+  document.getElementById('eventSaveLabel').textContent = editing ? 'Save changes' : training ? 'Create training & roster' : 'Save event';
+  document.getElementById('eventFooterTip').textContent = training ? 'Members show their QR at time in and time out.' : 'Only Upcoming events accept new RSVPs.';
+}
+document.getElementById('eventTypeInput').addEventListener('change', syncTrainingFields);
 document.getElementById('addEventBtn')?.addEventListener('click', function () {
   document.getElementById('eventModalTitle').textContent = 'Create a new event';
   document.getElementById('eventSaveLabel').textContent = 'Save event';
   document.getElementById('eventIdInput').value = ''; document.getElementById('eventTitleInput').value = ''; document.getElementById('eventDateInput').value = '';
   document.getElementById('eventTypeInput').value = 'Cultural Night';
+  document.getElementById('eventGroupInput').value = '';
+  document.getElementById('eventEndInput').value = '';
+  document.getElementById('eventBreakInput').value = '0';
+  syncTrainingFields();
   document.getElementById('eventAudienceInput').value = 'All Students'; document.getElementById('eventDescriptionInput').value = '';
   document.getElementById('eventPublishAt').value = '';
   document.getElementById('eventTimeInput').value = ''; document.getElementById('eventLocationInput').value = ''; document.getElementById('eventAttendeesInput').value = ''; configureEventStatusOptions(null); document.getElementById('eventStatusInput').value = 'Planning';
@@ -6058,6 +6109,7 @@ function openEditEvent(id) {
   document.getElementById('eventIdInput').value = ev.id;
   document.getElementById('eventTitleInput').value = ev.title;
   document.getElementById('eventTypeInput').value = ev.eventType || 'Cultural Night';
+  syncTrainingFields();
   document.getElementById('eventAudienceInput').value = ev.audience || '';
   document.getElementById('eventDescriptionInput').value = ev.description || '';
   document.getElementById('eventDateInput').value = ev.rawDate;
@@ -6097,10 +6149,26 @@ document.getElementById('eventSaveBtn').addEventListener('click', function () {
     showToast('Record the post-competition result before marking this event Completed.', 'error'); return;
   }
   button.disabled = true;
-  fetch(APP_URL + '/admin/events/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  var endpoint = APP_URL + '/admin/events/save';
+  if (!id && payload.event_type === 'Training') {
+    endpoint = @json(route('training.create'));
+    payload = {
+      _token: @json(csrf_token()), title: title, session_date: date,
+      group: document.getElementById('eventGroupInput').value, venue: payload.location,
+      starts_at: payload.time, ends_at: document.getElementById('eventEndInput').value,
+      break_minutes: document.getElementById('eventBreakInput').value
+    };
+    if (!payload.group || !payload.venue || !payload.starts_at || !payload.ends_at) {
+      showToast('Select a group and enter the start, end and venue.', 'error');
+      button.disabled = false;
+      return;
+    }
+  }
+  fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(payload) })
     .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
     .then(function (res) {
-      if (!res.ok) { showToast(res.data.error || 'Failed to save event.', 'error'); button.disabled = false; return; }
+      if (!res.ok) { showToast(res.data.error || res.data.message || 'Failed to save event.', 'error'); button.disabled = false; return; }
+      if (res.data.redirect) { window.location.assign(res.data.redirect); return; }
       var formatted = new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       if (id) {
         var ev = EVENTS.find(function (e) { return e.id === id; });

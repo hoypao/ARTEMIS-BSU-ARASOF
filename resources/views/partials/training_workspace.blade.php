@@ -6,52 +6,19 @@
   <header class="ar-head">
     <div class="ar-check">
       <span class="ar-icon"><i data-lucide="scan-line"></i></span>
-      <div><small>{{ $isOca ? 'People & support' : 'Trainer records' }}</small>
-        <h2 id="trainingHeading">Training attendance</h2>
-        <p>Scan each member’s personal QR at arrival and departure. All active group members are included, even without a stipend application.</p>
+      <div><small>Events · Training</small>
+        <h2 id="trainingHeading">Manage roster</h2>
+        <p>{{ $training ? ($closed ? 'Check attendance and resolve missing scans before verifying hours.' : 'Scan each member’s personal QR at time in and time out. Close the training to mark absences.') : 'Training unavailable or outside your assigned groups.' }}</p>
       </div>
     </div>
-    @if ($groups->isNotEmpty())
-      <button type="button" class="ar-btn" data-toggle-session aria-expanded="{{ $sessions->isEmpty() ? 'true' : 'false' }}" aria-controls="newTraining"><i data-lucide="calendar-plus"></i> New session</button>
-    @endif
+    <div class="ar-actions">
+      <a class="ar-btn soft" href="{{ \App\Services\TrainingAttendance::url() }}"><i data-lucide="arrow-left"></i> All events</a>
+      @if ($training)
+        <a class="ar-btn" href="{{ \App\Services\TrainingAttendance::reportUrl($training->id) }}">View report <i data-lucide="arrow-right"></i></a>
+      @endif
+    </div>
   </header>
   @if (session('training_success'))<div class="ar-note good" role="status">{{ session('training_success') }}</div>@endif
-  @if ($groups->isNotEmpty())
-    <form class="ar-inset ar-stack" method="post" id="newTraining" action="{{ route('training.create') }}" @if ($sessions->isNotEmpty()) hidden @endif>
-      @csrf
-      <div class="ar-fields">
-        <label>Training title<input name="title" maxlength="120" placeholder="Session name" required></label>
-        <label>Venue<input name="venue" maxlength="160" placeholder="Room or location" required></label>
-      </div>
-      <label>Active RPAG group
-        <select name="group" required>
-          <option value="">Select a roster</option>
-          @foreach ($groups as $key => $group)
-            <option value="{{ $key }}">{{ $group->troupe_name }} · {{ $group->trainer_id ? $group->first_name.' '.$group->last_name : 'OCA managed' }} · {{ $group->member_count }} member(s)</option>
-          @endforeach
-        </select>
-      </label>
-      <div class="ar-fields schedule">
-        <label>Session date<input type="date" name="session_date" required value="{{ today()->toDateString() }}"></label>
-        <label>Start (PHT)<input type="time" name="starts_at" required></label>
-        <label>End (PHT)<input type="time" name="ends_at" required></label>
-        <label>Break (min)<input type="number" min="0" max="720" name="break_minutes" value="0" required></label>
-      </div>
-      <div class="ar-actions"><button class="ar-btn">Create session and roster</button><p>Includes current active members of this group only.</p></div>
-    </form>
-  @else
-    <p class="ar-note">No active group assigned. OCA can check trainer assignments in RPAG Members &amp; Talent.</p>
-  @endif
-  @if ($sessions->isNotEmpty())
-    <label>Session roster
-      <select data-session-select>
-        @if (!$training)<option value="">Choose an available session</option>@endif
-        @foreach ($sessions as $item)
-          <option value="{{ \App\Services\TrainingAttendance::url($item->id) }}" @selected($training?->id === $item->id)>#{{ $item->id }} · {{ format_date($item->session_date) }} · {{ $item->title }} · {{ $item->troupe_name }} · {{ $item->closed_at ? 'Closed' : 'Open' }}</option>
-        @endforeach
-      </select>
-    </label>
-  @endif
 </section>
 @if ($training)
   @php($updateUrl = route('training.update', $training->id))
@@ -62,7 +29,7 @@
     <div><span>Excused</span><strong>{{ $roster->where('label', 'Excused')->count() }}</strong></div>
     <div><span>Check records</span><strong data-review>{{ $roster->where('tone', 'wait')->count() }}</strong></div>
   </div>
-  <div class="ar-panel ar-columns">
+  <div class="ar-panel ar-columns ar-roster-layout">
     <section class="ar-box" aria-label="Current session">
       <header class="ar-head">
         <div><small>Session #{{ $training->id }} · {{ $training->troupe_name }}</small><h3>{{ $training->title }}</h3>
