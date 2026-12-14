@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Services\AuditionIntelligenceService;
 use App\Services\DanceRhythmEvidence;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Mockery;
 use Tests\TestCase;
 
@@ -12,6 +13,18 @@ class AuditionWorkerTest extends TestCase
 {
     private const API = '/admin/audition-worker/';
     private const LEASE = '1234567890abcdef1234567890abcdef';
+
+    public function test_empty_preview_cannot_accidentally_start_the_live_queue(): void
+    {
+        $this->app['env'] = 'local';
+        Http::fake();
+        foreach (['artemis:hostinger-worker --preview', 'artemis:hostinger-worker --preview='] as $command) {
+            $this->artisan($command)
+                ->expectsOutput('Enter an application code for a read-only preview.')
+                ->assertFailed();
+        }
+        Http::assertNothingSent();
+    }
 
     public function test_anonymous_and_non_oca_requests_cannot_claim_jobs(): void
     {

@@ -19,7 +19,7 @@ final class HostingerAuditionWorker extends Command
     protected $signature = 'artemis:hostinger-worker
         {--once : Check the queue once and exit}
         {--verify-files : Compare hosted application and appeal files against the local source}
-        {--preview= : Analyze one existing audition without saving or changing its evaluation}';
+        {--preview= : Analyze one existing audition without saving, then exit without taking queued work}';
 
     protected $description = 'Score pending online ARTEMIS auditions on this laptop';
 
@@ -35,6 +35,11 @@ final class HostingerAuditionWorker extends Command
             $this->error('Run this command interactively on the ARTEMIS laptop.');
             return self::FAILURE;
         }
+        $preview = $this->option('preview');
+        if ($this->input->hasParameterOption('--preview') && trim((string) $preview) === '') {
+            $this->error('Enter an application code for a read-only preview.');
+            return self::FAILURE;
+        }
 
         config([
             'artemis.audition_intelligence.video_ai_provider' => 'ollama',
@@ -48,12 +53,13 @@ final class HostingerAuditionWorker extends Command
             if ($this->option('verify-files')) {
                 $this->verifyFiles();
             }
-            $preview = $this->option('preview');
-            if ($preview) {
-                $this->process($this->post('preview', ['application' => $preview])->json(), $intelligence);
-                if ($this->option('once')) {
-                    return self::SUCCESS;
+            if ($preview !== null) {
+                $task = $this->post('preview', ['application' => trim($preview)])->json();
+                if (($task['preview'] ?? null) !== true) {
+                    throw new RuntimeException('The portal did not confirm read-only preview mode.');
                 }
+                $this->process($task, $intelligence);
+                return self::SUCCESS;
             }
             $this->info('Keep this window open. Ctrl+C stops the worker.');
             $ready = false;

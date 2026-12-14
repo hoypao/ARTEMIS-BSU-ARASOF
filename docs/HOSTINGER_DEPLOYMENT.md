@@ -6,7 +6,8 @@ Push or merge a reviewed change to `main` in `hoypao/ARTEMIS-BSU-ARASOF`. A loca
 
 1. Open [Build ARTEMIS for Hostinger](https://github.com/hoypao/ARTEMIS-BSU-ARASOF/actions/workflows/hostinger.yml) and select the run for the commit. The build checks PHP syntax, runs the unit suite, compiles assets and tests the package against isolated files.
 2. After the publish job succeeds, the rolling [hostinger-channel release](https://github.com/hoypao/ARTEMIS-BSU-ARASOF/releases/tag/hostinger-channel) holds the latest code. Read the commit from `release.json`. The tag itself stays on the first build. GitHub success confirms publication only.
-3. Hostinger checks once per minute. In the private domain folder alongside `public_html`, the file `.artemis-deploy/current.json` records the installed commit and build. Compare the commit with GitHub. In hPanel under **Advanced → Cron Jobs**, find **artemis-deploy.php** and check **View Output** for errors. An unchanged release is silent.
+3. Hostinger checks once per minute. After the installation, open the [deployed build identifier](https://artemis-portal.online/build/artemis-release.json) with site access. Match both the build number and commit to the GitHub release. Refresh the page without cache if an earlier build is still shown. The identifier confirms delivery of that asset. Check the changed pages separately.
+4. In the private domain folder alongside `public_html`, the file `.artemis-deploy/current.json` records the last successful installation. In hPanel under **Advanced → Cron Jobs**, find **artemis-deploy.php** and check **View Output** for errors. An unchanged release is silent.
 
 ## What changes
 

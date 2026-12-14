@@ -29,6 +29,11 @@ foreach (explode("\0", rtrim($tracked, "\0")) as $file) {
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator('public/build', FilesystemIterator::SKIP_DOTS)) as $file) {
     $add(str_replace('\\', '/', $file->getPathname()));
 }
+// Publish only the two public GitHub identifiers so the protected site can be
+// checked from a browser without opening hPanel or exposing the private manifest.
+ensure($zip->addFromString('public_html/build/artemis-release.json',
+    json_encode(['build' => $build, 'commit' => $commit], JSON_THROW_ON_ERROR)."\n"),
+    'Cannot include the deployed build identifier.');
 ensure($zip->close() && filesize('dist/portal.zip') <= MAX_PACKAGE, 'Archive size exceeds allowed limit.');
 $info = [
     'format' => 1, 'build' => $build, 'commit' => $commit,

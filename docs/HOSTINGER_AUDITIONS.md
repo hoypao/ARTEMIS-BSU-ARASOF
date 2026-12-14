@@ -9,14 +9,15 @@
 
 ## Checking a deployment
 
-Run these commands from the project folder in PowerShell. Use the preview flag with an existing, consented dance application. The first command rechecks the hosted video without writing a rating or consuming a new submission. The second also compares the hosted documents and profile photo to the local files, which requires the local database.
+Run these commands from the project folder in PowerShell. Enter the code of an existing, consented dance application. Preview exits after that one video, even if you omit `--once`. It leaves the queue, stored AI ratings and trainer evaluations unchanged. The second command also compares hosted documents and profile photos to local files, which requires the local database.
 
 ```powershell
-.\start-hostinger-ai.bat --preview=APP-2026-037 --once
-.\start-hostinger-ai.bat --verify-files --preview=APP-2026-037 --once
+$code = Read-Host "Consented application code"
+.\start-hostinger-ai.bat --preview=$code --once
+.\start-hostinger-ai.bat --verify-files --preview=$code --once
 ```
 
-Check `storage/logs/hostinger-auditions.log` for sign-in, file checks and score totals. A complete dance result has Timing, Technique, Coordination, Musicality and Stage Presence. When a criterion lacks supported observations the trainer reviews it. The worker never submits the trainer's evaluation or the OCA decision. Scores are advisory and can vary between runs.
+Check `storage/logs/hostinger-auditions.log` for sign-in, file checks and score totals. Timing, Technique, Coordination, Musicality and Stage Presence each carry 20 points. A complete, current dance assessment can satisfy evaluation. Missing evidence leaves the total blank. OCA can retry eligible failures. The worker never submits the trainer's evaluation or the OCA decision. Scores can vary between runs.
 
 ## Hosting requirements
 

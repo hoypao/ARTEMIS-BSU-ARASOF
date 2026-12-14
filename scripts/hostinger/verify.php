@@ -72,6 +72,8 @@ try {
         'Code did not install.');
     ensure(is_file("$root/public_html/build/manifest.json") && is_file("$root/artemis/app/Http/Controllers/AuditionWorkerController.php"),
         'Missing application or public files.');
+    $version = json_decode(file_get_contents("$root/public_html/build/artemis-release.json"), true, 8, JSON_THROW_ON_ERROR);
+    ensure($version === ['build' => $info['build'], 'commit' => $info['commit']], 'Installed build identifier differs from the release.');
     ensure(installCode($root, "$root/stage", $archive, $info) === 0, 'Repeated release changed files.');
     if (PHP_OS_FAMILY !== 'Windows') {
         ensure(symlink("$root/public_html/uploads", "$root/public_html/assets/redirect"), 'Cannot check symlink protection.');
