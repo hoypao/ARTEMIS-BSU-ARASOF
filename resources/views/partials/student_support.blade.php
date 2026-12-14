@@ -2,6 +2,7 @@
   <x-slot:heading>Your support &amp; <span>benefits</span></x-slot:heading>
 </x-student-workspace-banner>
 
+<button type="button" class="ar-benefit-link" data-tab-link="profile" data-jump="myEligibility">Check my personal eligibility <i data-lucide="arrow-right"></i></button>
 @include('partials.student_granted_benefits')
 @include('partials.student_benefits_guide')
 
@@ -74,7 +75,7 @@
 
     <section class="student-surface-card">
       <header>
-        <div><small>COMPETITION CONTINUITY</small><h3>Class excuse requests</h3></div>
+        <div><small>COMPETITION CONTINUITY</small><h3 id="myClassRequests" tabindex="-1">Class excuse requests</h3></div>
         <span class="student-count-pill"><?= count($excuseLetterRequests) ?> request<?= count($excuseLetterRequests) === 1 ? '' : 's' ?></span>
       </header>
       <div class="student-guidance-note">

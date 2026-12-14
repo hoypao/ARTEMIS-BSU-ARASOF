@@ -13,6 +13,8 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SpartanController;
 use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\StudentArchiveController;
+use App\Http\Controllers\StipendBudgetController;
+use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrackController;
 use App\Http\Controllers\AdmissionAppealController;
 use App\Http\Controllers\FacultyComplianceController;
@@ -100,6 +102,10 @@ Route::middleware('role:student,admin')->group(function () {
         ->whereNumber('requestId')->name('academic.excuse.show');
 });
 Route::middleware('role:trainer,admin')->group(function () {
+    Route::post('/training', [TrainingController::class, 'create'])->name('training.create');
+    Route::post('/training/{id}/scan', [TrainingController::class, 'scan'])->whereNumber('id')->name('training.scan');
+    Route::post('/training/{id}', [TrainingController::class, 'update'])->whereNumber('id')->name('training.update');
+    Route::get('/training/{id}/sheet', [TrainingController::class, 'sheet'])->whereNumber('id')->name('training.sheet');
     Route::get('/trainer/documents/{documentId}', [FinanceWorkflowController::class, 'viewTrainerDocument'])
         ->whereNumber('documentId')->name('trainer.documents.view');
 });
@@ -131,6 +137,7 @@ Route::middleware(['role:admin', 'throttle:30,1'])->prefix('admin/audition-worke
 
 Route::middleware('role:admin')->group(function () {
     Route::get('/admin/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+    Route::post('/admin/stipend-budget', [StipendBudgetController::class, 'store'])->name('admin.stipend-budget');
     Route::post('/admin/student-archive', [StudentArchiveController::class, 'update'])->name('admin.student-archive.update');
     Route::get('/admin/events', [AdminDashboardController::class, 'index'])->name('admin.events.index');
     Route::get('/admin/dashboard/attention', [AdminDashboardController::class, 'attention'])->name('admin.dashboard.attention');

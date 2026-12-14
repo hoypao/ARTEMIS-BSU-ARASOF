@@ -5,7 +5,7 @@
       <div>
         <span class="admin-page-eyebrow">Quality &amp; records</span>
         <h2>Student Archive</h2>
-        <p>Review expired SR codes and manage archived student records.</p>
+        <p>Check inactive accounts, confirm graduation and keep each student’s history.</p>
       </div>
     </div>
     <div class="admin-page-hero-side">
@@ -58,12 +58,13 @@
             <input type="hidden" name="sr_code" value="{{ $archiveStudent->id_number }}">
             <input type="hidden" name="student_id" value="{{ $archiveStudent->user_id }}">
             @if ($archiveStudent->graduation_archived_at)
+              <p>Restoring keeps the previous account status ({{ $archiveStudent->status }}).</p>
               <p>Archived {{ format_date($archiveStudent->graduation_archived_at, 'M j, Y · g:i A') }} @if ($archiveStudent->archived_by) by {{ $archiveStudent->archived_by }} @endif</p>
               <button class="admin-page-primary-action" type="submit" name="action" value="restore"><i data-lucide="archive-restore" aria-hidden="true"></i> Restore student</button>
             @else
-              <p>Archiving closes the student’s portal access and removes them from active application and RPAG lists.</p>
+              <p>{{ $archiveStudent->status === 'inactive' ? 'Inactive account.' : 'This account is active.' }} An expired SR code alone does not confirm graduation. Archiving closes portal access and keeps all records.</p>
               <label class="student-archive-confirm">
-                <input type="checkbox" name="confirm_graduation" value="1" required> I confirm this student has graduated.
+                <input type="checkbox" name="confirm_graduation" value="1" required> I verified graduation against the official record.
               </label>
               <button class="admin-page-primary-action" type="submit" name="action" value="archive"><i data-lucide="archive" aria-hidden="true"></i> Archive student</button>
             @endif
@@ -80,11 +81,12 @@
           <header class="student-archive-panel-heading">
             <div>
               <span class="student-archive-kicker">{{ $archiveStudent->id_number }}</span>
-              <h3 id="studentArchiveHistoryTitle">Archived records</h3>
+              <h3 id="studentArchiveHistoryTitle">{{ $archiveStudent->graduation_archived_at ? 'Archived records' : 'Student history' }}</h3>
               <p>{{ $archiveStudent->first_name }} {{ $archiveStudent->last_name }}</p>
             </div>
           </header>
           <div class="student-archive-history">
+            @include('partials.archive_activity')
             <details open>
               <summary><i data-lucide="files" aria-hidden="true"></i><span>Applications and evidence</span><span class="student-archive-pill">{{ $archiveRecords['applications']->count() }}</span><i data-lucide="chevron-down" aria-hidden="true"></i></summary>
               <ul class="student-archive-history-list">
@@ -158,7 +160,7 @@
         <header class="student-archive-panel-heading">
           <div>
             <span class="student-archive-kicker">Archive register</span>
-            <h3 id="studentArchiveDirectoryTitle">{{ $archiveFilter === 'archived' ? 'Archived students' : 'Expired SR codes' }}</h3>
+            <h3 id="studentArchiveDirectoryTitle">{{ match ($archiveFilter) { 'archived' => 'Archived students', 'inactive' => 'Inactive students', default => 'Expired SR codes' } }}</h3>
             @if ($archiveFilter === 'expired')
               <p>Inactive student accounts only.</p>
             @endif
@@ -166,7 +168,7 @@
           <span class="student-archive-pill">{{ $archiveDirectory->count() }} {{ Str::plural('record', $archiveDirectory->count()) }}{{ $archiveDirectory->hasPages() ? ' on this page' : '' }}</span>
         </header>
         <nav class="student-archive-filters" aria-label="Archive register views">
-          @foreach (['expired' => 'Expired SR codes', 'archived' => 'Archived students'] as $filter => $label)
+          @foreach (['expired' => 'Expired SR codes', 'inactive' => 'All inactive', 'archived' => 'Archived students'] as $filter => $label)
             <a href="{{ route('admin.dashboard', ['section' => 'student-archive', 'sr_code' => $srCode, 'archive_filter' => $filter]) }}"
                @if ($archiveFilter === $filter) aria-current="page" @endif>{{ $label }}</a>
           @endforeach
@@ -181,6 +183,9 @@
             @elseif ($archiveFilter === 'archived')
               <h4>No archived students yet</h4>
               <p>Use the SR code lookup to find a graduate and confirm their record.</p>
+            @elseif ($archiveFilter === 'inactive')
+              <h4>No inactive students awaiting review</h4>
+              <p>Archived graduates are listed under Archived students.</p>
             @else
               <h4>No inactive students with expired SR codes</h4>
               <p>Use the SR code lookup to find a specific student.</p>
@@ -197,6 +202,8 @@
                   <span class="student-archive-name"><strong>{{ $record->first_name }} {{ $record->last_name }}</strong><small>{{ $record->id_number }} @if ($record->course) · {{ $record->course }} @endif</small></span>
                   @if ($archiveFilter === 'archived')
                     <span class="student-archive-date"><small>Date archived</small><strong>{{ format_date($record->graduation_archived_at) }}</strong></span>
+                  @elseif ($archiveFilter === 'inactive')
+                    <span class="student-archive-date"><small>Account</small><strong>Inactive</strong></span>
                   @else
                     <span class="student-archive-date"><small>Expired in</small><strong>{{ \App\Support\StudentSrCode::expiryYear($record->id_number) }}</strong></span>
                   @endif

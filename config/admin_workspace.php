@@ -14,6 +14,7 @@ return [
         ['label' => 'People & support', 'icon' => 'users', 'items' => [
             ['key' => 'trainers', 'label' => 'Trainers', 'icon' => 'graduation-cap', 'purpose' => 'Trainer qualifications, contracts and honoraria'],
             ['key' => 'academic', 'label' => 'Academic Support', 'icon' => 'book-open-check', 'purpose' => 'Class excuses, grade monitoring and mentorship'],
+            ['key' => 'training', 'label' => 'Training Attendance', 'icon' => 'scan-line', 'purpose' => 'Session rosters, QR scans and verified training hours'],
             ['key' => 'finance', 'label' => 'Student Stipends', 'icon' => 'hand-coins', 'purpose' => 'Verified attendance and stipend release records'],
         ]],
         ['label' => 'Office operations', 'icon' => 'briefcase-business', 'items' => [

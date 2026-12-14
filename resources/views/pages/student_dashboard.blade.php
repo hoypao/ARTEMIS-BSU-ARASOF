@@ -42,6 +42,8 @@
   .dash-input:focus { border-color:#B11226; }
 
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/student-records.css') }}?v={{ filemtime(public_path('assets/css/student-records.css')) }}">
+<script defer src="{{ asset('assets/js/student-records.js') }}?v={{ filemtime(public_path('assets/js/student-records.js')) }}"></script>
 </head>
 <body class="student-liquid" data-notification-scope="student:<?= (int) (current_user()['user_id'] ?? 0) ?>">
 @include('partials.loading_screen')
@@ -296,6 +298,7 @@
       <!-- PROFILE TAB -->
       <div class="tab-panel hidden flex-col gap-4 sm:gap-5" data-panel="profile">
         @include('partials.student_profile')
+        @include('partials.student_eligibility')
         <a href="<?= e(APP_URL) ?>" class="student-text-action lg:hidden"><i data-lucide="house"></i> Back to Home</a>
       </div>
     </main>

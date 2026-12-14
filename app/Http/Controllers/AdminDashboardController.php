@@ -115,7 +115,7 @@ class AdminDashboardController extends Controller
         $srCode = is_string($input) ? mb_substr(trim($input), 0, 100) : '';
         $srCodeYear = now()->year;
         $students = DB::table('users as u')->where('u.role', 'student')
-            ->select('u.user_id', 'u.id_number', 'u.first_name', 'u.last_name', 'u.course', 'u.graduation_archived_at');
+            ->select('u.user_id', 'u.id_number', 'u.first_name', 'u.last_name', 'u.course', 'u.graduation_archived_at', 'u.status');
         $archiveStudent = $srCode !== '' && mb_strlen($srCode) <= 20
             ? (clone $students)->where('u.id_number', $srCode)
                 ->leftJoin('users as officer', 'officer.user_id', '=', 'u.graduation_archived_by')
@@ -124,11 +124,14 @@ class AdminDashboardController extends Controller
         $srCodeExpiry = StudentSrCode::expiryYear($archiveStudent?->id_number);
         $archiveFilter = match ($request->query('archive_filter')) {
             'expired' => 'expired',
+            'inactive' => 'inactive',
             'archived' => 'archived',
             default => $archiveStudent?->graduation_archived_at ? 'archived' : 'expired',
         };
         if ($archiveFilter === 'archived') {
             $students->whereNotNull('u.graduation_archived_at')->orderByDesc('u.graduation_archived_at');
+        } elseif ($archiveFilter === 'inactive') {
+            $students->where('u.status', 'inactive')->whereNull('u.graduation_archived_at')->orderBy('u.last_name');
         } else {
             $students->where('u.status', 'inactive')->whereNull('u.graduation_archived_at')
                 ->whereRaw('u.id_number REGEXP ?', ['^'.StudentSrCode::PATTERN.'$'])
@@ -140,10 +143,20 @@ class AdminDashboardController extends Controller
             ->appends(['section' => 'student-archive', 'sr_code' => $srCode, 'archive_filter' => $archiveFilter]);
         $archiveRecords = [];
 
-        if ($archiveStudent?->graduation_archived_at) {
+        if ($archiveStudent) {
             $connection = DB::connection();
             $studentId = $archiveStudent->user_id;
             $archiveRecords = [
+                'training' => \App\Services\TrainingAttendance::history($studentId),
+                'payments' => $connection->table('stipend_disbursements as d')
+                    ->join('applications as a', 'a.application_id', '=', 'd.application_id')->where('a.user_id', $studentId)
+                    ->latest('d.payment_date')->get(['a.application_code', 'd.status', 'd.payment_reference',
+                        'd.payment_date', 'd.verified_hours', 'd.computed_amount']),
+                'actions' => \Illuminate\Support\Facades\Schema::hasTable('student_archive_actions')
+                    ? $connection->table('student_archive_actions as h')->where('h.user_id', $studentId)
+                        ->leftJoin('users as o', 'o.user_id', '=', 'h.officer_id')->latest('h.id')
+                        ->get(['h.action', 'h.recorded_at', 'o.first_name', 'o.last_name'])
+                    : collect(),
                 'applications' => $connection->table('applications as a')->where('a.user_id', $studentId)
                     ->join('application_types as t', 't.type_id', '=', 'a.type_id')
                     ->leftJoin('application_decision_records as d', 'd.application_id', '=', 'a.application_id')

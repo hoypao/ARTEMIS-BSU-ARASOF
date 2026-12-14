@@ -3,6 +3,8 @@
   <div class="admin-page-hero-side"><i data-lucide="shield-check"></i><span><strong>This is an allowance, not a student payment</strong>ARTEMIS calculates only from OCA-verified participation.</span></div>
 </section>
 
+@include('partials.stipend_budget', \App\Services\StipendBudget::report(request()->integer('budget_year', now()->year)))
+
 <section class="finance-metrics">
   <article><span class="is-blue"><i data-lucide="files"></i></span><div><strong><?= count($stipendApplications) ?></strong><small>Stipend applications</small></div></article>
   <article><span class="is-amber"><i data-lucide="search-check"></i></span><div><strong><?= count(array_filter($stipendApplications, fn ($row) => in_array(($row['disbursement_status'] ?? 'Evidence Review'), ['Evidence Review','Returned'], true))) ?></strong><small>Evidence review</small></div></article>
@@ -44,6 +46,23 @@
       <a class="event-secondary-btn" href="{{ $trainerSubmittedAttendance->url(1) }}">First page</a>
     @endif
   </div>
+  @php($verifiedSessions = \App\Services\TrainingAttendance::verifiedForClaims(array_unique(array_column($stipendApplications, 'user_id'))))
+  @if ($verifiedSessions->isNotEmpty())
+    <details class="ar-panel ar-disclosure">
+      <summary>Check verified training hours by student</summary>
+      <p>Compare the dates and certified sheet with the claim. Only enter qualifying time once, even when a trainer also submitted a report.</p>
+      @foreach (collect($stipendApplications)->unique('user_id') as $claim)
+        @foreach ($verifiedSessions->get($claim['user_id'], []) as $record)
+          <div class="ar-line">
+            <div><strong>{{ $claim['student_name'] }} · {{ $claim['id_number'] }}</strong>
+              <p>{{ format_date($record->session_date) }} · {{ $record->title }} · {{ $record->minutes }} min verified</p>
+            </div>
+            <a class="ar-btn soft" href="{{ \App\Services\TrainingAttendance::url($record->session_id) }}">Session #{{ $record->session_id }}</a>
+          </div>
+        @endforeach
+      @endforeach
+    </details>
+  @endif
   <form method="POST" action="<?= e(route('admin.finance.stipend-attendance')) ?>" class="finance-stipend-form" data-hourly-rate="60">
     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
     <label>Stipend application<select name="application_id" required><option value="">Select application...</option><?php foreach ($stipendApplications as $application): if ($application['disbursement_status'] === 'Released') continue; ?><option value="<?= (int) $application['application_id'] ?>"><?= e($application['application_code'].' · '.$application['student_name']) ?></option><?php endforeach; ?></select></label>

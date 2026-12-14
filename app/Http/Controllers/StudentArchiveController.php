@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\StudentRecordsSchema;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,11 +22,21 @@ class StudentArchiveController extends Controller
         $archive = $data['action'] === 'archive';
         $student = DB::table('users')->where('role', 'student')
             ->where('user_id', $data['student_id'])->where('id_number', $data['sr_code']);
-        $changed = ($archive ? $student->whereNull('graduation_archived_at') : $student->whereNotNull('graduation_archived_at'))
-            ->update([
-                'graduation_archived_at' => $archive ? now() : null,
-                'graduation_archived_by' => $archive ? current_user()['user_id'] : null,
-            ]);
+        StudentRecordsSchema::archive();
+        $changed = DB::transaction(function () use ($archive, $student, $data) {
+            $changed = ($archive ? $student->whereNull('graduation_archived_at') : $student->whereNotNull('graduation_archived_at'))
+                ->update([
+                    'graduation_archived_at' => $archive ? now() : null,
+                    'graduation_archived_by' => $archive ? current_user()['user_id'] : null,
+                ]);
+            if ($changed) {
+                DB::table('student_archive_actions')->insert([
+                    'user_id' => $data['student_id'], 'officer_id' => current_user()['user_id'],
+                    'action' => $data['action'], 'recorded_at' => now(),
+                ]);
+            }
+            return $changed;
+        });
 
         return redirect()->route('admin.dashboard', ['section' => 'student-archive', 'sr_code' => $data['sr_code']])
             ->with($changed ? 'archive_success' : 'archive_error', match (true) {

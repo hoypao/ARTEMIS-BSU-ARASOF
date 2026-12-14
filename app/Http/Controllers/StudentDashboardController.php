@@ -339,6 +339,10 @@ class StudentDashboardController extends Controller
 
         $pageTitle = 'Student Dashboard';
 
+        $trainingHistory = \App\Services\TrainingAttendance::history((int) $sessionUser['user_id']);
+        $benefitChecklist = \App\Services\BenefitChecklist::forStudent(
+            $profile, $academicReports, $participationRecords, $applications, $documentsByApp, $eligibleExcuseEvents
+        );
         return view('pages.student_dashboard', get_defined_vars());
     }
 

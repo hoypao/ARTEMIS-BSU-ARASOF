@@ -1016,8 +1016,9 @@ class FinanceWorkflowController extends Controller
                 flash_set('error', 'Verified hours, the OCA evaluation reference, and the OCA decision reference are required.');
                 return $this->adminFinanceRedirect();
             }
-            if ($next === 'Released' && ($paymentReference === '' || !strtotime($paymentDate))) {
-                flash_set('error', 'Payment reference and release date are required.');
+            if ($next === 'Released' && ($paymentReference === '' || !strtotime($paymentDate)
+                || date('Y-m-d', strtotime($paymentDate)) !== $paymentDate || $paymentDate > today()->toDateString())) {
+                flash_set('error', 'Enter a payment reference and a valid release date no later than today.');
                 return $this->adminFinanceRedirect();
             }
             if ($next === 'Returned' && $note === '') {

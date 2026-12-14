@@ -115,6 +115,9 @@ if ($pendingAttendanceCount > 0) {
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/trainer-evidence.css?v=<?= filemtime(public_path('assets/css/trainer-evidence.css')) ?>">
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/application-review-progress.css?v=<?= filemtime(public_path('assets/css/application-review-progress.css')) ?>">
 <link rel="stylesheet" href="{{ asset('assets/css/application-review-dialog.css') }}?v={{ filemtime(public_path('assets/css/application-review-dialog.css')) }}">
+<script defer src="{{ asset('assets/js/jsQR.js') }}"></script>
+<link rel="stylesheet" href="{{ asset('assets/css/student-records.css') }}?v={{ filemtime(public_path('assets/css/student-records.css')) }}">
+<script defer src="{{ asset('assets/js/student-records.js') }}?v={{ filemtime(public_path('assets/js/student-records.js')) }}"></script>
 </head>
 <body class="admin-liquid trainer-liquid" data-notification-scope="trainer:<?= (int) (current_user()['user_id'] ?? 0) ?>">
 @include('partials.loading_screen')
@@ -135,6 +138,7 @@ if ($pendingAttendanceCount > 0) {
       ]],
       ['label' => 'Trainer records', 'icon' => 'clipboard-list', 'items' => [
         ['key' => 'evaluation', 'label' => 'My Evaluation', 'icon' => 'clipboard-pen-line'],
+        ['key' => 'training', 'label' => 'Training Attendance', 'icon' => 'scan-line'],
         ['key' => 'records', 'label' => 'Service Records', 'icon' => 'receipt-text'],
       ]],
     ],
@@ -279,7 +283,11 @@ if ($pendingAttendanceCount > 0) {
       </div>
 
       <!-- SERVICE RECORDS TAB -->
+      <div class="tab-panel hidden flex-col gap-4 sm:gap-6" data-panel="training">
+        @include('partials.training_workspace', \App\Services\TrainingAttendance::workspace())
+      </div>
       <div class="tab-panel hidden flex-col gap-4 sm:gap-6" data-panel="records">
+        <button type="button" data-tab-link="training" class="ar-benefit-link"><i data-lucide="scan-line"></i> Training attendance</button>
         @include('partials.trainer_finance_records')
       </div>
 
@@ -574,7 +582,7 @@ if ($pendingAttendanceCount > 0) {
   lucide.createIcons();
 
   // Tab switching
-  var titles = { dashboard: 'Trainer Dashboard', applications: "My Members' Applications", evaluation: 'My Evaluation', records: 'Service Records', auditions: 'Assigned Evaluations' };
+  var titles = { dashboard: 'Trainer Dashboard', applications: "My Members' Applications", evaluation: 'My Evaluation', training: 'Training Attendance', records: 'Service Records', auditions: 'Assigned Evaluations' };
   function setTab(tab) {
     if (!Object.hasOwn(titles, tab)) return;
     if (tab !== 'auditions') document.querySelectorAll('.evaluation-evidence video').forEach(video => video.pause());

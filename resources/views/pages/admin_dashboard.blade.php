@@ -62,6 +62,8 @@
 <script src="<?= APP_URL ?>/assets/js/admin-overview.js?v=<?= filemtime(public_path('assets/js/admin-overview.js')) ?>" defer></script>
 <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/application-review-progress.css?v=<?= filemtime(public_path('assets/css/application-review-progress.css')) ?>">
 <link rel="stylesheet" href="{{ asset('assets/css/application-review-dialog.css') }}?v={{ filemtime(public_path('assets/css/application-review-dialog.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/student-records.css') }}?v={{ filemtime(public_path('assets/css/student-records.css')) }}">
+<script defer src="{{ asset('assets/js/student-records.js') }}?v={{ filemtime(public_path('assets/js/student-records.js')) }}"></script>
 </head>
 <body class="admin-liquid" data-notification-scope="admin:<?= (int) (current_user()['user_id'] ?? 0) ?>">
 <?php
@@ -312,6 +314,9 @@
       </div>
 
       <!-- STUDENT STIPENDS -->
+      <div class="admin-section hidden flex-col gap-5" data-section="training">
+        @include('partials.training_workspace', \App\Services\TrainingAttendance::workspace())
+      </div>
       <div class="admin-section finance-workspace hidden flex-col gap-5" data-section="finance">
         @include('partials.admin_finance_policy')
       </div>
@@ -1538,7 +1543,7 @@
 
       <div id="viewAppStipendBox" class="hidden bg-gray-50 rounded-xl p-3">
         <div class="text-xs font-medium text-gray-500 mb-1 flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> Stipend · ₱60 per verified hour</div>
-        <p class="text-xs text-gray-700">Hours claimed: <span class="font-semibold" id="viewAppHours"></span> &rarr; Computed amount: <span class="font-semibold" style="color:#B11226;" id="viewAppStipendAmount"></span></p>
+        <p class="text-xs text-gray-700">Hours claimed: <span class="font-semibold" id="viewAppHours"></span> &rarr; Estimate before verification: <span class="font-semibold" style="color:#B11226;" id="viewAppStipendAmount"></span></p>
       </div>
       <div id="viewAppBantogBox" class="hidden bg-gray-50 rounded-xl p-3">
         <div class="text-xs font-medium text-gray-500 mb-2 flex items-center gap-1"><i data-lucide="award" class="w-3 h-3"></i> BANTOG Evaluation — <span id="viewAppBantogCategory"></span></div>
@@ -2189,7 +2194,7 @@ function runCountUps(scope) {
 runCountUps(document.querySelector('.admin-section[data-section="dashboard"]'));
 
 // ---------- Section navigation ----------
-var titles = { dashboard: 'Admin Dashboard', applications: 'Applications', 'audition-calls': 'Audition Calls', trainers: 'Trainer Administration', finance: 'Student Stipends', talent: 'RPAG Members & Talent', compliance: 'Faculty Compliance', kpi: 'QEO KPI Tracker', reports: 'Reports & Analytics', events: 'Events Management', announcements: 'Announcements', partnerships: 'Partnerships', equipment: 'Equipment & Materials', appeals: 'Prospective Admission Appeals', academic: 'Academic Support', 'student-archive': 'Student Archive', settings: 'System Settings' };
+var titles = { dashboard: 'Admin Dashboard', applications: 'Applications', 'audition-calls': 'Audition Calls', trainers: 'Trainer Administration', training: 'Training Attendance', finance: 'Student Stipends', talent: 'RPAG Members & Talent', compliance: 'Faculty Compliance', kpi: 'QEO KPI Tracker', reports: 'Reports & Analytics', events: 'Events Management', announcements: 'Announcements', partnerships: 'Partnerships', equipment: 'Equipment & Materials', appeals: 'Prospective Admission Appeals', academic: 'Academic Support', 'student-archive': 'Student Archive', settings: 'System Settings' };
 var state = { section: 'dashboard', module: '', filterStatus: 'All', search: '', processingCode: null };
 var adminDashboardPath = @json(route('admin.dashboard', [], false));
 var adminEventsPath = @json(route('admin.events.index', [], false));

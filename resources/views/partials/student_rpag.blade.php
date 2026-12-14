@@ -89,6 +89,7 @@
 </div>
 
 @include('partials.student_event_attendance')
+@include('partials.student_training')
 
 <div class="student-two-column">
   <section class="student-surface-card">
