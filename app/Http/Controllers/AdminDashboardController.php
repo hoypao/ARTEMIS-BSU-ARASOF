@@ -122,8 +122,14 @@ class AdminDashboardController extends Controller
         $input = $request->query('sr_code');
         $srCode = is_string($input) ? mb_substr(trim($input), 0, 100) : '';
         $srCodeYear = now()->year;
+        // Use the existing account and history without assigning graduation to a demo.
+        $retiredDemos = DB::table('users')->select('user_id')
+            ->where('role', 'student')->where('status', 'inactive')->whereNull('graduation_archived_at')
+            ->whereIn('id_number', StudentSrCode::archivedDemoIds());
         $students = DB::table('users as u')->where('u.role', 'student')
-            ->select('u.user_id', 'u.id_number', 'u.first_name', 'u.last_name', 'u.course', 'u.graduation_archived_at', 'u.status');
+            ->leftJoinSub($retiredDemos, 'demo', 'demo.user_id', '=', 'u.user_id')
+            ->select('u.user_id', 'u.id_number', 'u.first_name', 'u.last_name', 'u.course',
+                'u.graduation_archived_at', 'u.status', 'demo.user_id as demo_archive_id');
         $archiveStudent = $srCode !== '' && mb_strlen($srCode) <= 20
             ? (clone $students)->where('u.id_number', $srCode)
                 ->leftJoin('users as officer', 'officer.user_id', '=', 'u.graduation_archived_by')
@@ -134,12 +140,14 @@ class AdminDashboardController extends Controller
             'expired' => 'expired',
             'inactive' => 'inactive',
             'archived' => 'archived',
-            default => $archiveStudent?->graduation_archived_at ? 'archived' : 'expired',
+            default => ($archiveStudent?->graduation_archived_at || $archiveStudent?->demo_archive_id) ? 'archived' : 'expired',
         };
         if ($archiveFilter === 'archived') {
-            $students->whereNotNull('u.graduation_archived_at')->orderByDesc('u.graduation_archived_at');
+            $students->where(fn ($query) => $query->whereNotNull('u.graduation_archived_at')->orWhereNotNull('demo.user_id'))
+                ->orderByDesc('u.graduation_archived_at');
         } elseif ($archiveFilter === 'inactive') {
-            $students->where('u.status', 'inactive')->whereNull('u.graduation_archived_at')->orderBy('u.last_name');
+            $students->where('u.status', 'inactive')->whereNull('u.graduation_archived_at')
+                ->whereNull('demo.user_id')->orderBy('u.last_name');
         } else {
             $students->where('u.status', 'inactive')->whereNull('u.graduation_archived_at')
                 ->whereRaw('u.id_number REGEXP ?', ['^'.StudentSrCode::PATTERN.'$'])

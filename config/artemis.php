@@ -6,6 +6,8 @@
  */
 return [
     'public_path' => env('ARTEMIS_PUBLIC_PATH'),
+    // Retired RPAG demo aliases. Only inactive demo accounts are filed here.
+    'archived_rpag_demo_ids' => ['TEST-RPAG-001'],
     'portal_dashboards' => [
         'student' => 'student.dashboard',
         'admin' => 'admin.dashboard',

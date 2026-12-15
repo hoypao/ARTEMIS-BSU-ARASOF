@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\StudentRecordsSchema;
+use App\Support\StudentSrCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,9 @@ class StudentArchiveController extends Controller
         ]);
 
         $archive = $data['action'] === 'archive';
+        if ($archive && in_array(strtoupper(trim($data['sr_code'])), StudentSrCode::archivedDemoIds(), true)) {
+            return back()->with('archive_error', 'A demo account cannot be recorded as a confirmed graduate.');
+        }
         $student = DB::table('users')->where('role', 'student')
             ->where('user_id', $data['student_id'])->where('id_number', $data['sr_code']);
         StudentRecordsSchema::archive();

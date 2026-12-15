@@ -5,7 +5,7 @@
     'payments' => ['wallet', 'Stipend history'],
     'actions' => ['history', 'Archive & restore log'],
 ] as $key => [$icon, $heading])
-  <details>
+  <details @if ($key === 'training' && $archiveStudent->demo_archive_id && $archiveRecords[$key]->isNotEmpty()) open @endif>
     <summary><i data-lucide="{{ $icon }}"></i><span>{{ $heading }}</span><span class="student-archive-pill">{{ $archiveRecords[$key]->count() }}</span><i data-lucide="chevron-down"></i></summary>
     <ul class="student-archive-history-list">
       @forelse ($archiveRecords[$key] as $item)

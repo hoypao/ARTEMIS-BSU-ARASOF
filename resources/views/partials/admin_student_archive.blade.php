@@ -49,35 +49,47 @@
 
       @if ($archiveStudent)
         @php($srCodeExpired = $srCodeExpiry !== null && $srCodeExpiry <= $srCodeYear)
+        @php($isArchived = $archiveStudent->graduation_archived_at || $archiveStudent->demo_archive_id)
         <section class="student-archive-result" aria-labelledby="studentArchiveResultTitle">
           <div class="student-archive-result-heading">
             <div>
               <h4 id="studentArchiveResultTitle">{{ $archiveStudent->first_name }} {{ $archiveStudent->last_name }}</h4>
               <p>{{ $archiveStudent->id_number }} @if ($archiveStudent->course) · {{ $archiveStudent->course }} @endif</p>
             </div>
-            <span @class(['student-archive-pill', 'is-archived' => $archiveStudent->graduation_archived_at, 'is-expired' => !$archiveStudent->graduation_archived_at && $srCodeExpired])>
-              {{ $archiveStudent->graduation_archived_at ? 'Archived' : ($srCodeExpired ? 'Expired SR code' : 'Student record') }}
+            <span @class(['student-archive-pill', 'is-archived' => $isArchived, 'is-expired' => !$isArchived && $srCodeExpired])>
+              {{ match (true) {
+                (bool) $archiveStudent->demo_archive_id => 'Archived demo',
+                $isArchived => 'Archived',
+                $srCodeExpired => 'Expired SR code',
+                default => 'Student record',
+              } }}
             </span>
           </div>
           @if ($srCodeExpiry !== null)
             <p>SR code {{ $srCodeExpired ? 'expired in' : 'expires in' }} {{ $srCodeExpiry }}.</p>
           @endif
-          <form method="POST" action="{{ route('admin.student-archive.update') }}" class="student-archive-result-form">
-            @csrf
-            <input type="hidden" name="sr_code" value="{{ $archiveStudent->id_number }}">
-            <input type="hidden" name="student_id" value="{{ $archiveStudent->user_id }}">
-            @if ($archiveStudent->graduation_archived_at)
-              <p>Restoring keeps the previous account status ({{ $archiveStudent->status }}).</p>
-              <p>Archived {{ format_date($archiveStudent->graduation_archived_at, 'M j, Y · g:i A') }} @if ($archiveStudent->archived_by) by {{ $archiveStudent->archived_by }} @endif</p>
-              <button class="admin-page-primary-action" type="submit" name="action" value="restore"><i data-lucide="archive-restore" aria-hidden="true"></i> Restore student</button>
-            @else
-              <p>{{ $archiveStudent->status === 'inactive' ? 'Inactive account.' : 'This account is active.' }} An expired SR code alone does not confirm graduation. Archiving closes portal access and keeps all records.</p>
-              <label class="student-archive-confirm">
-                <input type="checkbox" name="confirm_graduation" value="1" required> I verified graduation against the official record.
-              </label>
-              <button class="admin-page-primary-action" type="submit" name="action" value="archive"><i data-lucide="archive" aria-hidden="true"></i> Confirm graduation &amp; archive</button>
-            @endif
-          </form>
+          @if ($archiveStudent->demo_archive_id)
+            <div class="student-archive-result-form">
+              <p>This RPAG demo account is inactive. Its history is available here without a graduation record.</p>
+            </div>
+          @else
+            <form method="POST" action="{{ route('admin.student-archive.update') }}" class="student-archive-result-form">
+              @csrf
+              <input type="hidden" name="sr_code" value="{{ $archiveStudent->id_number }}">
+              <input type="hidden" name="student_id" value="{{ $archiveStudent->user_id }}">
+              @if ($archiveStudent->graduation_archived_at)
+                <p>Restoring keeps the previous account status ({{ $archiveStudent->status }}).</p>
+                <p>Archived {{ format_date($archiveStudent->graduation_archived_at, 'M j, Y · g:i A') }} @if ($archiveStudent->archived_by) by {{ $archiveStudent->archived_by }} @endif</p>
+                <button class="admin-page-primary-action" type="submit" name="action" value="restore"><i data-lucide="archive-restore" aria-hidden="true"></i> Restore student</button>
+              @else
+                <p>{{ $archiveStudent->status === 'inactive' ? 'Inactive account.' : 'This account is active.' }} An expired SR code alone does not confirm graduation. Archiving closes portal access and keeps all records.</p>
+                <label class="student-archive-confirm">
+                  <input type="checkbox" name="confirm_graduation" value="1" required> I verified graduation against the official record.
+                </label>
+                <button class="admin-page-primary-action" type="submit" name="action" value="archive"><i data-lucide="archive" aria-hidden="true"></i> Confirm graduation &amp; archive</button>
+              @endif
+            </form>
+          @endif
         </section>
       @elseif ($srCode !== '')
         <p class="student-archive-feedback is-error" role="status"><i data-lucide="circle-alert" aria-hidden="true"></i>No student matches this SR code. Check the complete code and try again.</p>
@@ -90,13 +102,13 @@
           <header class="student-archive-panel-heading">
             <div>
               <span class="student-archive-kicker">{{ $archiveStudent->id_number }}</span>
-              <h3 id="studentArchiveHistoryTitle">{{ $archiveStudent->graduation_archived_at ? 'Archived records' : 'Student history' }}</h3>
+              <h3 id="studentArchiveHistoryTitle">{{ $isArchived ? 'Archived records' : 'Student history' }}</h3>
               <p>{{ $archiveStudent->first_name }} {{ $archiveStudent->last_name }}</p>
             </div>
           </header>
           <div class="student-archive-history">
             @include('partials.archive_activity')
-            <details open>
+            <details @if (!$archiveStudent->demo_archive_id || $archiveRecords['applications']->isNotEmpty()) open @endif>
               <summary><i data-lucide="files" aria-hidden="true"></i><span>Applications and evidence</span><span class="student-archive-pill">{{ $archiveRecords['applications']->count() }}</span><i data-lucide="chevron-down" aria-hidden="true"></i></summary>
               <ul class="student-archive-history-list">
                 @forelse ($archiveRecords['applications'] as $record)
@@ -209,7 +221,9 @@
                    @if ($selected) aria-current="true" @endif>
                   <span class="student-archive-icon student-archive-initials" aria-hidden="true">{{ mb_strtoupper(mb_substr($record->first_name, 0, 1).mb_substr($record->last_name, 0, 1)) }}</span>
                   <span class="student-archive-name"><strong>{{ $record->first_name }} {{ $record->last_name }}</strong><small>{{ $record->id_number }} @if ($record->course) · {{ $record->course }} @endif</small></span>
-                  @if ($archiveFilter === 'archived')
+                  @if ($record->demo_archive_id)
+                    <span class="student-archive-date"><small>Demo</small><strong>Inactive</strong></span>
+                  @elseif ($archiveFilter === 'archived')
                     <span class="student-archive-date"><small>Date archived</small><strong>{{ format_date($record->graduation_archived_at) }}</strong></span>
                   @elseif ($archiveFilter === 'inactive')
                     <span class="student-archive-date"><small>Account</small><strong>Inactive</strong></span>
