@@ -1490,7 +1490,7 @@
 
 <div id="viewAppIntelligenceBox" class="hidden application-intelligence-review">
         <div class="application-intelligence-heading"><span><i data-lucide="scan-line"></i></span><div><strong>AI video assessment</strong><small>Compare with the submitted video</small></div><em id="viewAppIntelligenceRecommendation"></em></div>
-        <div id="viewAppAiScoreHero" class="application-ai-score-hero"></div>
+        <div id="viewAppAiScoreHero" class="application-ai-score-hero" aria-live="polite"></div>
         <p id="videoScoreMessage" class="text-sm text-gray-700 my-2" role="status"></p>
         <button type="button" class="ar-btn soft" id="retryVideoScore" hidden>Retry video scoring</button>
         <details class="application-intelligence-more">
@@ -1958,18 +1958,10 @@ var APPLICATIONS = <?= json_encode(array_map(function ($a) use ($documentsByApp,
             'resumeFindings' => $auditionIntelligenceByApp[$a['application_id']]['resume_findings'],
             'presentationStatus' => $auditionIntelligenceByApp[$a['application_id']]['presentation_status'],
             'presentationFindings' => $auditionIntelligenceByApp[$a['application_id']]['presentation_findings'],
-            'videoStatus' => $auditionIntelligenceByApp[$a['application_id']]['video_status'],
-            'videoDuration' => $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds'] !== null ? (float) $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds'] : null,
-            'videoFindings' => \App\Services\DanceObservationCorrections::forDisplay($a['application_code'], isset($auditionIntelligenceByApp[$a['application_id']]['video_findings'])
-                ? \Illuminate\Support\Arr::except($auditionIntelligenceByApp[$a['application_id']]['video_findings'], [
-                    'performerIdentityReference', 'performerIdentityConsentVideo', 'performerIdentity',
-                    'performerIdentityReviewedAt', 'performerIdentityReviewedBy',
-                ]) : null),
-            'performerIdentity' => \App\Services\PerformerIdentityCheck::reviewSummary((int) $a['user_id'],
-                $profilesByUser[$a['user_id']]['photo_path'] ?? null, $auditionIntelligenceByApp[$a['application_id']]['video_findings'],
-                $a['application_code'], (int) $a['audition_video_revision']),
-            'drivePreview' => \App\Services\AuditionDriveVideo::previewUrl($auditionIntelligenceByApp[$a['application_id']]['video_findings']['sourceUrl'] ?? null),
-            'supportedScores' => \App\Services\AuditionIntelligenceService::supportedRubricSuggestions($auditionIntelligenceByApp[$a['application_id']]['video_findings'] ?? [], $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds']),
+            ...\App\Services\AuditionIntelligenceService::ocaVideoReview(
+                $auditionIntelligenceByApp[$a['application_id']], $a['application_code'], (int) $a['user_id'],
+                (int) $a['audition_video_revision'], $profilesByUser[$a['user_id']]['photo_path'] ?? null
+            ),
             'recommendation' => $auditionIntelligenceByApp[$a['application_id']]['system_recommendation'],
             'engine' => $auditionIntelligenceByApp[$a['application_id']]['engine'],
             'humanDecisionRequired' => (bool) $auditionIntelligenceByApp[$a['application_id']]['human_decision_required'],
@@ -2737,6 +2729,8 @@ function renderEvaluatorAssignment(app) {
   else hint.textContent = 'Evaluator assignments are retained with the audition record for audit.';
 }
 var currentViewCode = null;
+var auditionStatusWatch = null;
+var applicationRubricLabels = { ensemble_balance:'Ensemble balance', phrasing:'Phrasing', timing:'Timing', technique:'Technique', coordination:'Coordination', musicality:'Musicality', stage_presence:'Stage presence' };
 var reviewVideo = document.getElementById('viewAppVideo');
 var reviewDriveFrame = document.getElementById('viewAppDrivePreview');
 var reviewVideoError = document.getElementById('viewAppVideoError');
@@ -2747,6 +2741,7 @@ reviewVideo.addEventListener('error', function () {
 });
 new MutationObserver(function () {
   if (!document.getElementById('viewAppModal').classList.contains('hidden')) return;
+  stopAuditionStatusWatch();
   reviewVideo.pause();
   if (reviewDriveFrame.hasAttribute('src')) reviewDriveFrame.removeAttribute('src');
 }).observe(document.getElementById('viewAppModal'), {attributes: true, attributeFilter: ['class']});
@@ -2781,6 +2776,187 @@ function renderPerformerIdentity(app, auditionVideo, drivePreview) {
   reference.hidden = !identity || identity.status === 'pending' || identity.reason === 'reference_changed';
   if (reference.hidden) reference.removeAttribute('href');
   else reference.href = APP_URL + '/admin/audition-worker/review-performer-reference/' + Number(app.appId);
+}
+
+function renderAppIntelligence(app) {
+  var intelligenceBox = document.getElementById('viewAppIntelligenceBox');
+  if (app.typeCode === 'audition_recruitment' && (app.intelligence || (app.talentDeclarations && app.talentDeclarations.length))) {
+    intelligenceBox.classList.remove('hidden');
+    var intelligence = app.intelligence || {};
+    document.getElementById('viewAppTalentDeclarations').innerHTML = (app.talentDeclarations || []).map(function (talent) { return '<span' + (talent.primary ? ' class="is-primary"' : '') + '><i data-lucide="' + (talent.primary ? 'star' : 'sparkles') + '"></i>' + escapeHtml(talent.category) + ' · ' + escapeHtml(talent.proficiency) + '</span>'; }).join('') || '<span>No application-scoped talent declarations.</span>';
+    var detected = intelligence.resumeFindings && intelligence.resumeFindings.detectedTalents ? intelligence.resumeFindings.detectedTalents : [];
+    var videoFindings = intelligence.videoFindings || {};
+    var aiRubric = intelligence.supportedScores || {};
+    var music = videoFindings.discipline && videoFindings.discipline !== 'Dance';
+    var criteria = music ? ['timing', 'technique', 'ensemble_balance', 'musicality', 'phrasing'] : ['timing', 'technique', 'coordination', 'musicality', 'stage_presence'];
+    var suggestedScores = criteria.map(function (key) { return aiRubric[key]; }).filter(Number.isFinite);
+    var aiScore = suggestedScores.length === criteria.length ? suggestedScores.reduce(function (sum, value) { return sum + value; }, 0) : null;
+    var aiConfidence = videoFindings.confidence == null ? null : Number(videoFindings.confidence);
+    var aiStatus = videoFindings.aiScoringStatus || 'Not Configured';
+    var automatic = app.panelCompletion?.rule === 'automatic_dance';
+    var retry = document.getElementById('retryVideoScore');
+    var message = document.getElementById('videoScoreMessage');
+    message.textContent = videoFindings.processingError || videoFindings.summary || '';
+    retry.hidden = app.stage > 3 || !['Under Review', 'Pending', 'Evaluation'].includes(app.status)
+      || !videoFindings.submittedSha256 || ['Pending', 'Scored'].includes(aiStatus);
+    retry.disabled = false;
+    retry.onclick = async function submitRetry() {
+      retry.disabled = true;
+      message.textContent = 'Checking the original video…';
+      try {
+        var response = await fetch(<?= json_encode(route('admin.audition-worker.retry')) ?>, {
+          method: 'POST', headers: {Accept:'application/json', 'Content-Type':'application/json', 'X-CSRF-TOKEN':CSRF_TOKEN},
+          body: JSON.stringify({application_id: app.appId, video_revision: app.videoRevision, csrf_token: CSRF_TOKEN})
+        });
+        var result = await response.json();
+        if (response.ok) {
+          videoFindings.aiScoringStatus = 'Pending';
+          videoFindings.processingError = null;
+        }
+        if (retry.onclick !== submitRetry) return;
+        message.textContent = result.message || 'Scoring could not be queued. Refresh and try again.';
+        retry.disabled = response.ok;
+        if (response.ok) document.getElementById('viewAppIntelligenceRecommendation').textContent = 'Scoring queued';
+      } catch {
+        if (retry.onclick !== submitRetry) return;
+        message.textContent = 'Could not reach the scoring queue. Refresh and try again.';
+        retry.disabled = false;
+      }
+    };
+    var partialReview = aiScore == null && suggestedScores.length > 0;
+    var unreadableVideo = intelligence.videoStatus === 'Needs Better Evidence';
+    var reviewLabel = aiScore != null ? (automatic ? 'Automatic rating' : 'Full AI rubric') : (partialReview ? 'Partial AI review' : (unreadableVideo ? 'Video could not be read' : (aiStatus === 'Pending' ? 'AI review pending' : 'Scoring unavailable')));
+    document.getElementById('viewAppIntelligenceRecommendation').textContent = reviewLabel;
+    var aiScoreLabel = partialReview ? 'AI suggestions for ' + suggestedScores.length + ' of ' + criteria.length + ' criteria' : (aiStatus === 'Pending' ? 'AI review pending' : (aiStatus === 'Insufficient Evidence' ? 'More evidence needed to score' : 'Score unavailable'));
+    var frameCount = Number(videoFindings.frameCount);
+    var sampleLabel = videoFindings.samplingMode === 'motion-strip' ? ' short movement samples' : ' sampled frames';
+    var rhythm = videoFindings.danceRhythm;
+    var analysisSource = videoFindings.provider === 'gemini' ? 'Video/audio analysis'
+      : frameCount + sampleLabel + (rhythm?.tempoBpm ? ' + soundtrack analysis' : '');
+    var scoreSource = videoFindings.provider === 'ollama' && frameCount > 0 ? 'The AI reviewed ' + frameCount + sampleLabel + '. ' : '';
+    var aiScoreHelp = partialReview ? scoreSource + 'Only supported criteria are shown. No total was issued.' : (aiStatus === 'Pending'
+      ? 'Waiting for the scoring worker.'
+      : 'Check the original file and scoring service before retrying.');
+    var scoreRefreshLink = aiStatus === 'Pending'
+      ? '<a href="' + escapeHtml(adminDashboardPath + '?section=applications&video_screening=' + encodeURIComponent(app.appId)) + '">Check for score</a>'
+      : '';
+    document.getElementById('viewAppAiScoreHero').innerHTML = aiScore == null
+      ? '<div class="application-ai-score-empty"><span><i data-lucide="circle-help"></i></span><div><strong>' + aiScoreLabel + '</strong><small>' + aiScoreHelp + '</small>' + scoreRefreshLink + '</div></div>'
+      : '<div class="application-ai-score-value"><strong>' + Number(aiScore.toFixed(2)) + '</strong><span>/100</span></div><div class="application-ai-score-copy"><span>AI score</span><strong>' + (automatic ? 'Automatic rating · OCA decides admission' : 'Performance assessment') + '</strong><small>' + escapeHtml(analysisSource + ' · ' + (videoFindings.modelVersion || 'local vision model')) + '</small></div>' + (aiConfidence == null ? '' : '<em>' + aiConfidence.toFixed(0) + '% model estimate</em>');
+    document.getElementById('viewAppAiRubric').innerHTML = aiStatus === 'Pending' ? '' : criteria.map(function (key) {
+      var value = aiRubric[key];
+      if (!Number.isFinite(value)) return '<div><span><strong>' + applicationRubricLabels[key] + '</strong><b>No score</b></span></div>';
+      return '<div><span><strong>' + applicationRubricLabels[key] + '</strong><b>' + Number(value.toFixed(2)) + '/20</b></span><i><em style="width:' + (value * 5) + '%"></em></i></div>';
+    }).join('');
+    document.getElementById('viewAppIntelligenceFindings').innerHTML = '<div><span>Résumé match</span><strong>' + escapeHtml(/human/i.test(intelligence.resumeStatus) ? 'Previous analysis' : intelligence.resumeStatus || 'Not analyzed') + '</strong><small>' + escapeHtml(detected.length ? detected.map(function (item) { return item.category + ' · ' + item.confidence + '%'; }).join(', ') : 'No category match; trainer verifies manually.') + '</small></div><div><span>Video check</span><strong>' + escapeHtml(reviewLabel) + '</strong><small>' + escapeHtml(intelligence.videoDuration == null ? 'Duration unavailable' : intelligence.videoDuration.toFixed(1) + ' seconds') + '</small>' + (videoFindings.summary ? '<small>' + escapeHtml(videoFindings.summary) + '</small>' : '') + '</div>';
+    if (intelligence.presentationStatus && intelligence.presentationStatus !== 'Not Applicable') {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Photo check</span><strong>' + escapeHtml(intelligence.presentationStatus) + '</strong><small>Only photo quality was checked.</small></div>';
+    }
+    if (videoFindings.audioEvidence) {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Audio evidence</span><strong>' + escapeHtml(videoFindings.audioEvidence.status) + '</strong><small>' + escapeHtml(String(videoFindings.audioEvidence.analyzedSeconds)) + ' seconds checked</small></div>';
+    }
+    if (rhythm) {
+      var beatDetail = rhythm.tempoBpm
+        ? 'About ' + rhythm.tempoBpm + ' BPM · ' + rhythm.beatCount + ' beats · ' + rhythm.motionEventCount + ' movement peaks'
+        : '';
+      if (Number.isInteger(rhythm.alignedMotionCount)) {
+        beatDetail = 'Estimated pulse ' + rhythm.tempoBpm + ' BPM · '
+          + rhythm.alignedMotionCount + ' of ' + rhythm.motionEventCount + ' movement peaks within 50 ms'
+          + (rhythm.subdivisions === 2 ? ' of a beat or supported subdivision' : ' of a beat');
+      }
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Beat and movement comparison</span><strong>' +
+        escapeHtml(rhythm.status) + '</strong>' + (beatDetail ? '<small>' + escapeHtml(beatDetail) + '</small>' : '') + '</div>';
+    }
+    if (typeof rhythm?.accentAlignment?.stable === 'boolean') {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Musicality evidence</span><small>'
+        + (rhythm.accentAlignment.stable
+          ? 'Movement response to audible accents passed the ±50 ms alignment check.'
+          : 'Musicality is unavailable. The movement-to-accent estimate varied under the ±50 ms alignment check.')
+        + '</small></div>';
+    }
+    if (Number.isFinite(videoFindings.verifiedPerformanceStartSeconds)) {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Performance review window</span><small>Preparation before '
+        + videoFindings.verifiedPerformanceStartSeconds.toFixed(1) + ' seconds was excluded.</small></div>';
+    }
+    (videoFindings.routineChecks || []).forEach(function(cue) {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>OCA reference cue · '+escapeHtml(String(cue.timestampSeconds))+'s</span><strong>'+escapeHtml(cue.cue)+'</strong><small>'+escapeHtml(cue.finding)+'</small></div>';
+    });
+    if (Array.isArray(videoFindings.observations) && videoFindings.observations.length) {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Timestamped evidence</span>' + videoFindings.observations.slice().sort(function (a, b) {
+        return a.timestampSeconds - b.timestampSeconds;
+      }).map(function (observation) {
+        var hundredths = Math.max(0, Math.round((Number(observation.timestampSeconds) || 0) * 100));
+        var seconds = Math.floor(hundredths / 100);
+        var timestamp = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '.' + String(hundredths % 100).padStart(2, '0');
+        return '<small><b>' + timestamp + ' · ' + escapeHtml(applicationRubricLabels[observation.criterion] || observation.criterion) + '</b> ' + escapeHtml(observation.evidence || '') + '</small>';
+      }).join('') + '</div>';
+    }
+    var photoUrl = intelligence.presentationFindings && intelligence.presentationFindings.sourceUrl;
+    if (/^https:\/\/drive\.google\.com\/file\/d\//.test(photoUrl || '')) {
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<a target="_blank" rel="noopener" href="' + escapeHtml(photoUrl) + '">Open presentation photo on Drive</a>';
+    }
+  } else intelligenceBox.classList.add('hidden');
+}
+
+function auditionReviewPending(intelligence) {
+  return intelligence?.videoFindings?.aiScoringStatus === 'Pending' || intelligence?.performerIdentity?.status === 'pending';
+}
+
+function stopAuditionStatusWatch() {
+  if (!auditionStatusWatch) return;
+  window.clearTimeout(auditionStatusWatch.timer);
+  auditionStatusWatch.controller.abort();
+  auditionStatusWatch = null;
+}
+
+function watchAuditionStatus(app, auditionVideo, drivePreview) {
+  stopAuditionStatusWatch();
+  if (!auditionReviewPending(app.intelligence)) return;
+
+  var url = <?= json_encode(route('admin.applications.audition-video-status', ['application' => 'APPLICATION_ID'])) ?>.replace('APPLICATION_ID', String(app.appId));
+  var watch = {controller: new AbortController(), timer: null};
+  auditionStatusWatch = watch;
+  async function refresh() {
+    if (auditionStatusWatch !== watch) return;
+    if (!document.hidden) {
+      try {
+        var response = await fetch(url, {
+          cache: 'no-store',
+          headers: {Accept: 'application/json'},
+          signal: watch.controller.signal
+        });
+        if (auditionStatusWatch !== watch) return;
+        if (response.redirected || [401, 403, 404].includes(response.status)) {
+          stopAuditionStatusWatch();
+          return;
+        }
+        if (response.ok) {
+          var data = await response.json();
+          if (auditionStatusWatch !== watch) return;
+          if (data.revision !== app.videoRevision) {
+            stopAuditionStatusWatch();
+            return;
+          }
+          var previous = app.intelligence;
+          var next = data.intelligence;
+          if (next.videoFindings?.aiScoringStatus !== previous.videoFindings?.aiScoringStatus
+              || JSON.stringify(next.performerIdentity) !== JSON.stringify(previous.performerIdentity)) {
+            app.intelligence = Object.assign({}, previous, next);
+            if (data.panelCompletion) app.panelCompletion = data.panelCompletion;
+            renderAppIntelligence(app);
+            renderPerformerIdentity(app, auditionVideo, drivePreview);
+            lucide.createIcons();
+          }
+        }
+      } catch (error) {
+        if (watch.controller.signal.aborted) return;
+        // A temporary connection issue will be checked again on the next tick.
+      }
+    }
+    if (auditionReviewPending(app.intelligence)) watch.timer = window.setTimeout(refresh, 12000);
+    else stopAuditionStatusWatch();
+  }
+  refresh();
 }
 
 function openViewApp(code) {
@@ -3009,124 +3185,7 @@ function openViewApp(code) {
     placementBox.classList.add('hidden');
   }
 
-  var intelligenceBox = document.getElementById('viewAppIntelligenceBox');
-  if (app.typeCode === 'audition_recruitment' && (app.intelligence || (app.talentDeclarations && app.talentDeclarations.length))) {
-    intelligenceBox.classList.remove('hidden');
-    var intelligence = app.intelligence || {};
-    document.getElementById('viewAppTalentDeclarations').innerHTML = (app.talentDeclarations || []).map(function (talent) { return '<span' + (talent.primary ? ' class="is-primary"' : '') + '><i data-lucide="' + (talent.primary ? 'star' : 'sparkles') + '"></i>' + escapeHtml(talent.category) + ' · ' + escapeHtml(talent.proficiency) + '</span>'; }).join('') || '<span>No application-scoped talent declarations.</span>';
-    var detected = intelligence.resumeFindings && intelligence.resumeFindings.detectedTalents ? intelligence.resumeFindings.detectedTalents : [];
-    var videoFindings = intelligence.videoFindings || {};
-    var aiRubric = intelligence.supportedScores || {};
-    var music = videoFindings.discipline && videoFindings.discipline !== 'Dance';
-    var criteria = music ? ['timing', 'technique', 'ensemble_balance', 'musicality', 'phrasing'] : ['timing', 'technique', 'coordination', 'musicality', 'stage_presence'];
-    var suggestedScores = criteria.map(function (key) { return aiRubric[key]; }).filter(Number.isFinite);
-    var aiScore = suggestedScores.length === criteria.length ? suggestedScores.reduce(function (sum, value) { return sum + value; }, 0) : null;
-    var aiConfidence = videoFindings.confidence == null ? null : Number(videoFindings.confidence);
-    var aiStatus = videoFindings.aiScoringStatus || 'Not Configured';
-    var automatic = app.panelCompletion?.rule === 'automatic_dance';
-    var retry = document.getElementById('retryVideoScore');
-    var message = document.getElementById('videoScoreMessage');
-    message.textContent = videoFindings.processingError || videoFindings.summary || '';
-    retry.hidden = app.stage > 3 || !['Under Review', 'Pending', 'Evaluation'].includes(app.status)
-      || !videoFindings.submittedSha256 || ['Pending', 'Scored'].includes(aiStatus);
-    retry.disabled = false;
-    retry.onclick = async function submitRetry() {
-      retry.disabled = true;
-      message.textContent = 'Checking the original video…';
-      try {
-        var response = await fetch(<?= json_encode(route('admin.audition-worker.retry')) ?>, {
-          method: 'POST', headers: {Accept:'application/json', 'Content-Type':'application/json', 'X-CSRF-TOKEN':CSRF_TOKEN},
-          body: JSON.stringify({application_id: app.appId, video_revision: app.videoRevision, csrf_token: CSRF_TOKEN})
-        });
-        var result = await response.json();
-        if (response.ok) {
-          videoFindings.aiScoringStatus = 'Pending';
-          videoFindings.processingError = null;
-        }
-        if (retry.onclick !== submitRetry) return;
-        message.textContent = result.message || 'Scoring could not be queued. Refresh and try again.';
-        retry.disabled = response.ok;
-        if (response.ok) document.getElementById('viewAppIntelligenceRecommendation').textContent = 'Scoring queued';
-      } catch {
-        if (retry.onclick !== submitRetry) return;
-        message.textContent = 'Could not reach the scoring queue. Refresh and try again.';
-        retry.disabled = false;
-      }
-    };
-    var partialReview = aiScore == null && suggestedScores.length > 0;
-    var unreadableVideo = intelligence.videoStatus === 'Needs Better Evidence';
-    var reviewLabel = aiScore != null ? (automatic ? 'Automatic rating' : 'Full AI rubric') : (partialReview ? 'Partial AI review' : (unreadableVideo ? 'Video could not be read' : (aiStatus === 'Pending' ? 'AI review pending' : 'Scoring unavailable')));
-    document.getElementById('viewAppIntelligenceRecommendation').textContent = reviewLabel;
-    var aiScoreLabel = partialReview ? 'AI suggestions for ' + suggestedScores.length + ' of ' + criteria.length + ' criteria' : (aiStatus === 'Pending' ? 'AI review pending' : (aiStatus === 'Insufficient Evidence' ? 'More evidence needed to score' : 'Score unavailable'));
-    var frameCount = Number(videoFindings.frameCount);
-    var sampleLabel = videoFindings.samplingMode === 'motion-strip' ? ' short movement samples' : ' sampled frames';
-    var rhythm = videoFindings.danceRhythm;
-    var analysisSource = videoFindings.provider === 'gemini' ? 'Video/audio analysis'
-      : frameCount + sampleLabel + (rhythm?.tempoBpm ? ' + soundtrack analysis' : '');
-    var scoreSource = videoFindings.provider === 'ollama' && frameCount > 0 ? 'The AI reviewed ' + frameCount + sampleLabel + '. ' : '';
-    var aiScoreHelp = partialReview ? scoreSource + 'Only supported criteria are shown. No total was issued.' : (aiStatus === 'Pending'
-      ? 'Waiting for the scoring worker.'
-      : 'Check the original file and scoring service before retrying.');
-    var scoreRefreshLink = aiStatus === 'Pending'
-      ? '<a href="' + escapeHtml(adminDashboardPath + '?section=applications&video_screening=' + encodeURIComponent(app.appId)) + '">Check for score</a>'
-      : '';
-    document.getElementById('viewAppAiScoreHero').innerHTML = aiScore == null
-      ? '<div class="application-ai-score-empty"><span><i data-lucide="circle-help"></i></span><div><strong>' + aiScoreLabel + '</strong><small>' + aiScoreHelp + '</small>' + scoreRefreshLink + '</div></div>'
-      : '<div class="application-ai-score-value"><strong>' + Number(aiScore.toFixed(2)) + '</strong><span>/100</span></div><div class="application-ai-score-copy"><span>AI score</span><strong>' + (automatic ? 'Automatic rating · OCA decides admission' : 'Performance assessment') + '</strong><small>' + escapeHtml(analysisSource + ' · ' + (videoFindings.modelVersion || 'local vision model')) + '</small></div>' + (aiConfidence == null ? '' : '<em>' + aiConfidence.toFixed(0) + '% model estimate</em>');
-    var rubricLabels = { ensemble_balance:'Ensemble balance', phrasing:'Phrasing', timing:'Timing', technique:'Technique', coordination:'Coordination', musicality:'Musicality', stage_presence:'Stage presence' };
-    document.getElementById('viewAppAiRubric').innerHTML = aiStatus === 'Pending' ? '' : criteria.map(function (key) {
-      var value = aiRubric[key];
-      if (!Number.isFinite(value)) return '<div><span><strong>' + rubricLabels[key] + '</strong><b>No score</b></span></div>';
-      return '<div><span><strong>' + rubricLabels[key] + '</strong><b>' + Number(value.toFixed(2)) + '/20</b></span><i><em style="width:' + (value * 5) + '%"></em></i></div>';
-    }).join('');
-    document.getElementById('viewAppIntelligenceFindings').innerHTML = '<div><span>Résumé match</span><strong>' + escapeHtml(/human/i.test(intelligence.resumeStatus) ? 'Previous analysis' : intelligence.resumeStatus || 'Not analyzed') + '</strong><small>' + escapeHtml(detected.length ? detected.map(function (item) { return item.category + ' · ' + item.confidence + '%'; }).join(', ') : 'No category match; trainer verifies manually.') + '</small></div><div><span>Video check</span><strong>' + escapeHtml(reviewLabel) + '</strong><small>' + escapeHtml(intelligence.videoDuration == null ? 'Duration unavailable' : intelligence.videoDuration.toFixed(1) + ' seconds') + '</small>' + (videoFindings.summary ? '<small>' + escapeHtml(videoFindings.summary) + '</small>' : '') + '</div>';
-    if (intelligence.presentationStatus && intelligence.presentationStatus !== 'Not Applicable') {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Photo check</span><strong>' + escapeHtml(intelligence.presentationStatus) + '</strong><small>Only photo quality was checked.</small></div>';
-    }
-    if (videoFindings.audioEvidence) {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Audio evidence</span><strong>' + escapeHtml(videoFindings.audioEvidence.status) + '</strong><small>' + escapeHtml(String(videoFindings.audioEvidence.analyzedSeconds)) + ' seconds checked</small></div>';
-    }
-    if (rhythm) {
-      var beatDetail = rhythm.tempoBpm
-        ? 'About ' + rhythm.tempoBpm + ' BPM · ' + rhythm.beatCount + ' beats · ' + rhythm.motionEventCount + ' movement peaks'
-        : '';
-      if (Number.isInteger(rhythm.alignedMotionCount)) {
-        beatDetail = 'Estimated pulse ' + rhythm.tempoBpm + ' BPM · '
-          + rhythm.alignedMotionCount + ' of ' + rhythm.motionEventCount + ' movement peaks within 50 ms'
-          + (rhythm.subdivisions === 2 ? ' of a beat or supported subdivision' : ' of a beat');
-      }
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Beat and movement comparison</span><strong>' +
-        escapeHtml(rhythm.status) + '</strong>' + (beatDetail ? '<small>' + escapeHtml(beatDetail) + '</small>' : '') + '</div>';
-    }
-    if (typeof rhythm?.accentAlignment?.stable === 'boolean') {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Musicality evidence</span><small>'
-        + (rhythm.accentAlignment.stable
-          ? 'Movement response to audible accents passed the ±50 ms alignment check.'
-          : 'Musicality is unavailable. The movement-to-accent estimate varied under the ±50 ms alignment check.')
-        + '</small></div>';
-    }
-    if (Number.isFinite(videoFindings.verifiedPerformanceStartSeconds)) {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Performance review window</span><small>Preparation before '
-        + videoFindings.verifiedPerformanceStartSeconds.toFixed(1) + ' seconds was excluded.</small></div>';
-    }
-    (videoFindings.routineChecks || []).forEach(function(cue) {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>OCA reference cue · '+escapeHtml(String(cue.timestampSeconds))+'s</span><strong>'+escapeHtml(cue.cue)+'</strong><small>'+escapeHtml(cue.finding)+'</small></div>';
-    });
-    if (Array.isArray(videoFindings.observations) && videoFindings.observations.length) {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Timestamped evidence</span>' + videoFindings.observations.slice().sort(function (a, b) {
-        return a.timestampSeconds - b.timestampSeconds;
-      }).map(function (observation) {
-        var hundredths = Math.max(0, Math.round((Number(observation.timestampSeconds) || 0) * 100));
-        var seconds = Math.floor(hundredths / 100);
-        var timestamp = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '.' + String(hundredths % 100).padStart(2, '0');
-        return '<small><b>' + timestamp + ' · ' + escapeHtml(rubricLabels[observation.criterion] || observation.criterion) + '</b> ' + escapeHtml(observation.evidence || '') + '</small>';
-      }).join('') + '</div>';
-    }
-    var photoUrl = intelligence.presentationFindings && intelligence.presentationFindings.sourceUrl;
-    if (/^https:\/\/drive\.google\.com\/file\/d\//.test(photoUrl || '')) {
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<a target="_blank" rel="noopener" href="' + escapeHtml(photoUrl) + '">Open presentation photo on Drive</a>';
-    }
-  } else intelligenceBox.classList.add('hidden');
+  renderAppIntelligence(app);
 
   var moreDetails = document.getElementById('viewAppMoreDetails');
   moreDetails.open = app.typeCode !== 'audition_recruitment';
@@ -3137,7 +3196,7 @@ function openViewApp(code) {
     document.getElementById('viewAppAuditionRatingsList').innerHTML = app.auditionRatings.length ? app.auditionRatings.map(function (rating) {
       var rows = Object.entries(rating.rubricScores || {}).map(function (entry) {
         var key = entry[0], mark = entry[1];
-        var label = (rubricLabels || {})[key] || key.replace(/_/g, ' ');
+        var label = applicationRubricLabels[key] || key.replace(/_/g, ' ');
         var comparison = 'Trainer score ' + mark + '/20';
         if (rating.aiSuggestions != null) {
           var suggested = rating.aiSuggestions[key];
@@ -3226,6 +3285,7 @@ function openViewApp(code) {
 
   modal.classList.remove('hidden'); modal.classList.add('flex');
   lucide.createIcons();
+  watchAuditionStatus(app, auditionVideo, drivePreview);
 }
 document.getElementById('insertPathfitJustificationBtn').addEventListener('click', function () {
   if (!currentViewCode) return;

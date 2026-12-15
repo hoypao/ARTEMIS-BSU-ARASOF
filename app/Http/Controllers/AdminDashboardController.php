@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AuditionIntelligenceService;
 use App\Services\AuditionOnboarding;
 use App\Services\AuditionVideoNotifications;
 use App\Services\BantogPracticeRoster;
@@ -69,6 +70,34 @@ class AdminDashboardController extends Controller
             'data' => $stmt->fetchAll(),
             'meta' => ['page' => $page, 'per_page' => $perPage, 'total' => $total, 'last_page' => $lastPage],
         ]);
+    }
+
+    public function auditionVideoStatus(int $application)
+    {
+        $row = DB::table('applications as a')
+            ->join('users as u', 'u.user_id', '=', 'a.user_id')
+            ->join('application_types as t', 't.type_id', '=', 'a.type_id')
+            ->join('audition_intelligence_assessments as i', 'i.application_id', '=', 'a.application_id')
+            ->leftJoin('performer_profiles as p', 'p.user_id', '=', 'a.user_id')
+            ->where('a.application_id', $application)->where('t.code', 'audition_recruitment')
+            ->where('a.status', '<>', 'Archived')->whereNull('u.graduation_archived_at')
+            ->first(['a.application_code', 'a.user_id', 'a.audition_video_revision',
+                'i.video_status', 'i.video_duration_seconds', 'i.video_findings', 'p.photo_path']);
+        abort_unless($row, 404);
+
+        $assessment = (array) $row;
+        $assessment['video_findings'] = json_decode($row->video_findings ?? '', true);
+        $revision = (int) $row->audition_video_revision;
+        $review = AuditionIntelligenceService::ocaVideoReview(
+            $assessment, $row->application_code, (int) $row->user_id, $revision, $row->photo_path
+        );
+
+        return response()->json([
+            'revision' => $revision,
+            'intelligence' => $review,
+            'panelCompletion' => ($review['videoFindings']['aiScoringStatus'] ?? null) === 'Scored'
+                ? audition_evaluation_completion(getDB(), $application) : null,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function index(Request $request)

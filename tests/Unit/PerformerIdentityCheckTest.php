@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Services\AuditionIntelligenceService;
 use App\Services\PerformerIdentityCheck;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -23,6 +24,28 @@ class PerformerIdentityCheckTest extends TestCase
         $this->assertSame('unable', PerformerIdentityCheck::normalize([
             'status' => 'likely_match', 'reason' => 'mixed_evidence', 'samples' => 6,
         ])['status']);
+    }
+
+    public function test_oca_live_review_uses_the_saved_video_state_without_exposing_face_metadata(): void
+    {
+        $assessment = [
+            'video_status' => 'AI Review Pending',
+            'video_duration_seconds' => '18.03',
+            'video_findings' => [
+                'discipline' => 'Dance', 'aiScoringStatus' => 'Pending',
+                'performerIdentityReference' => 'private-photo-hash',
+                'performerIdentityConsentVideo' => 'private-consent-hash',
+                'performerIdentity' => ['status' => 'pending'],
+                'performerIdentityReviewedBy' => 4,
+            ],
+        ];
+        $review = AuditionIntelligenceService::ocaVideoReview($assessment, 'APP-2026-999', 12, 1, null);
+
+        $this->assertSame('AI Review Pending', $review['videoStatus']);
+        $this->assertSame(18.03, $review['videoDuration']);
+        $this->assertSame(['discipline' => 'Dance', 'aiScoringStatus' => 'Pending'], $review['videoFindings']);
+        $this->assertSame([], $review['supportedScores']);
+        $this->assertNull($review['performerIdentity']);
     }
 
     public function test_a_shared_legacy_image_is_not_an_identity_reference(): void

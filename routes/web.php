@@ -148,6 +148,8 @@ Route::middleware('role:admin')->group(function () {
     Route::get('/admin/events', [AdminDashboardController::class, 'index'])->name('admin.events.index');
     Route::get('/admin/dashboard/attention', [AdminDashboardController::class, 'attention'])->name('admin.dashboard.attention');
     Route::get('/admin/applications/directory', [AdminDashboardController::class, 'applicationDirectory'])->name('admin.applications.directory');
+    Route::get('/admin/applications/{application}/audition-video-status', [AdminDashboardController::class, 'auditionVideoStatus'])
+        ->whereNumber('application')->middleware('throttle:30,1')->name('admin.applications.audition-video-status');
     Route::get('/admin/reports/export', [AdminReportController::class, 'export'])->name('admin.reports.export');
     Route::get('/admin/audition-calls', [AuditionCallController::class, 'index'])->name('admin.audition-calls');
     Route::post('/admin/audition-calls/save', [AuditionCallController::class, 'save'])->name('admin.audition-calls.save');

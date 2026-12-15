@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Process\Process;
 
@@ -70,6 +71,25 @@ final class AuditionIntelligenceService
             if (is_numeric($score) && $score >= 0 && $score <= 20) $suggestions[$criterion] = round((float) $score, 2);
         }
         return $suggestions;
+    }
+
+    public static function ocaVideoReview(array $assessment, string $code, int $userId, int $revision, ?string $photoPath): array
+    {
+        $findings = $assessment['video_findings'] ?? null;
+        $duration = $assessment['video_duration_seconds'];
+        $safeFindings = $findings === null ? null : Arr::except($findings, [
+            'performerIdentityReference', 'performerIdentityConsentVideo', 'performerIdentity',
+            'performerIdentityReviewedAt', 'performerIdentityReviewedBy',
+        ]);
+
+        return [
+            'videoStatus' => $assessment['video_status'],
+            'videoDuration' => $duration !== null ? (float) $duration : null,
+            'videoFindings' => DanceObservationCorrections::forDisplay($code, $safeFindings),
+            'performerIdentity' => PerformerIdentityCheck::reviewSummary($userId, $photoPath, $findings, $code, $revision),
+            'drivePreview' => AuditionDriveVideo::previewUrl($findings['sourceUrl'] ?? null),
+            'supportedScores' => self::supportedRubricSuggestions($findings ?? [], $duration),
+        ];
     }
 
     public function analyzeResume(string $path, array $categories, string $portfolioNote = ''): array
