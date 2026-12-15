@@ -163,7 +163,7 @@ class StudentDashboardController extends Controller
         }
         unset($applicationType);
         $callQuery = $pdo->prepare("SELECT c.*, (SELECT MAX(h.changed_at) FROM audition_call_history h
-                WHERE h.audition_call_id=c.audition_call_id AND h.to_status='Published') AS published_at
+                WHERE h.audition_call_id=c.audition_call_id AND h.to_status='Published' AND (h.from_status IS NULL OR h.from_status <> 'Published')) AS published_at
                 FROM audition_calls c WHERE c.status='Published'
                 AND (c.registration_closes_at IS NULL OR c.registration_closes_at >= :now)
                 ORDER BY COALESCE(published_at, c.created_at) DESC, c.audition_call_id DESC");

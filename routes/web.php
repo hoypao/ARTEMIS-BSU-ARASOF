@@ -148,6 +148,7 @@ Route::middleware('role:admin')->group(function () {
     Route::get('/admin/audition-calls', [AuditionCallController::class, 'index'])->name('admin.audition-calls');
     Route::post('/admin/audition-calls/save', [AuditionCallController::class, 'save'])->name('admin.audition-calls.save');
     Route::post('/admin/audition-calls/transition', [AuditionCallController::class, 'transition'])->name('admin.audition-calls.transition');
+    Route::post('/admin/audition-calls/reschedule', [AuditionCallController::class, 'reschedule'])->name('admin.audition-calls.reschedule');
     Route::post('/admin/audition-calls/evaluators', [AuditionCallController::class, 'assignEvaluator'])->name('admin.audition-calls.evaluators');
     Route::post('/admin/audition-onboarding/{applicationId}', [AuditionOnboardingController::class, 'store'])
         ->whereNumber('applicationId')->name('admin.audition-onboarding.store');

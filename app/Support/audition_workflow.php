@@ -32,6 +32,25 @@ function audition_call_accepts_registration(array $call, ?int $at = null): bool
     return ($opens === null || $opens <= $at) && ($closes === null || $closes >= $at);
 }
 
+/** Resolve an evaluator clash by moving an empty call on its original date. */
+function audition_replacement_time(array $call, string $time, array $busyTimes, int $now): ?string
+{
+    $current = $call['audition_at'] ?? null;
+    if (!$current || !audition_call_accepts_registration($call, $now)
+        || strtotime($current) <= $now || !in_array($current, $busyTimes, true)
+        || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $time)) {
+        return null;
+    }
+
+    $target = substr($current, 0, 10).' '.$time.':00';
+    if (in_array($target, $busyTimes, true) || strtotime($target) <= $now
+        || (!empty($call['registration_closes_at']) && $target <= $call['registration_closes_at'])) {
+        return null;
+    }
+
+    return $target;
+}
+
 /** Only an immediately available call at the same time can take over registration. */
 function audition_can_replace_registration(array $next, array $previous, int $at): bool
 {

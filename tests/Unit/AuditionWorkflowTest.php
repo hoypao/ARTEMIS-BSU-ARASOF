@@ -33,6 +33,49 @@ class AuditionWorkflowTest extends TestCase
         $this->assertFalse(audition_call_can_transition('Unknown', 'Published'));
     }
 
+    public function test_conflicted_audition_moves_to_a_free_time_on_the_same_day_only(): void
+    {
+        $now = strtotime('2026-12-16 10:00:00');
+        $call = [
+            'status' => 'Published', 'audition_at' => '2026-12-26 09:00:00',
+            'registration_opens_at' => '2026-12-16 08:00:00', 'registration_closes_at' => '2026-12-25 23:59:00',
+        ];
+        $busy = [$call['audition_at'], '2026-12-26 10:00:00', '2026-12-26 10:30:00'];
+        $this->assertSame('2026-12-26 09:30:00', audition_replacement_time($call, '09:30', $busy, $now));
+        foreach (['09:00', '10:00', '10:30', '24:01', '2026-12-27 09:30'] as $time) {
+            $this->assertNull(audition_replacement_time($call, $time, $busy, $now));
+        }
+        $this->assertNull(audition_replacement_time($call, '09:30', [], $now));
+        $this->assertNull(audition_replacement_time(['status' => 'Closed'] + $call, '09:30', $busy, $now));
+        $this->assertNull(audition_replacement_time(['registration_closes_at' => '2026-12-26 08:00:00'] + $call, '08:00', $busy, $now));
+        $this->assertNull(audition_replacement_time($call, '09:30', $busy, strtotime('2026-12-26 10:00:00')));
+    }
+
+    public function test_only_an_empty_open_call_with_an_assigned_conflict_offers_a_time_change(): void
+    {
+        $call = [
+            'title' => 'Dance', 'rpag_group' => 'Company', 'talent_category_id' => 1, 'status' => 'Published',
+            'registration_opens_at' => now()->subDay()->toDateTimeString(),
+            'registration_closes_at' => now()->addDay()->toDateTimeString(),
+            'audition_at' => now()->addDays(2)->toDateTimeString(), 'applicant_count' => 0,
+            'venue' => 'Online', 'approval_reference' => 'Demo', 'selection_criteria' => null,
+        ];
+        $evaluator = [['trainer_id' => 5, 'trainer_name' => 'Trainer']];
+        $availability = [['trainerId' => 5, 'trainerName' => 'Trainer', 'assigned' => true, 'conflictCallCodes' => ['OTHER']]];
+        $html = view('partials.admin_audition_calls', [
+            'calls' => [
+                ['audition_call_id' => 1, 'call_code' => 'EMPTY'] + $call,
+                ['audition_call_id' => 2, 'call_code' => 'EXISTING', 'applicant_count' => 3] + $call,
+                ['audition_call_id' => 3, 'call_code' => 'FREE'] + $call,
+            ],
+            'talentCategoriesList' => [['category_id' => 1, 'name' => 'Dance']],
+            'assignmentsByCall' => [1 => $evaluator, 2 => $evaluator],
+            'trainerAvailabilityByCall' => [1 => $availability, 2 => $availability], 'ratingsByCall' => [],
+        ])->render();
+        $this->assertSame(1, substr_count($html, '/admin/audition-calls/reschedule'));
+        $this->assertMatchesRegularExpression('~audition-calls/reschedule"[^>]*>\s*<input[^>]+>\s*<input[^>]*name="audition_call_id" value="1"~', $html);
+    }
+
     public function test_replacement_requires_an_approved_call_opening_now_at_the_same_time(): void
     {
         $at = strtotime('2026-12-16 12:00:00');

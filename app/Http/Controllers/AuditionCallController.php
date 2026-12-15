@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 
 class AuditionCallController extends Controller
@@ -186,6 +187,54 @@ class AuditionCallController extends Controller
             throw $e;
         }
         flash_set('success', "Audition call moved to {$to}.");
+        return $this->backToDashboard();
+    }
+
+    public function reschedule(Request $request)
+    {
+        $input = $request->validate([
+            'audition_call_id' => 'required|integer|min:1',
+            'original_at' => 'required|date_format:Y-m-d H:i:s',
+            'new_time' => 'required|date_format:H:i',
+        ]);
+        $id = (int) $input['audition_call_id'];
+        $adminId = current_user()['user_id'];
+
+        $error = DB::transaction(function () use ($id, $input, $adminId) {
+            $query = DB::table('audition_calls')->where('audition_call_id', $id);
+            $call = (clone $query)->lockForUpdate()->first();
+            if (!$call || $call->audition_at !== $input['original_at']) {
+                return 'The schedule changed. Refresh the audition list.';
+            }
+            // Include archived applications. Never move a slot with prior submissions.
+            if (DB::table('applications')->where('audition_call_id', $id)->lockForUpdate()->first(['application_id'])) {
+                return 'This audition already has submissions. Its schedule was left unchanged.';
+            }
+
+            $busy = DB::table('audition_call_evaluators as assigned')
+                ->join('audition_call_evaluators as other', 'other.trainer_id', '=', 'assigned.trainer_id')
+                ->join('audition_calls as c', 'c.audition_call_id', '=', 'other.audition_call_id')
+                ->where('assigned.audition_call_id', $id)->where('c.audition_call_id', '<>', $id)
+                ->whereNotIn('c.status', ['Closed', 'Rejected'])
+                ->whereDate('c.audition_at', substr($input['original_at'], 0, 10))
+                ->lockForUpdate()->pluck('c.audition_at')->all();
+            $target = audition_replacement_time((array) $call, $input['new_time'], $busy, now()->getTimestamp());
+            if (!$target) {
+                return 'Check the current overlap and choose a free time after registration ends.';
+            }
+
+            $query->update(['audition_at' => $target]);
+            DB::table('audition_call_history')->insert([
+                'audition_call_id' => $id, 'from_status' => 'Published', 'to_status' => 'Published',
+                'changed_by' => $adminId,
+                'note' => "Evaluator overlap resolved. Schedule changed from {$call->audition_at} to {$target} PHT.",
+            ]);
+            return null;
+        }, 3);
+        if ($error) {
+            return $this->backWithError($error);
+        }
+        flash_set('success', 'Audition time updated. The registration deadline is unchanged.');
         return $this->backToDashboard();
     }
 

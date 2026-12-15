@@ -146,6 +146,18 @@ $transitionMeta = [
                 </select>
                 <button type="submit" <?= $selectableTrainers ? '' : 'disabled' ?>><i data-lucide="user-plus"></i><span>Assign</span></button>
               </form>
+              <?php if ($registrationLabel === 'Registration open' && (int)$call['applicant_count'] === 0
+                  && array_filter($assignedEvaluators, fn ($e) => !empty($availabilityByTrainer[(int)$e['trainer_id']]['conflictCallCodes']))): ?>
+                <form method="POST" action="<?= e(APP_URL) ?>/admin/audition-calls/reschedule" class="audition-assignment-form">
+                  <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                  <input type="hidden" name="audition_call_id" value="<?= (int)$call['audition_call_id'] ?>">
+                  <input type="hidden" name="original_at" value="<?= e($call['audition_at']) ?>">
+                  <label class="audition-note-label">New time on <?= e(format_date($call['audition_at'])) ?> (PHT)
+                    <input type="time" name="new_time" required class="field">
+                  </label>
+                  <button type="submit"><i data-lucide="clock"></i><span>Change time</span></button>
+                </form>
+              <?php endif; ?>
               <p class="audition-availability-note"><i data-lucide="info"></i>Schedule overlaps are advisory only. OCA may assign any active trainer and confirm availability directly.</p>
             </section>
 

@@ -1002,7 +1002,10 @@ class AdminDashboardController extends Controller
         );
         foreach ($stmt->fetchAll() as $history) {
             $toStatus = (string) $history['to_status'];
-            if ($toStatus === 'Published') {
+            if ($toStatus === 'Published' && $history['from_status'] === 'Published') {
+                $color = '#2563EB'; $icon = 'calendar-clock';
+                $message = $history['call_code'] . ' has a new audition time';
+            } elseif ($toStatus === 'Published') {
                 $color = '#16845B'; $icon = 'radio';
                 $message = $history['call_code'] . ' is now open for recruitment';
             } elseif ($toStatus === 'Closed') {
