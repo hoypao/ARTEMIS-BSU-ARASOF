@@ -66,8 +66,7 @@ class ReviewAuditionVideo implements ShouldQueue
             return;
         }
         $findings = array_replace($existing, $result['findings']);
-        if (PerformerIdentityCheck::enabled() && !empty($existing['performerIdentityReference'])
-            && ($existing['discipline'] ?? '') === 'Dance') {
+        if (PerformerIdentityCheck::studentRequested($existing) && !isset($existing['performerIdentity'])) {
             $owner = DB::table('applications as a')->leftJoin('performer_profiles as p', 'p.user_id', '=', 'a.user_id')
                 ->where('a.application_id', $this->applicationId)->first(['a.user_id', 'p.photo_path']);
             $photo = $owner ? PerformerIdentityCheck::consentedPhoto((int) $owner->user_id, $owner->photo_path, $existing) : null;

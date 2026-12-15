@@ -20,7 +20,8 @@ final class HostingerAuditionWorker extends Command
     protected $signature = 'artemis:hostinger-worker
         {--once : Check the queue once and exit}
         {--verify-files : Compare hosted application and appeal files against the local source}
-        {--preview= : Analyze one existing audition without saving, then exit without taking queued work}';
+        {--preview= : Analyze one existing audition without saving, then exit without taking queued work}
+        {--performer-check= : Run the face check on one explicitly approved existing audition}';
 
     protected $description = 'Score pending online ARTEMIS auditions on this laptop';
 
@@ -44,6 +45,13 @@ final class HostingerAuditionWorker extends Command
             return self::FAILURE;
         }
 
+        $performer = $this->option('performer-check');
+        if ($this->input->hasParameterOption('--performer-check')
+            && (trim((string) $performer) === '' || $preview !== null || $this->option('verify-files'))) {
+            $this->error('Enter one approved application code for the performer check.');
+            return self::FAILURE;
+        }
+
         config([
             'artemis.audition_intelligence.video_ai_provider' => 'ollama',
             'artemis.audition_intelligence.video_ai_enabled' => true,
@@ -51,6 +59,15 @@ final class HostingerAuditionWorker extends Command
         ]);
         $this->info('ARTEMIS | Online audition worker | artemis-portal.online');
         try {
+            if ($performer !== null) {
+                if (!app(PerformerIdentityCheck::class)->available()) {
+                    throw new RuntimeException('The local face comparison models are unavailable.');
+                }
+                $this->login();
+                $task = $this->post('preview', ['application' => trim($performer), 'performer_only' => true])->json();
+                $this->processPerformerCheck($task);
+                return self::SUCCESS;
+            }
             $this->checkModel();
             $this->login();
             if ($this->option('verify-files')) {
@@ -338,6 +355,35 @@ final class HostingerAuditionWorker extends Command
         foreach ($scores ?? [] as $name => $score) {
             $this->line('  '.ucfirst(str_replace('_', ' ', $name)).' '.$score.'/20');
         }
+    }
+
+    private function processPerformerCheck(array $task): void
+    {
+        if (($task['performer_only'] ?? false) !== true || empty($task['performer_reference'])) {
+            throw new RuntimeException('The portal did not authorize an identity-only check.');
+        }
+        $video = tempnam(sys_get_temp_dir(), 'artemis-audition-');
+        if ($video === false) {
+            throw new RuntimeException('Cannot create a temporary video file.');
+        }
+        try {
+            $download = $this->portal()->sink($video)->get('/applications/documents/'.(int) $task['document']);
+            if (!$download->ok() || !hash_equals($task['digest'], (string) hash_file('sha256', $video))) {
+                throw new RuntimeException('The private download did not match the submitted video.');
+            }
+            $identity = $this->checkPerformer($task, $video);
+            if (in_array($identity['reason'], ['reference_changed', 'worker_unavailable'], true)) {
+                throw new RuntimeException('The worker could not use the approved video and photo. No result was saved.');
+            }
+        } finally {
+            unlink($video);
+        }
+
+        $receipt = $this->post('complete', ['lease' => $task['lease'], 'performer_identity' => $identity])->json();
+        if (PerformerIdentityCheck::normalize($receipt) !== $identity) {
+            throw new RuntimeException('The portal did not confirm the face comparison result.');
+        }
+        $this->status("Performer check | {$receipt['status']} | {$receipt['reason']} | {$receipt['samples']} usable frames");
     }
 
     private function checkPerformer(array $task, string $video): array

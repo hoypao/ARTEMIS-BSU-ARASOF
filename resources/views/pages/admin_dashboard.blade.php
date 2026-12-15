@@ -1961,9 +1961,13 @@ var APPLICATIONS = <?= json_encode(array_map(function ($a) use ($documentsByApp,
             'videoStatus' => $auditionIntelligenceByApp[$a['application_id']]['video_status'],
             'videoDuration' => $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds'] !== null ? (float) $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds'] : null,
             'videoFindings' => \App\Services\DanceObservationCorrections::forDisplay($a['application_code'], isset($auditionIntelligenceByApp[$a['application_id']]['video_findings'])
-                ? \Illuminate\Support\Arr::except($auditionIntelligenceByApp[$a['application_id']]['video_findings'], ['performerIdentityReference', 'performerIdentity']) : null),
+                ? \Illuminate\Support\Arr::except($auditionIntelligenceByApp[$a['application_id']]['video_findings'], [
+                    'performerIdentityReference', 'performerIdentityConsentVideo', 'performerIdentity',
+                    'performerIdentityReviewedAt', 'performerIdentityReviewedBy',
+                ]) : null),
             'performerIdentity' => \App\Services\PerformerIdentityCheck::reviewSummary((int) $a['user_id'],
-                $profilesByUser[$a['user_id']]['photo_path'] ?? null, $auditionIntelligenceByApp[$a['application_id']]['video_findings']),
+                $profilesByUser[$a['user_id']]['photo_path'] ?? null, $auditionIntelligenceByApp[$a['application_id']]['video_findings'],
+                $a['application_code'], (int) $a['audition_video_revision']),
             'drivePreview' => \App\Services\AuditionDriveVideo::previewUrl($auditionIntelligenceByApp[$a['application_id']]['video_findings']['sourceUrl'] ?? null),
             'supportedScores' => \App\Services\AuditionIntelligenceService::supportedRubricSuggestions($auditionIntelligenceByApp[$a['application_id']]['video_findings'] ?? [], $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds']),
             'recommendation' => $auditionIntelligenceByApp[$a['application_id']]['system_recommendation'],
@@ -2756,7 +2760,7 @@ function renderPerformerIdentity(app, auditionVideo, drivePreview) {
   if (card.hidden) return;
 
   var identity = intelligence.performerIdentity;
-  var enabled = @json(\App\Services\PerformerIdentityCheck::enabled());
+  var enabled = @json(\App\Services\PerformerIdentityCheck::offersStudentOptIn());
   var labels = {likely_match: 'Likely match', possible_mismatch: 'Possible mismatch', unable: 'Unable to verify', pending: 'Awaiting check'};
   var reasons = {
     consistent: 'The dancer’s face is similar to the existing profile photo.',
@@ -2774,7 +2778,7 @@ function renderPerformerIdentity(app, auditionVideo, drivePreview) {
   card.querySelector('[data-identity-detail]').textContent = identity ? reasons[identity.reason] || reasons.worker_unavailable
     : enabled ? 'The check uses an existing photo when the applicant opts in.' : 'Automatic face comparison is off for this site.';
   var reference = card.querySelector('[data-identity-reference]');
-  reference.hidden = !identity || identity.reason === 'reference_changed';
+  reference.hidden = !identity || identity.status === 'pending' || identity.reason === 'reference_changed';
   if (reference.hidden) reference.removeAttribute('href');
   else reference.href = APP_URL + '/admin/audition-worker/review-performer-reference/' + Number(app.appId);
 }

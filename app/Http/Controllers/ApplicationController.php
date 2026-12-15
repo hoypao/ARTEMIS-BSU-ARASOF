@@ -433,12 +433,10 @@ class ApplicationController extends Controller
                     ? $intelligenceService->analyzeResume($auditionStoredPaths['resume'], $auditionCategories, $portfolioNote)
                     : ['status' => 'Resume not supplied', 'findings' => ['signals' => []], 'engine' => 'local-evidence-v1', 'modelVersion' => null, 'confidence' => null];
                 $video = $auditionVideoAnalysis ?? ['status' => 'Not Applicable', 'duration' => null, 'findings' => null];
-                if (PerformerIdentityCheck::enabled() && $request->boolean('performer_identity_consent')
-                    && ($video['findings']['discipline'] ?? '') === 'Dance') {
-                    $photo = PerformerIdentityCheck::referencePhoto((int) $user['user_id'], $profile['photo_path'] ?? null);
-                    if ($photo) {
-                        $video['findings']['performerIdentityReference'] = $photo['digest'];
-                    }
+                if ($request->boolean('performer_identity_consent') && isset($video['findings'])) {
+                    $video['findings'] = PerformerIdentityCheck::recordStudentConsent(
+                        (int) $user['user_id'], $profile['photo_path'] ?? null, $video['findings']
+                    );
                 }
                 $stmt = $pdo->prepare(
                     'INSERT INTO audition_intelligence_assessments

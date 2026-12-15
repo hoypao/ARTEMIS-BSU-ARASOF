@@ -13,6 +13,46 @@ final class PerformerIdentityCheck
         return (bool) config('artemis.audition_intelligence.performer_identity_enabled');
     }
 
+    public static function offersStudentOptIn(): bool
+    {
+        return (bool) config('artemis.audition_intelligence.performer_identity_student_opt_in') || self::enabled();
+    }
+
+    public static function recordStudentConsent(int $userId, ?string $path, array $findings): array
+    {
+        $videoDigest = $findings['submittedSha256'] ?? null;
+        if (!self::offersStudentOptIn() || ($findings['discipline'] ?? '') !== 'Dance'
+            || !is_string($videoDigest) || !preg_match('/\A[0-9a-f]{64}\z/', $videoDigest)) {
+            return $findings;
+        }
+        $photo = self::referencePhoto($userId, $path);
+        if ($photo) {
+            $findings['performerIdentityReference'] = $photo['digest'];
+            $findings['performerIdentityConsentVideo'] = $videoDigest;
+        }
+        return $findings;
+    }
+
+    public static function studentRequested(array $findings): bool
+    {
+        if (($findings['discipline'] ?? '') !== 'Dance' || !is_string($findings['performerIdentityReference'] ?? null)) {
+            return false;
+        }
+        $consentVideo = $findings['performerIdentityConsentVideo'] ?? null;
+        if ($consentVideo === null) {
+            return self::enabled();
+        }
+        $videoDigest = $findings['submittedSha256'] ?? null;
+        return self::offersStudentOptIn() && is_string($consentVideo) && is_string($videoDigest)
+            && hash_equals($consentVideo, $videoDigest);
+    }
+
+    public static function approvedRecheck(string $applicationCode, int $revision): bool
+    {
+        $approved = config('artemis.audition_intelligence.approved_performer_rechecks', []);
+        return ($approved[$applicationCode] ?? null) === $revision;
+    }
+
     /** A legacy static photo must be linked to this student alone. */
     public static function referencePhoto(int $userId, ?string $storedPath): ?array
     {
@@ -48,22 +88,27 @@ final class PerformerIdentityCheck
         return $digest ? ['path' => $path, 'digest' => $digest] : null;
     }
 
-    public static function consentedPhoto(int $userId, ?string $path, array $findings): ?array
+    public static function consentedPhoto(int $userId, ?string $path, array $findings, string $applicationCode = '', int $revision = 0): ?array
     {
         $approvedDigest = $findings['performerIdentityReference'] ?? null;
-        if (!self::enabled() || ($findings['discipline'] ?? '') !== 'Dance' || !is_string($approvedDigest)) {
+        if ((!self::studentRequested($findings) && !self::approvedRecheck($applicationCode, $revision))
+            || ($findings['discipline'] ?? '') !== 'Dance' || !is_string($approvedDigest)) {
             return null;
         }
         $photo = self::referencePhoto($userId, $path);
         return $photo && hash_equals($approvedDigest, $photo['digest']) ? $photo : null;
     }
 
-    public static function reviewSummary(int $userId, ?string $path, ?array $findings): ?array
+    public static function reviewSummary(int $userId, ?string $path, ?array $findings, string $applicationCode = '', int $revision = 0): ?array
     {
-        if (!self::enabled() || empty($findings['performerIdentityReference'])) {
+        $approved = self::approvedRecheck($applicationCode, $revision);
+        if (!$approved && !self::studentRequested($findings ?? [])) {
             return null;
         }
-        if (!self::consentedPhoto($userId, $path, $findings)) {
+        if (empty($findings['performerIdentityReference'])) {
+            return $approved ? ['status' => 'pending', 'reason' => 'pending', 'samples' => 0] : null;
+        }
+        if (!self::consentedPhoto($userId, $path, $findings, $applicationCode, $revision)) {
             return self::unable('reference_changed');
         }
         if (!isset($findings['performerIdentity']) && ($findings['aiScoringStatus'] ?? '') === 'Pending') {

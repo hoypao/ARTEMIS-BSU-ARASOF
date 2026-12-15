@@ -51,7 +51,20 @@ class PerformerIdentityCheckTest extends TestCase
             $this->assertNull(PerformerIdentityCheck::profilePhoto(9, $path));
             $this->assertNull(PerformerIdentityCheck::profilePhoto(8, 'assets/images/avatar.png'));
             $findings = ['discipline' => 'Dance', 'performerIdentityReference' => $photo['digest']];
-            config(['artemis.audition_intelligence.performer_identity_enabled' => false]);
+            config([
+                'artemis.audition_intelligence.performer_identity_enabled' => false,
+                'artemis.audition_intelligence.performer_identity_student_opt_in' => true,
+                'artemis.audition_intelligence.approved_performer_rechecks' => ['APP-2026-042' => 1],
+            ]);
+            $original = ['discipline' => 'Dance', 'submittedSha256' => str_repeat('a', 64)];
+            $optedIn = PerformerIdentityCheck::recordStudentConsent(8, $path, $original);
+            $this->assertFalse(PerformerIdentityCheck::studentRequested($original));
+            $this->assertFalse(PerformerIdentityCheck::studentRequested($findings));
+            $this->assertSame($photo, PerformerIdentityCheck::consentedPhoto(8, $path, $optedIn));
+            $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, $path, array_replace($optedIn, ['submittedSha256' => str_repeat('b', 64)])));
+            $this->assertSame($photo, PerformerIdentityCheck::consentedPhoto(8, $path, $findings, 'APP-2026-042', 1));
+            $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, $path, $findings, 'APP-2026-042', 2));
+            $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, $path, $findings, 'APP-2026-041', 1));
             $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, $path, $findings));
             config(['artemis.audition_intelligence.performer_identity_enabled' => true]);
             $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, $path, ['discipline' => 'Dance']));

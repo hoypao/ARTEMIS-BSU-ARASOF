@@ -42,6 +42,12 @@ return [
     ],
     'audition_intelligence' => [
         'performer_identity_enabled' => env('ARTEMIS_PERFORMER_IDENTITY_ENABLED', false),
+        // Offer a separate opt-in at submission. Older videos are not enrolled.
+        'performer_identity_student_opt_in' => env('ARTEMIS_PERFORMER_IDENTITY_STUDENT_OPT_IN',
+            rtrim((string) env('APP_URL', ''), '/') === 'https://artemis-portal.online'),
+        // One existing video revision authorized for an identity-only review on this portal.
+        'approved_performer_rechecks' => rtrim((string) env('APP_URL', ''), '/') === 'https://artemis-portal.online'
+            ? ['APP-2026-042' => 1] : [],
         // Local processing remains the default. Cloud providers require explicit configuration.
         'pdftotext_path' => env('AUDITION_INTELLIGENCE_PDFTOTEXT_PATH', ''),
         'ollama_enabled' => env('AUDITION_INTELLIGENCE_OLLAMA_ENABLED', false),

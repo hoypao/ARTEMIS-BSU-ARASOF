@@ -548,16 +548,16 @@
                 <p class="student-drive-status" role="status" data-drive-status></p>
               </div>
             </details>
+            @if (\App\Services\PerformerIdentityCheck::offersStudentOptIn() && \App\Services\PerformerIdentityCheck::referencePhoto((int) $user['user_id'], $profile['photo_path'] ?? null))
+              <label class="student-consent-row" data-dance-only>
+                <input type="checkbox" name="performer_identity_consent" value="1" disabled>
+                <span><strong>Check if I am the performer (optional)</strong>
+                <small>I confirm I am the dancer and that my existing profile photo shows me. I allow ARTEMIS to compare my photo with the dancer’s face in this video on the local worker. OCA reviews the result.</small></span>
+              </label>
+            @endif
             <script defer src="{{ asset('assets/js/audition-drive.js') }}?v={{ filemtime(public_path('assets/js/audition-drive.js')) }}"></script>
           </div>
           <label class="student-consent-row"><input type="checkbox" id="intelligenceConsentInput" name="intelligence_consent" value="1"><span><strong>I understand how the review works.</strong><small>{{ app(\App\Services\GeminiDanceVideoAnalyzer::class)->configured() ? 'ARTEMIS sends your video and audio to Google Gemini for an advisory review.' : 'ARTEMIS may analyze video frames and audio locally.' }} A trainer confirms the performance score and OCA records the final decision.</small></span></label>
-          @if (\App\Services\PerformerIdentityCheck::enabled() && \App\Services\PerformerIdentityCheck::referencePhoto((int) $user['user_id'], $profile['photo_path'] ?? null))
-            <label class="student-consent-row">
-              <input type="checkbox" name="performer_identity_consent" value="1">
-              <span><strong>Use my existing photo to check the performer (optional)</strong>
-              <small>I confirm my existing photo shows me and allow ARTEMIS to compare it with the dancer’s face on the authorized local worker. OCA checks the result.</small></span>
-            </label>
-          @endif
         </section>
 
         <section class="student-evidence-section">
@@ -1002,6 +1002,11 @@ function updateDanceEvidence() {
   videoLink.disabled = video.disabled;
   const driveChoice = danceFields.querySelector('[name="save_to_my_drive"]');
   if (driveChoice) driveChoice.disabled = video.disabled;
+  const performerCheck = danceFields.querySelector('[name="performer_identity_consent"]');
+  if (performerCheck) {
+    performerCheck.disabled = !hasDance;
+    if (!hasDance) performerCheck.checked = false;
+  }
 }
 if (addTalentButton && additionalTalentTemplate) {
   addTalentButton.addEventListener('click', function () {
