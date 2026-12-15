@@ -257,6 +257,21 @@ final class AuditionIntelligenceService
             return 'Video decoder unavailable or timed out. Check the worker and retry.';
         }
     }
+    private static function visualSampleAverage(array $scores, array $levels): float
+    {
+        $mean = array_sum($scores) / count($scores);
+        $strong = count(array_filter($scores, fn ($value) => $value >= $levels['strong']));
+        $limited = count(array_keys($scores, $levels['limited'], true));
+        // Two observations or repeated lapses cannot establish sustained precision.
+        // Cap the upper band, never drop a stronger average from 16 to 13.
+        if (count($scores) < 3 || $limited >= 2) {
+            $mean = min($mean, $levels['competent']);
+        } elseif ($strong < 3) {
+            $mean = min($mean, $levels['strong'] - 1);
+        }
+        return round($mean, 1);
+    }
+
 
     /**
      * Score short chronological movement samples with a locally hosted vision model.
@@ -373,15 +388,8 @@ final class AuditionIntelligenceService
 
         $rubricScores = [];
         foreach ($scoresByCriterion as $criterion => $scores) {
-            $sampleCount = count($scores);
-            if ($sampleCount < 2) continue;
-            $score = array_sum($scores) / $sampleCount;
-            $strongSamples = count(array_filter($scores, fn ($value) => $value >= $levelScores['strong']));
-            $limitedSamples = count(array_keys($scores, $levelScores['limited'], true));
-            if (($score >= 16 && $strongSamples < 3) || $limitedSamples >= 2) {
-                $score = min($score, $levelScores['competent']);
-            }
-            $rubricScores[$criterion] = round($score, 1);
+            if (count($scores) < 2) continue;
+            $rubricScores[$criterion] = self::visualSampleAverage($scores, $levelScores);
         }
 
         return [

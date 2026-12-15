@@ -107,6 +107,42 @@ class DanceRhythmEvidenceTest extends TestCase
         $this->assertGreaterThan($mainOnly['scores']['timing'] + 10, $supported['scores']['timing']);
     }
 
+    public function test_flat_motion_peaks_retain_the_midpoint_and_audio_offset(): void
+    {
+        $motion = array_fill(0, 230, 0.0);
+        $beats = [];
+        for ($tick = 10; $tick <= 210; $tick += 10) {
+            $motion[$tick] = $motion[$tick + 1] = .2;
+            $beats[] = [$tick, 1.0];
+        }
+        $result = (new DanceRhythmEvidence)->scoreTrackedSignals($beats, $motion, 1.25);
+        $this->assertSame(21, $result['motionEventCount']);
+        $this->assertSame(21, $result['alignedMotionCount']);
+        $this->assertSame(20.0, $result['scores']['timing']);
+        foreach (array_slice($result['observations'], 0, 2) as $sample) {
+            $this->assertStringContainsString('about 0 ms', $sample['evidence']);
+            $this->assertEqualsWithDelta(0, fmod($sample['timestampSeconds'] - 1.25, .5), .001);
+        }
+    }
+
+    public function test_tracked_accents_hold_across_one_tick_at_several_tempos(): void
+    {
+        foreach ([9, 11, 13, 15] as $period) {
+            $beats = [];
+            for ($i = 1; $i <= 20; $i++) $beats[] = [$period * $i - .5, $i % 2 ? 1 : .1];
+            $values = [];
+            foreach ([-1, 0, 1] as $delta) {
+                $motion = array_fill(0, 22 * $period, 0.0);
+                for ($i = 1; $i <= 20; $i += 2) $motion[$period * $i + $delta] = .18;
+                $r = (new DanceRhythmEvidence)->scoreTrackedSignals($beats, $motion, 0);
+                $this->assertTrue($r['accentAlignment']['stable']);
+                $this->assertGreaterThan(12, $r['scores']['musicality']);
+                $values[] = $r['scores']['musicality'];
+            }
+            $this->assertLessThanOrEqual(2, max($values) - min($values));
+        }
+    }
+
     public function test_silent_recording_cannot_receive_audio_based_scores(): void
     {
         $analysis = (new DanceRhythmEvidence)->scoreSignals(

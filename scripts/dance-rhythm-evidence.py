@@ -23,6 +23,36 @@ EXTREMITIES = [(4, slice(12, 15)), (5, slice(15, 18)),
                (10, slice(18, 20)), (11, slice(20, 22))]
 
 
+def refine_attacks(audio, anchors):
+    """Locate an audible attack within one video tick of a supported spectral beat.
+
+    The onset envelope uses overlapping FFT windows. A peak in it can occur
+    after the actual attack. Only adjust a beat on a distinct energy rise,
+    independently of the dancer's position. Preserve the original strength.
+    """
+    if not anchors:
+        return []
+    width = round(.010 * AUDIO_RATE)
+    radius = round(AUDIO_RATE / FPS)
+    power = np.r_[0., np.cumsum(np.square(audio, dtype=np.float64))]
+    adjusted = []
+    for tick, strength in anchors:
+        center = round(tick * AUDIO_RATE / FPS)
+        samples = np.arange(max(width, center - radius),
+                            min(audio.size - width, center + radius) + 1, max(1, AUDIO_RATE // 1000))
+        if samples.size:
+            before = power[samples] - power[samples - width]
+            after = power[samples + width] - power[samples]
+            rise = after - before
+            peak = int(np.argmax(rise))
+            # Weak or ambiguous fluctuations provide no timing correction.
+            if (after[peak] >= 2 * before[peak] and rise[peak] > 3 * np.median(abs(rise))
+                    and after[peak] > width * .005 ** 2):
+                tick = float(samples[peak]) * FPS / AUDIO_RATE
+        adjusted.append([round(tick, 3), strength])
+    return adjusted
+
+
 def soundtrack_beats(ffmpeg, video, start, end, filters=""):
     decoded = subprocess.run(
         [ffmpeg, "-nostdin", "-v", "error", "-i", video, "-t", str(end / FPS),
@@ -32,20 +62,20 @@ def soundtrack_beats(ffmpeg, video, start, end, filters=""):
     )
     audio = np.frombuffer(decoded.stdout, dtype="<f4")[round(start * AUDIO_RATE / FPS):]
     if audio.size < 5 * AUDIO_RATE or np.max(np.abs(audio)) < 0.005:
-        return np.array([]), np.array([]), np.array([])
+        return np.array([]), np.array([]), np.array([]), audio
 
     onsets = librosa.onset.onset_strength(y=audio, sr=AUDIO_RATE, hop_length=AUDIO_HOP)
     _, frames = librosa.beat.beat_track(onset_envelope=onsets, sr=AUDIO_RATE, hop_length=AUDIO_HOP)
     times = frames * AUDIO_HOP * FPS / AUDIO_RATE
     # Use the energy of actual nearby transients for accent evidence.
     peaks = [float(np.max(onsets[max(0, frame - 2):frame + 3])) for frame in frames]
-    return times, np.array(peaks), onsets
+    return times, np.array(peaks), onsets, audio
 
 
 def verified_beats(ffmpeg, video, start, end):
     try:
-        times, strengths, onsets = soundtrack_beats(ffmpeg, video, start, end)
-        bass, _, _ = soundtrack_beats(ffmpeg, video, start, end, ",highpass=f=35,lowpass=f=240")
+        times, strengths, onsets, audio = soundtrack_beats(ffmpeg, video, start, end)
+        bass, _, _, _ = soundtrack_beats(ffmpeg, video, start, end, ",highpass=f=35,lowpass=f=240")
     except subprocess.CalledProcessError:
         return [], []
 
@@ -64,7 +94,8 @@ def verified_beats(ffmpeg, video, start, end):
     main_strengths = strengths[supported]
     beats = [[round(float(tick), 3), round(float(strength), 5)]
              for tick, strength in zip(main_beats, main_strengths)]
-    return beats, verified_subdivisions(main_beats, main_strengths, onsets)
+    subdivisions = verified_subdivisions(main_beats, main_strengths, onsets)
+    return refine_attacks(audio, beats), refine_attacks(audio, subdivisions)
 
 
 def verified_subdivisions(beats, strengths, onsets):

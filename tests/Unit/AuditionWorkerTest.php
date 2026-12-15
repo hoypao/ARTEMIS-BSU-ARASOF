@@ -82,6 +82,20 @@ class AuditionWorkerTest extends TestCase
         return (new \ReflectionMethod($worker, 'post'))->invoke($worker, 'claim', []);
     }
 
+    public function test_public_login_uses_no_directory_password_unless_challenged(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://artemis-portal.online/login' => Http::response('login')]);
+        $worker = new HostingerAuditionWorker;
+        (new \ReflectionProperty($worker, 'cookies'))->setValue($worker, new CookieJar);
+        $portal = new \ReflectionMethod($worker, 'portal');
+        $portal->invoke($worker)->get('/login');
+        Http::assertSent(fn (Request $request) => !$request->hasHeader('Authorization'));
+        (new \ReflectionProperty($worker, 'directoryPassword'))->setValue($worker, 'sample');
+        $portal->invoke($worker)->get('/login');
+        Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization'));
+    }
+
     public function test_anonymous_and_non_oca_requests_cannot_claim_jobs(): void
     {
         $this->postJson(self::API.'claim')->assertRedirect(route('login'));

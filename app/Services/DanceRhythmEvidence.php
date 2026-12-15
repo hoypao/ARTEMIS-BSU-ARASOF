@@ -8,9 +8,9 @@ use Symfony\Component\Process\Process;
 final class DanceRhythmEvidence
 {
     public const METHOD = 'local-motion-audio-alignment-v3';
-    public const TRACKED_METHOD = 'local-pose-audio-alignment-v4';
+    public const TRACKED_METHOD = 'local-pose-audio-alignment-v5';
     public const SUPPORTED_METHODS = [
-        self::TRACKED_METHOD, 'local-pose-audio-alignment-v3', 'local-pose-audio-alignment-v2',
+        self::TRACKED_METHOD, 'local-pose-audio-alignment-v4', 'local-pose-audio-alignment-v3', 'local-pose-audio-alignment-v2',
         'local-pose-audio-alignment-v1', self::METHOD, 'local-motion-audio-alignment-v2', 'local-motion-audio-alignment-v1',
     ];
 
@@ -166,25 +166,26 @@ final class DanceRhythmEvidence
         // Frame differences represent the interval between frames. Both streams
         // are sampled in 50 ms blocks, so offsets within one block are indistinguishable.
         $uncertainty = 1;
-        foreach ($motionPeaks as $peak) {
+        foreach ($motionPeaks as $index => $peak) {
             if ($beatPositions !== null) {
-                $offsets[$peak] = min(array_map(fn ($beat) => abs($peak - .5 - $beat), $beatPositions));
+                $offsets[$index] = min(array_map(fn ($beat) => abs($peak - .5 - $beat), $beatPositions));
                 continue;
             }
             $position = ($peak - .5 - $pulse['phase']) / $step;
-            $offsets[$peak] = abs($position - round($position)) * $step;
+            $offsets[$index] = abs($position - round($position)) * $step;
         }
         $penalties = array_map(fn ($distance) => min($step / 2 - $uncertainty, max(0, $distance - $uncertainty)), $offsets);
         $timing = round(20 * (1 - array_sum($penalties) / count($offsets) / ($step / 2 - $uncertainty)), 1);
         asort($offsets, SORT_NUMERIC);
         $rankedPeaks = array_keys($offsets);
         $last = count($rankedPeaks) - 1;
-        foreach ([$rankedPeaks[(int) floor($last / 4)], $rankedPeaks[(int) ceil(3 * $last / 4)]] as $peak) {
+        foreach ([$rankedPeaks[(int) floor($last / 4)], $rankedPeaks[(int) ceil(3 * $last / 4)]] as $index) {
+            $peak = $motionPeaks[$index];
             $observations[] = [
                 'criterion' => 'timing',
                 'timestampSeconds' => round($startSeconds + ($peak - .5) / self::SAMPLES_PER_SECOND, 3),
                 'evidence' => sprintf('A movement peak falls about %d ms from the nearest %s.',
-                    round($offsets[$peak] * 1000 / self::SAMPLES_PER_SECOND),
+                    round($offsets[$index] * 1000 / self::SAMPLES_PER_SECOND),
                     $pulse['subdivisions'] === 2 ? 'soundtrack beat or supported subdivision' : 'soundtrack beat'),
             ];
         }
@@ -256,30 +257,51 @@ final class DanceRhythmEvidence
         $floor = max(.012, $ranked[intdiv($last, 2)]);
         $reference = max(.001, $ranked[(int) floor(.90 * $last)] - $floor);
         $activity = array_map(fn ($speed) => min(1, max(0, ($speed - $floor) / $reference)), $motion);
+        // Average over the same +/- one frame uncertainty used for timing.
+        // This symmetric filter suppresses high-frequency pose jitter.
+        $raw = $activity;
+        for ($i = 1; $i < $last; $i++) {
+            $activity[$i] = ($raw[$i - 1] + $raw[$i] + $raw[$i + 1]) / 3;
+        }
         $strengthTotal = array_sum(array_column($windows, 1));
         $centralWeights = $evidence = $scores = [];
 
-        foreach ([-1, 0, 1] as $shift) {
-            $totalX = $totalY = $totalActivity = $coveredStrength = 0.0;
+        foreach ([-1, -.5, 0, .5, 1] as $shift) {
+            $totalX = $totalY = $totalActivity = $coveredStrength = $localFocus = 0.0;
             $alignedActivity = $detailActivity = 0.0;
             foreach ($windows as $index => [$beat, $strength, $before, $after]) {
                 $center = $beat + .5 - $shift;
                 $x = $y = $motionTotal = 0.0;
                 $aligned = $gesture = 0.0;
-                for ($sample = (int) ceil($center - $before), $end = (int) ceil($center + $after); $sample < $end; $sample++) {
-                    $offset = $sample - $center;
+                // A frame difference spans a 50 ms interval. Split it at beat
+                // boundaries so a small shift cannot move the entire sample.
+                $left = $center - $before;
+                $right = $center + $after;
+                for ($sample = (int) floor($left + .5); $sample - .5 < $right; $sample++) {
+                    $from = max($sample - .5, $left);
+                    $to = min($sample + .5, $right);
+                    $length = $to - $from;
+                    if ($length <= 0) continue;
+                    $offset = ($from + $to) / 2 - $center;
                     $halfWindow = $offset < 0 ? $before : $after;
-                    $angle = M_PI * $offset / $halfWindow;
-                    $x += $activity[$sample] * cos($angle);
-                    $y += $activity[$sample] * sin($angle);
-                    $motionTotal += $activity[$sample];
-                    $distance = max(0, abs($offset) - 1) / max(1.5, $halfWindow);
-                    $aligned += $activity[$sample] * max(0, 1 - $distance ** 2);
-                    // A small local gesture corroborates an accent within one
-                    // video sample. It does not replace whole-body consistency.
-                    if (abs($offset) <= 1) {
-                        $gesture = max($gesture, min(1, ($details[$sample] ?? 0) / .075) * (1 - $activity[$sample]));
+                    // Integrate over the frame, including a partial frame at
+                    // each edge. Constant motion over a full cycle cancels.
+                    $energy = $activity[$sample] * $length;
+                    $parts = $from < $center && $to > $center
+                        ? [[$from, $center, $before], [$center, $to, $after]]
+                        : [[$from, $to, $halfWindow]];
+                    foreach ($parts as [$a, $b, $width]) {
+                        $scale = M_PI / $width;
+                        $lo = ($a - $center) * $scale;
+                        $hi = ($b - $center) * $scale;
+                        $x += $activity[$sample] * (sin($hi) - sin($lo)) / $scale;
+                        $y += $activity[$sample] * (cos($lo) - cos($hi)) / $scale;
                     }
+                    $motionTotal += $energy;
+                    $distance = max(0, abs($offset) - 1) / max(1.5, $halfWindow);
+                    $aligned += $energy * max(0, 1 - $distance ** 2);
+                    $near = max(0, min($to, $center + 1) - max($from, $center - 1));
+                    $gesture = max($gesture, $near * min(1, ($details[$sample] ?? 0) / .075) * (1 - $activity[$sample]));
                 }
                 $coverage = min(1, $motionTotal + $gesture);
                 $coveredStrength += $strength * $coverage;
@@ -288,8 +310,10 @@ final class DanceRhythmEvidence
                 $totalActivity += $strength * $motionTotal;
                 $alignedActivity += $strength * $aligned;
                 $detailActivity += $strength * $gesture;
+                $response = $coverage * $this->accentFocus($x, $y, $motionTotal, $period);
+                $localFocus += $strength * $response;
                 if ($shift === 0) {
-                    $centralWeights[$index] = $coverage * $this->accentFocus($x, $y, $motionTotal, $period);
+                    $centralWeights[$index] = $response;
                     $phase = atan2($y, $x) / M_PI;
                     $lagMs = (int) round($phase * ($phase < 0 ? $before : $after) * 1000 / self::SAMPLES_PER_SECOND);
                     $evidence[$index] = hypot($x, $y) < 1e-6
@@ -300,7 +324,14 @@ final class DanceRhythmEvidence
             $focus = $this->accentFocus($totalX, $totalY, $totalActivity, $period);
             $accentMatch = ($alignedActivity + $detailActivity) / max(.001, $totalActivity + $detailActivity);
             // Both repeated phrasing and movement close to the music matter.
-            $scores[] = 20 * ($coveredStrength / $strengthTotal) * sqrt($focus * $accentMatch);
+            // A lead on one accent and a lag on another can cancel in the
+            // phrase average. Include individual responses on the same scale.
+            $individual = $coveredStrength > 0 ? $localFocus / $coveredStrength : 0;
+            $concentration = ($focus + $individual) / 2;
+            // The harmonic mean discounts diffuse activity that happens to
+            // cover every beat but has little concentration around the accents.
+            $match = 2 * $concentration * $accentMatch / max(.000001, $concentration + $accentMatch);
+            $scores[] = 20 * ($coveredStrength / $strengthTotal) * $match;
         }
 
         $low = min($scores);
@@ -470,7 +501,13 @@ final class DanceRhythmEvidence
         for ($i = 2, $end = count($motion) - 2; $i < $end; $i++) {
             if ($motion[$i] > $floor && $motion[$i] > $motion[$i - 1]
                 && $motion[$i] >= max(array_slice($motion, $i - 2, 5))) {
-                $peaks[] = $i;
+                // Median filtering often produces a flat peak spanning two frames.
+                // Use its midpoint, retaining half ticks instead of truncating array keys.
+                $left = $i;
+                while ($i + 1 < count($motion) && $motion[$i + 1] === $motion[$left]) $i++;
+                if ($i < $end && $motion[$i] > $motion[$i + 1] && $motion[$i] >= $motion[$i + 2]) {
+                    $peaks[] = ($left + $i) / 2;
+                }
             }
         }
         return $peaks;

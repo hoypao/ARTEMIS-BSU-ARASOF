@@ -203,6 +203,20 @@ class AuditionIntelligenceServiceTest extends TestCase
         }
     }
 
+    public function test_improving_a_visual_observation_never_lowers_the_result(): void
+    {
+        $levels = ['limited' => 5, 'developing' => 9, 'competent' => 13, 'strong' => 17, 'exceptional' => 20];
+        $method = new \ReflectionMethod(AuditionIntelligenceService::class, 'visualSampleAverage');
+        foreach ([[17, 17, 13], [20, 17, 13], [5, 5, 20], [20, 20], [17]] as $base) {
+            $values = array_map(fn ($level) => $method->invoke(null, [...$base, $level], $levels), array_values($levels));
+            $sorted = $values;
+            sort($sorted);
+            $this->assertSame($sorted, $values);
+        }
+        $this->assertSame(16.0, $method->invoke(null, [20, 20, 13, 13], $levels));
+        $this->assertSame(13.0, $method->invoke(null, [20, 20], $levels));
+    }
+
     public function test_repeatable_precision_can_score_strong_technique_without_a_difficulty_bonus(): void
     {
         config([

@@ -26,7 +26,7 @@ final class HostingerAuditionWorker extends Command
     private const PORTAL = 'https://artemis-portal.online';
     private const API = '/admin/audition-worker/';
     private CookieJar $cookies;
-    private string $directoryPassword;
+    private ?string $directoryPassword = null;
     private string $token;
     private string $ocaEmail;
     private string $ocaPassword;
@@ -148,8 +148,10 @@ final class HostingerAuditionWorker extends Command
 
     private function portal(): PendingRequest
     {
-        return Http::baseUrl(self::PORTAL)->withBasicAuth('artemisaccess', $this->directoryPassword)
-            ->withOptions(['cookies' => $this->cookies])->withoutRedirecting()->connectTimeout(12)->timeout(120);
+        $client = Http::baseUrl(self::PORTAL)->withOptions(['cookies' => $this->cookies])
+            ->withoutRedirecting()->connectTimeout(12)->timeout(120);
+        return $this->directoryPassword === null ? $client
+            : $client->withBasicAuth('artemisaccess', $this->directoryPassword);
     }
 
     private function login(): void
@@ -162,8 +164,10 @@ final class HostingerAuditionWorker extends Command
             putenv($key);
             unset($_ENV[$key], $_SERVER[$key]);
         }
-        $this->status('Waiting for the site password in this window.');
-        do {
+        $this->directoryPassword = null;
+        $form = $this->portal()->get('/login');
+        while ($form->status() === 401) {
+            $this->status('Waiting for the site password in this window.');
             $this->directoryPassword = (string) $this->secret('Site password for artemisaccess (typing stays hidden)', false);
             if ($this->directoryPassword === '') {
                 throw new RuntimeException('No site password entered. Worker stopped.');
@@ -172,9 +176,9 @@ final class HostingerAuditionWorker extends Command
             if ($form->status() === 401) {
                 $this->warn('Incorrect site password. Try again or press Ctrl+C to exit.');
             }
-        } while ($form->status() === 401);
+        }
         $csrf = $this->loginFormToken($form);
-        $this->status('Site password accepted.');
+        $this->status('ARTEMIS sign-in page available.');
         $email = $email ?: $this->ask('ARTEMIS OCA email');
         $password = $password ?: $this->secret('ARTEMIS OCA password (typing stays hidden)', false);
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !$password) {
@@ -191,7 +195,7 @@ final class HostingerAuditionWorker extends Command
     private function loginFormToken(Response $form): string
     {
         if (!$form->ok() || !preg_match('/name="csrf_token"\s+value="([^"]+)"/', $form->body(), $matches)) {
-            throw new RuntimeException('Could not open the protected login form. HTTP '.$form->status());
+            throw new RuntimeException('Could not open the login form. HTTP '.$form->status());
         }
         if (str_contains($form->body(), 'class="g-recaptcha"')) {
             throw new RuntimeException('The live sign-in form requires interactive verification.');
