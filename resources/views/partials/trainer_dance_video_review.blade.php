@@ -5,7 +5,8 @@
     $seekUrl = fn ($seconds) => $driveUrl
         ? $driveUrl.(str_contains($driveUrl, '?') ? '&' : '?').'t='.(int) $seconds.'s'
         : $videoUrl.'#t='.$seconds;
-    $observations = collect($videoFindings['observations'] ?? [])
+    $reviewedFindings = \App\Services\DanceObservationCorrections::forDisplay($a['application_code'], $videoFindings);
+    $observations = collect($reviewedFindings['observations'] ?? [])
         ->sortBy(fn ($observation) => (float) $observation['timestampSeconds'])
         ->groupBy(fn ($observation) => (string) $observation['timestampSeconds']);
     $audio = $videoFindings['audioEvidence'] ?? null;
