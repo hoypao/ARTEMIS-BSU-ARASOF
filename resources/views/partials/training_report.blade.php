@@ -8,25 +8,6 @@
     </div>
     <a class="ar-btn soft" href="{{ \App\Services\TrainingAttendance::url() }}"><i data-lucide="calendar-days"></i> Open events</a>
   </header>
-  @if ((current_user()['role'] ?? '') === 'admin' && now('Asia/Manila')->toDateString() === '2026-12-16')
-    @if (session('practice_notice')) <p role="status">{{ session('practice_notice') }}</p> @endif
-    <details class="ar-inset">
-      <summary>OCA practice roster · 16 December 2026</summary>
-      <form method="post" action="{{ route('admin.training-practice') }}" class="ar-stack">
-        @csrf
-        <p>One private training exercise with four fictional students. Retire all four logins after the exercise. Keep the attendance history. No payments.</p>
-        <label>Assigned trainer<select name="trainer_id"><option value="">Select for setup</option>
-          @foreach (($trainers ?? []) as $person)
-          <option value="{{ data_get($person, 'user_id') }}">{{ data_get($person, 'first_name') }} {{ data_get($person, 'last_name') }}</option>
-          @endforeach
-        </select></label>
-        <label>Practice password<input type="password" name="password" autocomplete="new-password" minlength="24" maxlength="64" required></label>
-        <label><input type="checkbox" name="confirmed" value="1" required> I confirm this action for the four practice students only.</label>
-        <button class="ar-btn" name="action" value="prepare">Prepare practice roster once</button>
-        <button class="ar-btn soft" name="action" value="retire">Retire practice roster</button>
-      </form>
-    </details>
-  @endif
   @if ($sessions->isNotEmpty())
     <label>Training event
       <select data-session-select>

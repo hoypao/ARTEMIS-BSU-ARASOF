@@ -84,11 +84,7 @@
               @else
                 <p>{{ $archiveStudent->status === 'inactive' ? 'Inactive account.' : 'This account is active.' }} An expired SR code alone does not confirm graduation. Confirming graduation automatically archives the student, closes portal access and preserves all records.</p>
                 <label class="student-archive-confirm">
-                  <input type="checkbox" name="confirm_graduation" value="1" required> @if ($archiveStudent->id_number === '22-99016001' && $archiveStudent->course === 'Demo' && $archiveStudent->first_name === 'Demo' && $archiveStudent->last_name === 'Complete')
-                    I confirm the simulated graduation for the OCA practice roster only. Restore this fictional student after validation.
-                  @else
-                    I verified graduation against the official record.
-                  @endif
+                  <input type="checkbox" name="confirm_graduation" value="1" required> I verified graduation against the official record.
                 </label>
                 <button class="admin-page-primary-action" type="submit" name="action" value="confirm_graduation"><i data-lucide="archive" aria-hidden="true"></i> Confirm graduation</button>
               @endif
