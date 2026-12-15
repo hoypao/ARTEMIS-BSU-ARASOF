@@ -2,9 +2,12 @@
 
 namespace Tests\Unit;
 
+use App\Console\Commands\HostingerAuditionWorker;
 use App\Services\AuditionIntelligenceService;
 use App\Services\AuditionScore;
 use App\Services\DanceRhythmEvidence;
+use GuzzleHttp\Cookie\CookieJar;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -26,6 +29,57 @@ class AuditionWorkerTest extends TestCase
                 ->assertFailed();
         }
         Http::assertNothingSent();
+    }
+
+    public function test_worker_refreshes_the_session_token_after_an_expired_claim(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://artemis-portal.online'.self::API.'claim' => Http::sequence()->pushStatus(419)->pushStatus(204),
+            'https://artemis-portal.online'.self::API.'session' => Http::response(['csrf' => 'renewed-token']),
+        ]);
+
+        $this->assertTrue($this->claimWithAnExpiredSession()->noContent());
+        Http::assertSentCount(3);
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/claim')
+            && $request->hasHeader('X-CSRF-TOKEN', 'renewed-token'));
+    }
+
+    public function test_worker_signs_in_once_when_the_oca_session_is_no_longer_active(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://artemis-portal.online'.self::API.'claim' => Http::sequence()->pushStatus(419)->pushStatus(204),
+            'https://artemis-portal.online'.self::API.'session' => Http::sequence()
+                ->push('', 302, ['Location' => '/login'])
+                ->push(['csrf' => 'new-session-token']),
+            'https://artemis-portal.online/login' => Http::sequence()
+                ->push('<input name="csrf_token" value="login-form-token">')
+                ->push('', 302, ['Location' => '/admin/dashboard']),
+            'https://artemis-portal.online/admin/dashboard' => Http::response('Signed in'),
+        ]);
+
+        $this->assertTrue($this->claimWithAnExpiredSession()->noContent());
+        Http::assertSentCount(7);
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/login') && $request['csrf_token'] === 'login-form-token');
+    }
+
+    private function claimWithAnExpiredSession(): \Illuminate\Http\Client\Response
+    {
+        $worker = new HostingerAuditionWorker;
+        $state = [
+            'cookies' => new CookieJar,
+            'directoryPassword' => 'sample-directory-password',
+            'ocaEmail' => 'oca@example.test',
+            'ocaPassword' => 'sample-oca-password',
+            'token' => 'expired-token',
+        ];
+        foreach ($state as $property => $value) {
+            (new \ReflectionProperty($worker, $property))->setValue($worker, $value);
+        }
+
+        return (new \ReflectionMethod($worker, 'post'))->invoke($worker, 'claim', []);
     }
 
     public function test_anonymous_and_non_oca_requests_cannot_claim_jobs(): void

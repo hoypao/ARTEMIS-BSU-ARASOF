@@ -3014,10 +3014,13 @@ function openViewApp(code) {
       : frameCount + sampleLabel + (rhythm?.tempoBpm ? ' + soundtrack analysis' : '');
     var scoreSource = videoFindings.provider === 'ollama' && frameCount > 0 ? 'The AI reviewed ' + frameCount + sampleLabel + '. ' : '';
     var aiScoreHelp = partialReview ? scoreSource + 'Only supported criteria are shown. No total was issued.' : (aiStatus === 'Pending'
-      ? 'Waiting for the scoring worker. Refresh to see the result.'
+      ? 'Waiting for the scoring worker.'
       : 'Check the original file and scoring service before retrying.');
+    var scoreRefreshLink = aiStatus === 'Pending'
+      ? '<a href="' + escapeHtml(adminDashboardPath + '?section=applications&video_screening=' + encodeURIComponent(app.appId)) + '">Check for score</a>'
+      : '';
     document.getElementById('viewAppAiScoreHero').innerHTML = aiScore == null
-      ? '<div class="application-ai-score-empty"><span><i data-lucide="circle-help"></i></span><div><strong>' + aiScoreLabel + '</strong><small>' + aiScoreHelp + '</small></div></div>'
+      ? '<div class="application-ai-score-empty"><span><i data-lucide="circle-help"></i></span><div><strong>' + aiScoreLabel + '</strong><small>' + aiScoreHelp + '</small>' + scoreRefreshLink + '</div></div>'
       : '<div class="application-ai-score-value"><strong>' + Number(aiScore.toFixed(2)) + '</strong><span>/100</span></div><div class="application-ai-score-copy"><span>AI score</span><strong>' + (automatic ? 'Automatic rating · OCA decides admission' : 'Performance assessment') + '</strong><small>' + escapeHtml(analysisSource + ' · ' + (videoFindings.modelVersion || 'local vision model')) + '</small></div>' + (aiConfidence == null ? '' : '<em>' + aiConfidence.toFixed(0) + '% model estimate</em>');
     var rubricLabels = { ensemble_balance:'Ensemble balance', phrasing:'Phrasing', timing:'Timing', technique:'Technique', coordination:'Coordination', musicality:'Musicality', stage_presence:'Stage presence' };
     document.getElementById('viewAppAiRubric').innerHTML = aiStatus === 'Pending' ? '' : criteria.map(function (key) {

@@ -28,6 +28,8 @@ final class HostingerAuditionWorker extends Command
     private CookieJar $cookies;
     private string $directoryPassword;
     private string $token;
+    private string $ocaEmail;
+    private string $ocaPassword;
 
     public function handle(AuditionIntelligenceService $intelligence): int
     {
@@ -93,6 +95,8 @@ final class HostingerAuditionWorker extends Command
                 ? $error->getMessage()
                 : 'The worker stopped. Check the network, Ollama and the ARTEMIS login, then restart.');
             return self::FAILURE;
+        } finally {
+            unset($this->directoryPassword, $this->ocaPassword);
         }
     }
 
@@ -169,22 +173,38 @@ final class HostingerAuditionWorker extends Command
                 $this->warn('Incorrect site password. Try again or press Ctrl+C to exit.');
             }
         } while ($form->status() === 401);
-        if (!$form->ok() || !preg_match('/name="csrf_token"\s+value="([^"]+)"/', $form->body(), $matches)) {
-            throw new RuntimeException('Could not open the protected login form. HTTP '.$form->status());
-        }
-        if (str_contains($form->body(), 'class="g-recaptcha"')) {
-            throw new RuntimeException('The live sign-in form requires interactive verification.');
-        }
+        $csrf = $this->loginFormToken($form);
         $this->status('Site password accepted.');
         $email = $email ?: $this->ask('ARTEMIS OCA email');
         $password = $password ?: $this->secret('ARTEMIS OCA password (typing stays hidden)', false);
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !$password) {
             throw new RuntimeException('An OCA email and password are required.');
         }
-        $login = $this->portal()->asForm()->post('/login', [
-            'csrf_token' => $matches[1], 'email' => $email, 'password' => $password,
-        ]);
+        // Keep credentials in this worker process for a single bounded session renewal.
+        $this->ocaEmail = $email;
+        $this->ocaPassword = $password;
         unset($password);
+        $this->authenticateOca($csrf);
+        $this->status('OCA signed in. Dashboard loaded.');
+    }
+
+    private function loginFormToken(Response $form): string
+    {
+        if (!$form->ok() || !preg_match('/name="csrf_token"\s+value="([^"]+)"/', $form->body(), $matches)) {
+            throw new RuntimeException('Could not open the protected login form. HTTP '.$form->status());
+        }
+        if (str_contains($form->body(), 'class="g-recaptcha"')) {
+            throw new RuntimeException('The live sign-in form requires interactive verification.');
+        }
+
+        return $matches[1];
+    }
+
+    private function authenticateOca(string $csrf): void
+    {
+        $login = $this->portal()->asForm()->post('/login', [
+            'csrf_token' => $csrf, 'email' => $this->ocaEmail, 'password' => $this->ocaPassword,
+        ]);
         $destination = rtrim((string) parse_url($login->header('Location'), PHP_URL_PATH), '/');
         if (!$login->redirect() || $destination !== '/admin/dashboard') {
             $reason = match (true) {
@@ -200,17 +220,40 @@ final class HostingerAuditionWorker extends Command
         if (!$dashboard->ok()) {
             throw new RuntimeException('OCA signed in but the dashboard failed to load.');
         }
-        $this->status('OCA signed in. Dashboard loaded.');
-        $session = $this->portal()->acceptJson()->get(self::API.'session');
+        $this->useSessionToken($this->portal()->acceptJson()->get(self::API.'session'));
+    }
+
+    private function useSessionToken(Response $session): void
+    {
         if (!$session->ok() || !is_string($session->json('csrf'))) {
             throw new RuntimeException('The ARTEMIS worker endpoint is unavailable. HTTP '.$session->status());
         }
         $this->token = $session->json('csrf');
     }
 
-    private function post(string $action, array $data): Response
+    private function redirectsToLogin(Response $response): bool
     {
-        // A completion may safely be redelivered. Never repeat a claim in this request.
+        return $response->redirect()
+            && rtrim((string) parse_url($response->header('Location'), PHP_URL_PATH), '/') === '/login';
+    }
+
+    private function renewClaimSession(): void
+    {
+        $session = $this->portal()->acceptJson()->get(self::API.'session');
+        if ($session->serverError() || $session->status() === 429) {
+            throw new ConnectionException('Portal temporarily unavailable.');
+        }
+        if ($this->redirectsToLogin($session)) {
+            $this->cookies = new CookieJar();
+            $this->authenticateOca($this->loginFormToken($this->portal()->get('/login')));
+            return;
+        }
+        $this->useSessionToken($session);
+    }
+
+    private function post(string $action, array $data, bool $canRenewClaim = true): Response
+    {
+        // Only replay a claim rejected by session middleware before it can reserve a job.
         for ($attempt = 1; ; $attempt++) {
             try {
                 $response = $this->portal()->acceptJson()->withHeaders([
@@ -228,6 +271,10 @@ final class HostingerAuditionWorker extends Command
                 throw new ConnectionException('Portal temporarily unavailable.');
             }
             sleep(10 * $attempt);
+        }
+        if ($action === 'claim' && $canRenewClaim && ($response->status() === 419 || $this->redirectsToLogin($response))) {
+            $this->renewClaimSession();
+            return $this->post($action, $data, canRenewClaim: false);
         }
         if (!$response->successful() || (!$response->noContent() && !is_array($response->json()))) {
             throw new RuntimeException('Worker request failed during '.$action.' (HTTP '.$response->status().'). Restart to reconnect.');

@@ -3586,6 +3586,7 @@ body.rpag-modal-open { overflow:hidden; }
 .admin-liquid #viewAppModal .application-ai-score-empty small { display:block; }
 .admin-liquid #viewAppModal .application-ai-score-empty strong { color:#343744; font-size:.72rem; }
 .admin-liquid #viewAppModal .application-ai-score-empty small { margin-top:.12rem; color:#7d8491; font-size:.61rem; }
+.admin-liquid #viewAppModal .application-ai-score-empty a { display:inline-block; margin-top:.35rem; color:#a10f29; font-weight:700; text-decoration:underline; }
 .admin-liquid #viewAppModal .application-ai-rubric { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; margin-top:.65rem; }
 .admin-liquid #viewAppModal .application-ai-rubric > div { padding:.55rem .6rem; border-radius:10px; background:rgba(245,243,249,.82); }
 .admin-liquid #viewAppModal .application-ai-rubric > div:last-child { grid-column:1 / -1; }

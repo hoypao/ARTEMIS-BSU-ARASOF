@@ -180,7 +180,7 @@ class TrainerDashboardController extends Controller
             if ($aa['rating_id'] === null && $aa['rating_lock_reason'] === null && !isset($aa['automatic_score'])) {
                 $auditionPendingCount++;
                 $aa['queue_state'] = 'action';
-            } elseif ($aa['rating_id'] !== null && $aa['status'] !== 'Incomplete') {
+            } elseif ($aa['status'] !== 'Incomplete' && ($aa['rating_id'] !== null || ($stage >= 3 && isset($aa['automatic_score'])))) {
                 $auditionRecordedCount++;
                 $aa['queue_state'] = 'recorded';
             } else {

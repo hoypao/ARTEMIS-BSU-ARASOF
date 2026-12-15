@@ -41,8 +41,6 @@
         <p class="evidence-meta">AI scores are unavailable. Use the video to score each criterion.</p>
       @elseif (count($suggestions) < count($criteria))
         <p class="evidence-meta">AI suggestions for {{ count($suggestions) }} of {{ count($criteria) }} criteria. Use the video to complete the rubric.</p>
-      @elseif (!($showEvidenceScores ?? true))
-        <p class="evidence-meta">Latest AI total <strong>{{ round(array_sum($suggestions), 2) }}/100</strong></p>
       @endif
       @if ($danceRhythm)
         <p class="evidence-meta">{{ $danceRhythm['status'] }}
@@ -75,7 +73,7 @@
     <a href="{{ $videoUrl }}" target="_blank" rel="noopener">Watch submitted video</a>
   @endif
 
-  @if ($suggestions && ($showEvidenceScores ?? true))
+  @if ($suggestions)
     <section class="evidence-score-section" aria-label="AI scores">
       <div class="evidence-section-heading">
         <h4>AI scores</h4>

@@ -427,7 +427,6 @@ if ($pendingAttendanceCount > 0) {
                     @if ($videoDoc || $videoFindings || $driveUrl)
                       @include('partials.trainer_dance_video_review', [
                           'inlineTrainerReview' => true,
-                          'showEvidenceScores' => !$usesPerformanceRubric || (bool) $a['rating_lock_reason'],
                       ])
                     @else
                       <p class="trainer-video-status">No AI video observations are available for this application.</p>
