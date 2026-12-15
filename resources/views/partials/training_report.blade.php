@@ -22,19 +22,29 @@
   @endif
 </section>
 @if ($training)
-  <div class="ar-panel ar-stats ar-totals">
+  @php
+    $attendanceTotals = \App\Services\TrainingAttendance::summary($roster);
+  @endphp
+  <div class="ar-panel ar-stats attendance-totals">
     <div><span>On roster</span><strong>{{ $roster->count() }}</strong></div>
-    <div><span>Attended</span><strong>{{ $roster->where('label', 'Attended')->count() }}</strong></div>
-    <div><span>Absent</span><strong>{{ $training->closed_at ? $roster->where('label', 'Absent')->count() : '—' }}</strong></div>
-    <div><span>Excused</span><strong>{{ $roster->where('label', 'Excused')->count() }}</strong></div>
-    <div><span>Verified time</span><strong>{{ \App\Services\TrainingAttendance::duration($roster->whereNotNull('attendance_verified_at')->sum('minutes')) }}</strong></div>
+    <div><span>Attended</span><strong>{{ $attendanceTotals['attended'] }}</strong></div>
+    <div><span>Absent</span><strong>{{ $training->closed_at && empty($training->cancelled_at) ? $attendanceTotals['absent'] : '—' }}</strong></div>
+    <div><span>Excused</span><strong>{{ $attendanceTotals['excused'] }}</strong></div>
+    <div><span>Needs review</span><strong>{{ $attendanceTotals['incomplete'] }}</strong></div>
+    @if ($attendanceTotals['pending'])
+      <div><span>In progress</span><strong>{{ $attendanceTotals['pending'] }}</strong></div>
+    @endif
+    <div><span>Verified time</span><strong>{{ \App\Services\TrainingAttendance::duration($attendanceTotals['minutes']) }}</strong></div>
   </div>
+  @if ($attendanceTotals['incomplete'])
+    <p class="ar-note">Missing scans and disputed or incomplete times need review. They do not count as absences.</p>
+  @endif
   <section class="ar-panel ar-box" data-attendance-report aria-labelledby="attendanceReportHeading">
     <header class="ar-head">
       <div>
         <small>{{ $training->troupe_name }}</small><h3 id="attendanceReportHeading">{{ $training->title }}</h3>
         <p>{{ format_date($training->session_date) }} · {{ format_date($training->starts_at, 'g:i A') }} – {{ format_date($training->ends_at, 'g:i A') }} · {{ $training->venue }}</p>
-        @if (!empty($training->cancelled_at))<p>Cancelled Â· Excluded from attendance and hours.</p>
+        @if (!empty($training->cancelled_at))<p>Cancelled · Excluded from attendance and hours.</p>
         @elseif (!$training->closed_at)<p>Absences appear when the session is closed.</p>@endif
       </div>
       <a class="ar-btn" href="{{ \App\Services\TrainingAttendance::url($training->id) }}"><i data-lucide="users"></i> Manage roster</a>

@@ -365,6 +365,17 @@ if ($pendingAttendanceCount > 0) {
                 <strong class="evaluation-state">{{ $a['trainer_action_label'] }}</strong>
                 <button type="button" class="review-toggle" data-dialog-open aria-haspopup="dialog" aria-controls="auditionReview{{ $reviewKey }}" aria-label="Review {{ $a['first_name'] }} {{ $a['last_name'] }}, {{ $a['application_code'] }}">{{ $a['queue_state'] === 'action' ? 'Open review' : 'View details' }} <i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
               </div>
+              @if (!$musicReview && $usesPerformanceRubric && count($suggestions) === 5)
+                @php
+                    $referenceVideo = collect($a['audition_documents'])->first(fn ($doc) => str_contains($doc['document_type'], 'Video'));
+                  @endphp
+                @if ($referenceVideo)
+                  <button type="button" class="reference-open" data-reference-open="reference-{{ $reviewKey }}" aria-haspopup="dialog">Compare a separate rating</button>
+                  @push('trainerDialogs')
+                    @include('partials.dance_reference')
+                  @endpush
+                @endif
+              @endif
             </article>
             @push('trainerDialogs')
             <dialog id="auditionReview{{ $reviewKey }}" class="trainer-dialog audition-dialog review-dialog" aria-labelledby="reviewTitle{{ $reviewKey }}">
@@ -552,6 +563,7 @@ if ($pendingAttendanceCount > 0) {
 </dialog>
 @endforeach
 @stack('trainerDialogs')
+<script src="{{ asset('assets/js/dance-reference.js') }}?v={{ filemtime(public_path('assets/js/dance-reference.js')) }}" defer></script>
     </main>
 
     <!-- Mobile Bottom Navigation -->

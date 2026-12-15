@@ -91,4 +91,19 @@ final class PanelRecommendationsTest extends TestCase
         $this->assertSame(0, $cancelled->minutes);
         $this->assertSame($row->scan_in, $cancelled->scan_in);
     }
+
+    public function test_incoming_review_rejects_contradictory_pose_and_accent_evidence(): void
+    {
+        $input = $this->findings();
+        $input['danceRhythm']['poseCoverage'] = .96;
+        $input['danceRhythm']['accentAlignment'] = ['stable' => true, 'scoreRange' => [11, 13], 'offsetWindowMs' => 50];
+        $this->assertSame(74.55, AuditionScore::finishWorkerReview($input, 4)['aiScore']);
+        $input['danceRhythm']['accentAlignment']['scoreRange'] = [8, 10];
+        $partial = AuditionScore::finishWorkerReview($input, 4);
+        $this->assertNull($partial['aiScore']);
+        $this->assertArrayNotHasKey('musicality', $partial['rubricScores']);
+        $this->assertArrayHasKey('timing', $partial['rubricScores']);
+        $input['danceRhythm']['poseCoverage'] = .4;
+        $this->assertArrayNotHasKey('timing', AuditionScore::finishWorkerReview($input, 4)['rubricScores']);
+    }
 }

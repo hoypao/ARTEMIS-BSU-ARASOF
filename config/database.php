@@ -46,6 +46,8 @@ return [
 
         'mysql' => [
             'driver' => 'mysql',
+            // Use campus wall time for TIMESTAMP reads, writes and SQL date boundaries.
+            'timezone' => '+08:00',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
@@ -69,6 +71,8 @@ return [
 
         'mariadb' => [
             'driver' => 'mariadb',
+            // Use campus wall time for TIMESTAMP reads, writes and SQL date boundaries.
+            'timezone' => '+08:00',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),

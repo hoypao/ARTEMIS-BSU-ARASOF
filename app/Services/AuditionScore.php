@@ -9,6 +9,37 @@ final class AuditionScore
     public const ERROR = 'AI processing error';
     public const INCOMPLETE = 'Insufficient performance evidence';
 
+    /** Check incoming motion evidence without reinterpreting historical results. */
+    public static function finishWorkerReview(array $findings, float $duration): array
+    {
+        $rhythm = $findings['danceRhythm'] ?? [];
+        $issues = [];
+        if (($findings['discipline'] ?? 'Dance') === 'Dance' && is_array($rhythm)) {
+            $pose = $rhythm['poseCoverage'] ?? null;
+            if ($pose !== null && (!is_numeric($pose) || $pose < .65 || $pose > 1)) {
+                unset($findings['rubricScores']['timing'], $findings['rubricScores']['musicality']);
+                $issues[] = 'Full-body tracking was insufficient for beat comparison.';
+            }
+            $alignment = $rhythm['accentAlignment'] ?? null;
+            if ($alignment !== null && isset($findings['rubricScores']['musicality'])) {
+                $range = $alignment['scoreRange'] ?? [];
+                $value = $findings['rubricScores']['musicality'];
+                if (($alignment['stable'] ?? false) !== true || ($alignment['offsetWindowMs'] ?? null) !== 50
+                    || !is_array($range) || !is_numeric($range[0] ?? null) || !is_numeric($range[1] ?? null)
+                    || $range[0] < 0 || $range[1] > 20 || $range[1] - $range[0] > 2.00001
+                    || $value < $range[0] || $value > $range[1]) {
+                    unset($findings['rubricScores']['musicality']);
+                    $issues[] = 'The Musicality score could not be verified within the 50 ms window.';
+                }
+            }
+        }
+        $result = self::finish($findings, $duration);
+        if ($issues) {
+            $result['processingError'] = trim(implode(' ', $issues).' '.$result['processingError']);
+        }
+        return $result;
+    }
+
     /** Recompute from evidence on both sides of the worker boundary. */
     public static function finish(array $findings, float $duration): array
     {

@@ -176,6 +176,27 @@ final class TrainingAttendance
         return ($minutes >= 60 ? intdiv($minutes, 60).' h ' : '').($minutes % 60 || !$minutes ? ($minutes % 60).' min' : '');
     }
 
+    /** Use the same mutually exclusive outcomes on every roster and student card. */
+    public static function summary(Collection $rows): array
+    {
+        $totals = array_fill_keys(['attended', 'absent', 'excused', 'incomplete', 'pending', 'cancelled', 'minutes'], 0);
+        foreach ($rows as $row) {
+            $key = match ($row->label) {
+                'Attended' => 'attended',
+                'Absent' => 'absent',
+                'Excused' => 'excused',
+                'Cancelled' => 'cancelled',
+                'Missing time in', 'Missing time out', 'Needs correction', 'For review' => 'incomplete',
+                default => 'pending',
+            };
+            ++$totals[$key];
+            if ($key === 'attended' && !empty($row->attendance_verified_at)) {
+                $totals['minutes'] += $row->minutes;
+            }
+        }
+        return $totals;
+    }
+
     public static function describe(object $row, object $session): object
     {
         // Only verified_at on the original roster can support a stipend claim.

@@ -5,6 +5,12 @@
             <button type="button" class="admin-command-kpi is-<?= e($tone) ?>" data-section-link="<?= e($section) ?>"><span class="admin-command-kpi-icon"><i data-lucide="<?= e($icon) ?>"></i></span><span><strong><?= e((string)$value) ?></strong><b><?= e($label) ?></b><small><?= e($note) ?></small></span><i data-lucide="arrow-up-right"></i></button>
           <?php endforeach; ?>
         </section>
+@php
+    $campusBudget = $budgetSnapshot['year'] === now()->year
+        ? $budgetSnapshot : \App\Services\StipendBudget::report(now()->year);
+@endphp
+@include('partials.overview_stipend', ['budget' => $campusBudget])
+
 
 <section class="dashboard-work-section" aria-labelledby="dashboardWorkTitle">
   <header class="dashboard-section-heading"><div><span>Application operations</span><h2 id="dashboardWorkTitle">Your review desk.</h2></div><button type="button" data-section-link="applications">Open applications <i data-lucide="arrow-up-right"></i></button></header>

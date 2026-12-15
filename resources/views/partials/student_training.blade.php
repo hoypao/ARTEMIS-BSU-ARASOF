@@ -3,12 +3,22 @@
     <div><small>My RPAG</small><h2 id="trainingHistoryTitle">My training attendance</h2><p>Show your personal QR to your trainer or OCA when you arrive and leave.</p></div>
     <button type="button" class="ar-btn" data-jump="studentCheckinCard"><i data-lucide="qr-code"></i> Show my QR</button>
   </header>
-  <div class="ar-stats">
-    <div><span>Attended</span><strong>{{ $trainingHistory->where('label', 'Attended')->count() }}</strong></div>
-    <div><span>Absent</span><strong>{{ $trainingHistory->where('label', 'Absent')->count() }}</strong></div>
-    <div><span>Excused</span><strong>{{ $trainingHistory->where('label', 'Excused')->count() }}</strong></div>
-    <div><span>Verified attendance</span><strong>{{ \App\Services\TrainingAttendance::duration($trainingHistory->whereNotNull('attendance_verified_at')->sum('minutes')) }}</strong></div>
+  @php
+    $attendanceTotals = \App\Services\TrainingAttendance::summary($trainingHistory);
+  @endphp
+  <div class="ar-panel ar-stats attendance-totals">
+    <div><span>Attended</span><strong>{{ $attendanceTotals['attended'] }}</strong></div>
+    <div><span>Absent</span><strong>{{ $attendanceTotals['absent'] }}</strong></div>
+    <div><span>Excused</span><strong>{{ $attendanceTotals['excused'] }}</strong></div>
+    <div><span>Needs review</span><strong>{{ $attendanceTotals['incomplete'] }}</strong></div>
+    @if ($attendanceTotals['pending'])
+      <div><span>In progress</span><strong>{{ $attendanceTotals['pending'] }}</strong></div>
+    @endif
+    <div><span>Verified time</span><strong>{{ \App\Services\TrainingAttendance::duration($attendanceTotals['minutes']) }}</strong></div>
   </div>
+  @if ($attendanceTotals['incomplete'])
+    <p class="ar-note">Missing scans and disputed or incomplete times need review. They do not count as absences.</p>
+  @endif
   @forelse ($trainingHistory as $entry)
     <div class="ar-line"><div><strong>{{ $entry->title }}</strong>
       <p>{{ format_date($entry->session_date) }} · {{ format_date($entry->starts_at, 'g:i A') }} – {{ format_date($entry->ends_at, 'g:i A') }} · {{ $entry->venue }}</p>

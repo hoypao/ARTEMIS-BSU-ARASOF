@@ -151,3 +151,19 @@
 .admin-liquid .admin-event-statuses{grid-template-columns:repeat(2,minmax(0,1fr))}
 .admin-liquid .admin-event-lower{grid-template-columns:1fr}
 }
+
+.admin-command-center .overview-stipend {
+  display:flex; align-items:center; gap:14px; text-align:left; width:100%; padding:15px 20px;
+  background:#fff; border:1px solid #e7e3e7; border-radius:16px; color:#272534; font-size:14px;
+}
+.overview-stipend > svg { color:#aa1732; width:20px; }
+.overview-stipend small { display:block; font-size:12px; color:#676377; margin-top:2px; }
+.overview-stipend strong { margin-left:auto; font-size:21px; font-variant-numeric:tabular-nums; }
+.overview-stipend-link { display:inline-flex; gap:5px; align-items:center; color:#a5102c; font-weight:650; }
+.overview-stipend-link svg { width:16px; }
+.admin-command-center .overview-stipend:hover { border-color:#d5a0a9; }
+@media(max-width:580px) {
+  .admin-command-center .overview-stipend { padding:12px; gap:8px; flex-wrap:wrap; }
+  .overview-stipend > svg { display:none; }
+  .overview-stipend-link { width:100%; font-size:12px; }
+}

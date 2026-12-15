@@ -265,7 +265,7 @@ final class AuditionWorkerController extends Controller
             $findings['rubricScores'] = [];
             $findings['aiScore'] = null;
         } else {
-            $findings = AuditionScore::finish($findings, $duration);
+            $findings = AuditionScore::finishWorkerReview($findings, $duration);
         }
         return [$findings, AuditionScore::label($findings)];
     }

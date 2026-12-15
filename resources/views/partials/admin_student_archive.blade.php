@@ -12,7 +12,7 @@
     </div>
     <div class="admin-page-hero-side">
       <i data-lucide="shield-check" aria-hidden="true"></i>
-      <div><strong>Four-year SR code validity</strong><span>OCA confirms graduation before archiving student records.</span></div>
+      <div><strong>Automatic graduation archive</strong><span>OCA confirmation archives the record immediately. SR code expiry alone never does.</span></div>
     </div>
   </header>
 
@@ -82,11 +82,11 @@
                 <p>Archived {{ format_date($archiveStudent->graduation_archived_at, 'M j, Y · g:i A') }} @if ($archiveStudent->archived_by) by {{ $archiveStudent->archived_by }} @endif</p>
                 <button class="admin-page-primary-action" type="submit" name="action" value="restore"><i data-lucide="archive-restore" aria-hidden="true"></i> Restore student</button>
               @else
-                <p>{{ $archiveStudent->status === 'inactive' ? 'Inactive account.' : 'This account is active.' }} An expired SR code alone does not confirm graduation. Archiving closes portal access and keeps all records.</p>
+                <p>{{ $archiveStudent->status === 'inactive' ? 'Inactive account.' : 'This account is active.' }} An expired SR code alone does not confirm graduation. Confirming graduation automatically archives the student, closes portal access and preserves all records.</p>
                 <label class="student-archive-confirm">
                   <input type="checkbox" name="confirm_graduation" value="1" required> I verified graduation against the official record.
                 </label>
-                <button class="admin-page-primary-action" type="submit" name="action" value="archive"><i data-lucide="archive" aria-hidden="true"></i> Confirm graduation &amp; archive</button>
+                <button class="admin-page-primary-action" type="submit" name="action" value="confirm_graduation"><i data-lucide="archive" aria-hidden="true"></i> Confirm graduation</button>
               @endif
             </form>
           @endif

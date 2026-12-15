@@ -142,3 +142,19 @@ button.ar-benefit-link:hover { text-decoration: underline; }
   .ar-panel .ar-head .ar-check { flex-basis: 100%; }
   .student-archive-workspace .student-archive-filters a { flex: 1 1 110px; text-align: center; }
 }
+
+.ar-stats.attendance-totals { grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr)); }
+
+.reference-open { color:#97132c; font-weight:650; font-size:13px; margin:6px 0 0; padding:6px; text-decoration:underline; text-underline-offset:3px; }
+dialog.dance-reference { width:min(560px,94vw); max-height:92dvh; margin:auto; border:0; padding:clamp(14px,3vw,24px); border-radius:18px; color:#2c2835; background:white; }
+.dance-reference::backdrop { background:#24172499; }
+.dance-reference header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.dance-reference header button { padding:8px; color:#9b0d29; font-weight:650; }
+.dance-reference h3 { font-size:19px; font-weight:750; }
+.dance-reference p { font-size:13px; line-height:1.5; color:#514e60; margin:12px 0; }
+.dance-reference video { width:100%; max-height:32dvh; background:#131118; border-radius:10px; }
+.dance-reference table { width:100%; font-size:13px; text-align:left; margin-top:10px; font-variant-numeric:tabular-nums; }
+.dance-reference th,.dance-reference td { padding:5px 3px; border-bottom:1px solid #eee; }
+.dance-reference input { width:72px; font-size:16px; padding:4px; border:1px solid #bab4c2; border-radius:6px; }
+.dance-reference input:read-only { background:#f5f4f7; }
+.dance-reference button:disabled { opacity:.55; }
