@@ -2014,7 +2014,7 @@ var APPLICATIONS = <?= json_encode(array_map(function ($a) use ($documentsByApp,
             'status' => $benefit['status'],
             'completionUrl' => $benefit['completion_file_path'] ? route('benefits.completion-file.view', ['benefitId' => $benefit['benefit_id']]) : null,
         ] : null,
-        'docs' => array_map(function ($d) { return ['id' => (int) $d['document_id'], 'name' => $d['file_name'], 'type' => $d['document_type'] ?? null, 'url' => route('applications.documents.view', ['documentId' => $d['document_id']]), 'screening' => $d['screening'] ?? null]; }, $documentsByApp[$a['application_id']] ?? []),
+        'docs' => array_map(function ($d) { return ['id' => (int) $d['document_id'], 'name' => $d['file_name'], 'type' => $d['document_type'] ?? null, 'url' => route('applications.documents.view', ['documentId' => $d['document_id']]), 'screenable' => $d['screenable'], 'screening' => $d['screening'] ?? null]; }, $documentsByApp[$a['application_id']] ?? []),
     ];
 }, $applications), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 
@@ -2604,18 +2604,19 @@ function syncReviewAssistant(app) {
   assistant.blockers = (assistant.blockers || []).filter(function (item) { return item.indexOf('controlled audition call') === -1 && item.indexOf('assigned evaluator must record') === -1 && item.indexOf('active trainer/evaluator') === -1; });
   assistant.attention = (assistant.attention || []).filter(function (item) { return item.indexOf('uploaded file(s) contain screening signals') === -1; });
   assistant.verification = (assistant.verification || []).filter(function (item) { return item.indexOf('uploaded file(s) have not been locally screened') === -1 && item.indexOf('Evaluator evidence is expected') === -1 && item.indexOf('trainer/evaluator will be selected') === -1; });
-  var screened = (app.docs || []).filter(function (doc) { return !!doc.screening; }).length;
-  var risky = (app.docs || []).filter(function (doc) { return doc.screening && doc.screening.verdict === 'Possible inconsistency detected'; }).length;
-  var unscreened = (app.docs || []).length - screened;
+  var screeningDocuments = (app.docs || []).filter(function (doc) { return doc.screenable; });
+  var screened = screeningDocuments.filter(function (doc) { return !!doc.screening; }).length;
+  var risky = screeningDocuments.filter(function (doc) { return doc.screening && doc.screening.verdict === 'Possible inconsistency detected'; }).length;
+  var unscreened = screeningDocuments.length - screened;
   if (risky) assistant.attention.push(risky + ' uploaded file(s) contain screening signals that OCA must inspect manually.');
   if (unscreened) assistant.verification.push(unscreened + ' uploaded file(s) have not been locally screened.');
-  assistant.facts.documents = (app.docs || []).length;
+  assistant.facts.documents = screeningDocuments.length;
   assistant.facts.screenedDocuments = screened;
   assistant.facts.evaluatorRecords = (app.auditionRatings || []).length;
   assistant.facts.assignedEvaluators = app.auditionCall ? (app.auditionCall.assignedEvaluators || []).length : 0;
 
   var eligibilityChecks = (app.eligibility && app.eligibility.checks) || [];
-  var totalSignals = eligibilityChecks.length + (app.docs || []).length + (app.typeCode === 'audition_recruitment' ? 3 : 0);
+  var totalSignals = eligibilityChecks.length + screeningDocuments.length + (app.typeCode === 'audition_recruitment' ? 3 : 0);
   var knownSignals = eligibilityChecks.filter(function (check) { return check.pass !== null; }).length + screened;
   if (app.typeCode === 'audition_recruitment') {
     if (app.auditionCall) {
@@ -2860,6 +2861,8 @@ function openViewApp(code) {
       return doc.type === @json(\App\Http\Controllers\DocumentScreeningController::PERFORMER_RESUME);
     });
     document.getElementById('viewAppDocsList').innerHTML = app.docs.map(function (d) {
+      var documentLink = '<a href="' + escapeHtml(d.url) + '" target="_blank" rel="noopener" class="text-xs flex items-center gap-1 min-w-0" style="color:#B11226;"><i data-lucide="file-text" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">' + (d.type ? '<span class="text-gray-500">' + escapeHtml(d.type) + ':</span> ' : '') + escapeHtml(d.name) + '</span></a>';
+      if (!d.screenable) return '<div class="document-screening-row">' + documentLink + '</div>';
       var screening = d.screening;
       var screeningColor = !screening ? '#667085' : (screening.verdict === 'Possible inconsistency detected' ? '#B91C1C' : '#B45309');
       var screeningText = screening ? screening.verdict : 'Not screened';
@@ -2893,7 +2896,6 @@ function openViewApp(code) {
       var nameMatch = d.type === @json(\App\Http\Controllers\DocumentScreeningController::PERFORMER_RESUME)
         && signals.some(function (signal) { return signal.code === 'applicant_name_matched' && signal.level === 'pass'; })
         ? '<span class="document-screening-score is-name-match">Name match 100%</span>' : '';
-      var documentLink = '<a href="' + escapeHtml(d.url) + '" target="_blank" rel="noopener" class="text-xs flex items-center gap-1 min-w-0" style="color:#B11226;"><i data-lucide="file-text" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">' + (d.type ? '<span class="text-gray-500">' + escapeHtml(d.type) + ':</span> ' : '') + escapeHtml(d.name) + '</span></a>';
       var useAsResume = hasPerformerResume && d.type === @json(\App\Http\Controllers\DocumentScreeningController::SUPPLEMENTAL_DOCUMENT)
         ? '<button type="button" class="screen-document-btn" data-use-corrected-resume="' + d.id + '"><i data-lucide="file-check" class="w-3.5 h-3.5"></i> Use as résumé</button>' : '';
       return '<div class="document-screening-row" data-document-id="' + d.id + '"><div class="flex flex-wrap items-center gap-2 min-w-0">' + documentLink + '<button type="button" class="screen-document-btn" data-document-id="' + d.id + '"><i data-lucide="scan-search" class="w-3.5 h-3.5"></i> Screen</button>' + useAsResume + '</div><div class="document-screening-result" style="color:' + screeningColor + ';">' + reviewNotice + nameMatch + verdict + score + (reasons ? '<ul>' + reasons + '</ul>' : '') + '</div></div>';
@@ -5795,7 +5797,7 @@ document.getElementById('viewAppAssistantBox').addEventListener('click', async f
   var button = event.target.closest('[data-assistant-action="screen"]');
   if (!button || !currentViewCode) return;
   var app = findApp(currentViewCode);
-  var pendingDocuments = (app.docs || []).filter(function (doc) { return !doc.screening; });
+  var pendingDocuments = (app.docs || []).filter(function (doc) { return doc.screenable && !doc.screening; });
   if (!pendingDocuments.length) return;
   button.disabled = true;
   button.innerHTML = '<span class="screening-spinner"></span> Reviewing files';

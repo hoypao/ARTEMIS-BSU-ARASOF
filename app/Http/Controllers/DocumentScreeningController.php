@@ -21,6 +21,10 @@ class DocumentScreeningController extends Controller
         $document = $stmt->fetch();
         if (!$document) return response()->json(['error' => 'Document not found.'], 404);
 
+        if (!$service::supports($document)) {
+            return response()->json(['error' => 'Video attachments are reviewed in the performance assessment.'], 422);
+        }
+
         $result = $service->screen($document, $document, $pdo);
         return response()->json(['success' => true, 'screening' => $this->saveScreening($documentId, $result)]);
     }
@@ -38,7 +42,7 @@ class DocumentScreeningController extends Controller
             ->first(['d.application_id', 'd.file_path', 'd.document_type', 'd.file_type', 'a.user_id', 'u.first_name', 'u.last_name', 'u.id_number']);
 
         abort_unless($document, 404);
-        abort_unless($document->document_type === self::SUPPLEMENTAL_DOCUMENT, 422, 'Choose the corrected résumé from the supplemental files.');
+        abort_unless($document->document_type === self::SUPPLEMENTAL_DOCUMENT && $service::supports((array) $document), 422, 'Choose the corrected résumé from the supplemental files.');
 
         $path = resolve_artemis_document_path($document->file_path);
         abort_unless($path && upload_content_type_ok($path, $document->file_type), 422, 'The corrected document could not be read.');

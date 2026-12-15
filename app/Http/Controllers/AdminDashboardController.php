@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\AuditionOnboarding;
 use App\Services\AuditionVideoNotifications;
 use App\Services\BantogPracticeRoster;
+use App\Services\LocalDocumentScreeningService;
 use App\Support\StudentSrCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -270,9 +271,11 @@ class AdminDashboardController extends Controller
             $stmt = $pdo->prepare("SELECT ad.*, ds.verdict AS screening_verdict, ds.risk_score AS screening_risk_score, ds.signals AS screening_signals, ds.engine AS screening_engine, ds.screened_at FROM application_documents ad LEFT JOIN document_screenings ds ON ds.document_id=ad.document_id WHERE ad.application_id IN ($placeholders) AND ad.superseded_at IS NULL ORDER BY ad.uploaded_at");
             $stmt->execute($ids);
             foreach ($stmt->fetchAll() as $doc) {
+                $screenable = LocalDocumentScreeningService::supports($doc);
                 $documentsByApp[$doc['application_id']][] = [
                     'document_id' => (int) $doc['document_id'], 'file_name' => $doc['file_name'], 'file_path' => $doc['file_path'], 'document_type' => $doc['document_type'],
-                    'screening' => $doc['screening_verdict'] ? ['verdict' => $doc['screening_verdict'], 'riskScore' => (int) $doc['screening_risk_score'], 'signals' => json_decode($doc['screening_signals'] ?: '[]', true) ?: [], 'engine' => $doc['screening_engine'], 'screenedAt' => $doc['screened_at']] : null,
+                    'screenable' => $screenable,
+                    'screening' => $screenable && $doc['screening_verdict'] ? ['verdict' => $doc['screening_verdict'], 'riskScore' => (int) $doc['screening_risk_score'], 'signals' => json_decode($doc['screening_signals'] ?: '[]', true) ?: [], 'engine' => $doc['screening_engine'], 'screenedAt' => $doc['screened_at']] : null,
                 ];
             }
 

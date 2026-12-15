@@ -30,6 +30,18 @@ class ResumeDocumentCorrectionTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_screening_excludes_video_attachments(): void
+    {
+        $this->assertFalse(LocalDocumentScreeningService::supports(['document_type' => 'Dance Audition Video (minimum 1 minute)']));
+        $this->assertFalse(LocalDocumentScreeningService::supports(['file_type' => 'video/quicktime']));
+        $this->assertFalse(LocalDocumentScreeningService::supports(['file_name' => 'supporting-file.MP4']));
+        $this->assertTrue(LocalDocumentScreeningService::supports([
+            'document_type' => DocumentScreeningController::PERFORMER_RESUME,
+            'file_name' => 'performer.pdf',
+            'file_type' => 'application/pdf',
+        ]));
+    }
+
     public function test_screening_matches_full_applicant_details_even_when_layout_changes(): void
     {
         $statement = $this->createMock(\PDOStatement::class);

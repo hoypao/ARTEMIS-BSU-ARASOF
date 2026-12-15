@@ -240,6 +240,18 @@ class SupportHelpersTest extends TestCase
         $this->assertSame('ELIG-STIPEND-01', $result['checks'][0]['reasonCode']);
     }
 
+    public function test_review_assistant_excludes_video_from_document_screening_totals(): void
+    {
+        $eligibility = evaluate_application_eligibility('audition_recruitment', null, []);
+        $documents = [['screenable' => true, 'screening' => ['verdict' => 'Needs Manual Verification']]];
+        $baseline = build_application_review_assistant('audition_recruitment', 2, 'Under Review', $eligibility, $documents);
+        $documents[] = ['screenable' => false, 'screening' => ['verdict' => 'Possible inconsistency detected']];
+        $this->assertSame(
+            $baseline,
+            build_application_review_assistant('audition_recruitment', 2, 'Under Review', $eligibility, $documents)
+        );
+    }
+
     public function test_review_assistant_explains_next_oca_action_without_auto_deciding(): void
     {
         $eligibility = evaluate_application_eligibility('audition_recruitment', null, []);

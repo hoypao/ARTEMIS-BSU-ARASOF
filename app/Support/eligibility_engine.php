@@ -246,9 +246,10 @@ function build_application_review_assistant(
         }
     }
 
+    $screenableDocuments = array_filter($documents, static fn (array $document): bool => $document['screenable'] ?? true);
     $screenedDocuments = 0;
     $riskDocuments = 0;
-    foreach ($documents as $document) {
+    foreach ($screenableDocuments as $document) {
         $totalSignals++;
         if (!empty($document['screening'])) {
             $knownSignals++;
@@ -258,7 +259,7 @@ function build_application_review_assistant(
             }
         }
     }
-    $unscreenedDocuments = count($documents) - $screenedDocuments;
+    $unscreenedDocuments = count($screenableDocuments) - $screenedDocuments;
     if ($riskDocuments > 0) {
         $attention[] = $riskDocuments . ' uploaded file(s) contain screening signals that OCA must inspect manually.';
     }
@@ -354,7 +355,7 @@ function build_application_review_assistant(
         'nextAction' => $nextAction,
         'facts' => [
             'requirements' => count($eligibility['checks'] ?? []),
-            'documents' => count($documents),
+            'documents' => count($screenableDocuments),
             'screenedDocuments' => $screenedDocuments,
             'evaluatorRecords' => count($auditionRatings),
             'assignedEvaluators' => (int) ($context['assignedEvaluatorCount'] ?? 0),

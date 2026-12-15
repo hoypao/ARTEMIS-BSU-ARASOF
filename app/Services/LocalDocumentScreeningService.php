@@ -8,6 +8,24 @@ final class LocalDocumentScreeningService
 {
     public const PERFORMER_RESUME = 'Unstructured Performer Résumé';
 
+    public static function supports(array $document): bool
+    {
+        $mime = strtolower(trim((string) ($document['file_type'] ?? '')));
+        $label = strtolower((string) ($document['document_type'] ?? ''));
+
+        if (str_starts_with($mime, 'video/') || preg_match('/\b(?:audition|performance) video\b/', $label)) {
+            return false;
+        }
+
+        foreach (['file_name', 'file_path'] as $field) {
+            $extension = strtolower(pathinfo($document[$field] ?? '', PATHINFO_EXTENSION));
+            if (in_array($extension, ['mp4', 'mov', 'webm', 'm4v'], true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public function screen(array $document, array $student, \PDO $pdo): array
     {
         $path = resolve_artemis_document_path((string) $document['file_path']);
