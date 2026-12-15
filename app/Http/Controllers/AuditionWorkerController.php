@@ -230,7 +230,9 @@ final class AuditionWorkerController extends Controller
     private function canRecheckPerformer(mixed $previous): bool
     {
         $result = PerformerIdentityCheck::normalize($previous);
-        return $result['reason'] === 'insufficient_frames' && $result['samples'] < 5;
+        return ($result['reason'] === 'insufficient_frames' && $result['samples'] < 5)
+            || (is_array($previous) && ($previous['reason'] ?? null) === 'worker_unavailable'
+                && $previous === $result);
     }
 
     private function completePerformerCheck(Request $request, array $lease): Response

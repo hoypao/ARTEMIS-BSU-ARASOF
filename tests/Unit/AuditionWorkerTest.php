@@ -119,7 +119,7 @@ class AuditionWorkerTest extends TestCase
         $this->postJson(self::API.'preview', ['application' => 'APP-2026-000'])->assertForbidden();
     }
 
-    public function test_an_approved_performer_recheck_only_reopens_an_insufficient_frame_result(): void
+    public function test_an_approved_performer_recheck_reopens_insufficient_frames_or_a_worker_failure(): void
     {
         $controller = new \App\Http\Controllers\AuditionWorkerController;
         $canRecheck = new \ReflectionMethod($controller, 'canRecheckPerformer');
@@ -132,6 +132,9 @@ class AuditionWorkerTest extends TestCase
         ]));
         $this->assertFalse($canRecheck->invoke($controller, [
             'status' => 'unable', 'reason' => 'mixed_evidence', 'samples' => 8,
+        ]));
+        $this->assertTrue($canRecheck->invoke($controller, [
+            'status' => 'unable', 'reason' => 'worker_unavailable', 'samples' => 0,
         ]));
         $this->assertFalse($canRecheck->invoke($controller, null));
     }

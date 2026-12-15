@@ -1,11 +1,19 @@
 """Compare one reference photo with a tracked foreground performer, on the local worker."""
 import json
+import os
 import sys
 from pathlib import Path
+
+# This runs on the same laptop as Ollama. Keep math-library threads bounded
+# before NumPy and OpenCV load so a small comparison cannot starve the worker.
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["OMP_NUM_THREADS"] = "1"
 
 import cv2
 import mediapipe as mp
 import numpy as np
+
+cv2.setNumThreads(1)
 
 
 def result(status, reason, samples=0):
