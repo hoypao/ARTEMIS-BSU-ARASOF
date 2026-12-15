@@ -396,7 +396,7 @@
               <option value="">Select an open audition call&hellip;</option>
               <?php foreach ($publishedAuditionCalls as $call): ?>
                 @php($alreadyApplied = isset($applicationsByCall[$call['audition_call_id']]))
-                <option value="{{ $call['audition_call_id'] }}" data-category-id="{{ $call['talent_category_id'] }}" data-criteria="{{ $call['selection_criteria'] ?? '' }}" data-conflict="{{ isset($auditionTimes[$call['audition_at']]) && !$alreadyApplied ? 'Another audition you applied for starts at this time.' : '' }}" @disabled($alreadyApplied)>{{ $call['title'] }} · {{ $call['rpag_group'] }} · {{ format_date($call['audition_at'], 'M j, Y · g:i A') }}{{ $alreadyApplied ? ' · Already applied' : '' }}</option>
+                <option value="{{ $call['audition_call_id'] }}" data-category-id="{{ $call['talent_category_id'] }}" data-criteria="{{ $call['selection_criteria'] ?? '' }}" data-conflict="{{ isset($auditionTimes[$call['audition_at']]) && !$alreadyApplied ? 'Another audition you applied for starts at this time.' : '' }}" @disabled($alreadyApplied)>{{ $auditionLabels[$call['audition_call_id']]['option'] }}{{ $alreadyApplied ? ' · Already applied' : '' }}</option>
               <?php endforeach; ?>
             </select>
             <div class="student-audition-criteria">

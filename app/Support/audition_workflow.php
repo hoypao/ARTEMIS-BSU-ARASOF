@@ -32,6 +32,36 @@ function audition_call_accepts_registration(array $call, ?int $at = null): bool
     return ($opens === null || $opens <= $at) && ($closes === null || $closes >= $at);
 }
 
+/** Present the registered discipline and time together, even for calls with identical titles. */
+function student_audition_label(array $call, ?string $categoryName): array
+{
+    $category = trim((string) $categoryName);
+    $group = trim((string) $call['rpag_group']);
+    $title = trim($call['title']);
+    // Some directory names already include the performing group in parentheses.
+    $suffix = " ($group)";
+    if ($group !== '' && str_ends_with($category, $suffix)) {
+        $category = substr($category, 0, -strlen($suffix));
+    }
+    if ($category !== '' && in_array(mb_strtolower($title), [mb_strtolower($category), mb_strtolower($category.' Audition')], true)) {
+        $title = '';
+    }
+    $time = format_date($call['audition_at'], 'g:i A');
+    $date = format_date($call['audition_at']);
+    if ($group === $categoryName) {
+        $group = '';
+    }
+
+    return [
+        'category' => $category,
+        'time' => $time,
+        'date' => $date,
+        'group' => $group,
+        'title' => $title,
+        'option' => implode(' · ', array_filter([$category ?: $title, $time, $call['call_code'], $date, $category ? $title : '', $group])),
+    ];
+}
+
 /** Read one panel's evidence counts or the panels currently with trainers or OCA. */
 function audition_evaluation_panels(\PDO $pdo, ?int $applicationId = null): array
 {

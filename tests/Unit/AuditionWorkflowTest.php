@@ -33,6 +33,44 @@ class AuditionWorkflowTest extends TestCase
         $this->assertFalse(audition_call_can_transition('Unknown', 'Published'));
     }
 
+    public function test_student_cards_and_options_distinguish_calls_with_the_same_title(): void
+    {
+        $base = [
+            'title' => 'Contemporary Dance Audition', 'rpag_group' => 'Dance Company',
+            'registration_opens_at' => null, 'registration_closes_at' => null,
+            'status' => 'Published', 'venue' => 'Online',
+        ];
+        $calls = $labels = [];
+        foreach ([1 => '09:00', 2 => '10:00'] as $id => $time) {
+            $call = $base + [
+                'audition_call_id' => $id, 'call_code' => "CALL-$id",
+                'audition_at' => "2026-12-26 $time:00",
+            ];
+            $calls[] = $call;
+            $labels[$id] = student_audition_label($call, 'Contemporary Dance (Dance Company)');
+        }
+
+        $html = view('partials.student_recruitment_guide', [
+            'visibleAuditionCalls' => $calls, 'publishedAuditionCalls' => $calls,
+            'callOrder' => 'newest', 'auditionLabels' => $labels, 'auditionTimes' => [],
+            'applicationsByCall' => [1 => ['application_id' => 42]],
+        ])->render();
+        $this->assertSame(2, substr_count($html, '<small>Category</small>'));
+        $this->assertSame(2, substr_count($html, 'Contemporary Dance'));
+        $this->assertMatchesRegularExpression('/CALL-1.*9:00 AM.*View my application.*CALL-2.*10:00 AM.*data-apply-call="2"/s', $html);
+        $this->assertStringStartsWith('Contemporary Dance · 9:00 AM · CALL-1', $labels[1]['option']);
+        $this->assertStringStartsWith('Contemporary Dance · 10:00 AM · CALL-2', $labels[2]['option']);
+    }
+
+    public function test_a_distinct_audition_title_is_preserved_and_missing_discipline_is_not_invented(): void
+    {
+        $call = ['call_code' => 'CALL-3', 'title' => 'Spring Showcase', 'rpag_group' => 'Choir', 'audition_at' => null];
+        $label = student_audition_label($call, 'Choral Singing (Choir)');
+        $this->assertSame('Spring Showcase', $label['title']);
+        $this->assertSame('Choral Singing · CALL-3 · Spring Showcase · Choir', $label['option']);
+        $this->assertSame('Spring Showcase · CALL-3 · Choir', student_audition_label($call, null)['option']);
+    }
+
     public function test_oca_distinguishes_published_calls_from_current_registration_and_explains_dance_scoring(): void
     {
         $call = static fn (int $id, int $category, int $start, int $end, string $status = 'Published') => [

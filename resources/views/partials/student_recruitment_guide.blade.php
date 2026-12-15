@@ -16,16 +16,31 @@
         @php
           $existing = $applicationsByCall[$call['audition_call_id']] ?? null;
           $open = audition_call_accepts_registration($call);
-          $schedule = implode(' · ', array_filter([format_date($call['audition_at'], 'M j, Y · g:i A'), $call['venue']]));
+          $label = $auditionLabels[$call['audition_call_id']];
+          $schedule = implode(' · ', array_filter([$label['date'], $call['venue']]));
           $registrationOpens = format_date($call['registration_opens_at'], 'M j, Y · g:i A');
           $registrationCloses = format_date($call['registration_closes_at'], 'M j, Y · g:i A');
         @endphp
         <li class="student-call-card">
           <div class="student-call-meta">
-            <span>{{ $call['rpag_group'] ? $call['rpag_group'].' · ' : '' }}{{ $call['call_code'] }}</span>
+            <span>{{ $call['call_code'] }}</span>
             <span @class(['student-call-status', 'is-open' => $open])>{{ $open ? 'Open' : 'Upcoming' }}</span>
           </div>
-          <h4>{{ $call['title'] }}</h4>
+          <h4 class="student-call-heading">
+            <span>
+              @if ($label['category'])<small>Category</small>@endif
+              {{ $label['category'] ?: $call['title'] }}
+            </span>
+            @if ($label['time'])
+              <span class="student-call-slot"><i data-lucide="clock" aria-hidden="true"></i>{{ $label['time'] }}</span>
+            @endif
+          </h4>
+          @if ($label['category'] && $label['title'])
+            <p class="student-call-title">{{ $label['title'] }}</p>
+          @endif
+          @if ($label['group'])
+            <p class="student-call-group">{{ $label['group'] }}</p>
+          @endif
           <p class="student-call-time"><i data-lucide="calendar-days" aria-hidden="true"></i><span>{{ $schedule ?: 'Schedule to be announced' }}</span></p>
           @if (!$open && $registrationOpens)
             <p class="student-call-registration">Registration opens {{ $registrationOpens }}</p>

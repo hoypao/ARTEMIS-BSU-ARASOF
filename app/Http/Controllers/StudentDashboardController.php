@@ -186,6 +186,13 @@ class StudentDashboardController extends Controller
         $typeIcons = self::APPLICATION_ICONS;
         $applicationPayload = $this->applicationPayload($applications, $documentsByApp);
         $talentCategories = $pdo->query('SELECT * FROM talent_categories ORDER BY name')->fetchAll();
+        $categoriesById = array_column($talentCategories, 'name', 'category_id');
+        $auditionLabels = [];
+        foreach ($visibleAuditionCalls as $call) {
+            $auditionLabels[$call['audition_call_id']] = student_audition_label(
+                $call, $categoriesById[$call['talent_category_id']] ?? null
+            );
+        }
 
         // This student's own granted benefits (Stipend/PATHFit/BANTOG) — including
         // whether the Art. IX Sec. 34 end-of-semester completion report is still due.
