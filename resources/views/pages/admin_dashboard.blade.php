@@ -1481,7 +1481,7 @@
   </div>
 
 <div id="viewAppIntelligenceBox" class="hidden application-intelligence-review">
-        <div class="application-intelligence-heading"><span><i data-lucide="scan-line"></i></span><div><strong>AI assessment</strong><small>Compare with the submitted video</small></div><em id="viewAppIntelligenceRecommendation"></em></div>
+        <div class="application-intelligence-heading"><span><i data-lucide="scan-line"></i></span><div><strong>AI video assessment</strong><small>Compare with the submitted video</small></div><em id="viewAppIntelligenceRecommendation"></em></div>
         <div id="viewAppAiScoreHero" class="application-ai-score-hero"></div>
         <p id="videoScoreMessage" class="text-sm text-gray-700 my-2" role="status"></p>
         <button type="button" class="ar-btn soft" id="retryVideoScore" hidden>Retry video scoring</button>
@@ -2856,18 +2856,32 @@ function openViewApp(code) {
   }));
   if (app.docs && app.docs.length) {
     docsBox.classList.remove('hidden');
+    var hasPerformerResume = app.typeCode === 'audition_recruitment' && app.docs.some(function (doc) {
+      return doc.type === @json(\App\Http\Controllers\DocumentScreeningController::PERFORMER_RESUME);
+    });
     document.getElementById('viewAppDocsList').innerHTML = app.docs.map(function (d) {
       var screening = d.screening;
       var screeningColor = !screening ? '#667085' : (screening.verdict === 'Possible inconsistency detected' ? '#B91C1C' : '#B45309');
       var screeningText = screening ? screening.verdict : 'Not screened';
       var signals = screening && Array.isArray(screening.signals) ? screening.signals : [];
       var manualReview = signals.find(function (signal) { return signal.code === 'manual_document_review'; });
-      var reviewNotice = manualReview ? '<div class="document-screening-manual"><strong>Manual review required</strong><span>' + escapeHtml(manualReview.message) + '</span></div>' : '';
-      var reasons = signals.filter(function (signal) { return signal !== manualReview; }).map(function (signal) { return '<li>' + escapeHtml(signal.message) + '</li>'; }).join('');
-      var verdict = manualReview && screeningText === 'Needs Manual Verification' ? '' : '<span class="document-screening-verdict">' + escapeHtml(screeningText) + '</span>';
-      var score = screening && (!manualReview || screeningText === 'Possible inconsistency detected') ? '<span class="document-screening-score">Risk ' + screening.riskScore + '/100</span>' : '';
+      var applicantDetails = signals.find(function (signal) {
+        return signal.code === 'applicant_details_unconfirmed'
+          || signal.message === 'The applicant name and student ID were not confidently found in the document text.';
+      });
+      var reviewSignal = manualReview || applicantDetails;
+      var reviewTitle = manualReview ? 'Manual review required' : 'Applicant details need checking';
+      var reviewMessage = applicantDetails && !applicantDetails.code && !manualReview
+        ? 'The document text could not confirm the applicant’s name or student ID. Compare the original file with the application and request a corrected copy if needed.'
+        : reviewSignal?.message;
+      var reviewNotice = reviewSignal ? '<div class="document-screening-manual"><strong>' + reviewTitle + '</strong><span>' + escapeHtml(reviewMessage) + '</span></div>' : '';
+      var reasons = signals.filter(function (signal) { return signal !== reviewSignal; }).map(function (signal) { return '<li>' + escapeHtml(signal.message) + '</li>'; }).join('');
+      var verdict = reviewSignal && screeningText === 'Needs Manual Verification' ? '' : '<span class="document-screening-verdict">' + escapeHtml(screeningText) + '</span>';
+      var score = screening && (!manualReview || screeningText === 'Possible inconsistency detected') ? '<span class="document-screening-score">Document risk ' + escapeHtml(String(screening.riskScore)) + '/100</span>' : '';
       var documentLink = '<a href="' + escapeHtml(d.url) + '" target="_blank" rel="noopener" class="text-xs flex items-center gap-1 min-w-0" style="color:#B11226;"><i data-lucide="file-text" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">' + (d.type ? '<span class="text-gray-500">' + escapeHtml(d.type) + ':</span> ' : '') + escapeHtml(d.name) + '</span></a>';
-      return '<div class="document-screening-row" data-document-id="' + d.id + '"><div class="flex items-center gap-2 min-w-0">' + documentLink + '<button type="button" class="screen-document-btn" data-document-id="' + d.id + '"><i data-lucide="scan-search" class="w-3.5 h-3.5"></i> Screen</button></div><div class="document-screening-result" style="color:' + screeningColor + ';">' + reviewNotice + verdict + score + (reasons ? '<ul>' + reasons + '</ul>' : '') + '</div></div>';
+      var useAsResume = hasPerformerResume && d.type === @json(\App\Http\Controllers\DocumentScreeningController::SUPPLEMENTAL_DOCUMENT)
+        ? '<button type="button" class="screen-document-btn" data-use-corrected-resume="' + d.id + '"><i data-lucide="file-check" class="w-3.5 h-3.5"></i> Use as résumé</button>' : '';
+      return '<div class="document-screening-row" data-document-id="' + d.id + '"><div class="flex flex-wrap items-center gap-2 min-w-0">' + documentLink + '<button type="button" class="screen-document-btn" data-document-id="' + d.id + '"><i data-lucide="scan-search" class="w-3.5 h-3.5"></i> Screen</button>' + useAsResume + '</div><div class="document-screening-result" style="color:' + screeningColor + ';">' + reviewNotice + verdict + score + (reasons ? '<ul>' + reasons + '</ul>' : '') + '</div></div>';
     }).join('');
   } else {
     docsBox.classList.add('hidden');
@@ -5788,7 +5802,36 @@ document.getElementById('viewAppAssistantBox').addEventListener('click', async f
   }
 });
 document.getElementById('viewAppDocsList').addEventListener('click', async function (event) {
-  var button = event.target.closest('.screen-document-btn');
+  var replaceButton = event.target.closest('[data-use-corrected-resume]');
+  if (replaceButton) {
+    var appCode = currentViewCode;
+    var currentApp = findApp(appCode);
+    var replacementId = Number(replaceButton.dataset.useCorrectedResume);
+    var replacement = currentApp?.docs.find(function (doc) { return doc.id === replacementId; });
+    if (!replacement) return;
+    var url = @json(route('admin.documents.use-corrected-resume', ['documentId' => '__document__'], false));
+    replaceButton.disabled = true;
+    try {
+      var replaceResponse = await fetch(url.replace('__document__', String(replacementId)), {
+        method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+      });
+      var result = await replaceResponse.json();
+      if (!replaceResponse.ok) throw new Error(result.message || 'The résumé could not be replaced.');
+      replacement.type = result.type;
+      currentApp.docs = currentApp.docs.filter(function (doc) { return !result.supersededIds.includes(doc.id); });
+      if (currentApp.intelligence && result.resumeStatus) {
+        currentApp.intelligence.resumeStatus = result.resumeStatus;
+        currentApp.intelligence.resumeFindings = result.resumeFindings;
+      }
+      if (currentViewCode === appCode) openViewApp(appCode);
+      showToast('The corrected résumé is now the active copy.', 'success');
+    } catch (error) {
+      replaceButton.disabled = false;
+      showToast(error.message, 'error');
+    }
+    return;
+  }
+  var button = event.target.closest('.screen-document-btn[data-document-id]');
   if (!button) return;
   button.disabled = true; button.innerHTML = '<span class="screening-spinner"></span> Screening';
   try {

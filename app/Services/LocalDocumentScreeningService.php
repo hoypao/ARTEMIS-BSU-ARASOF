@@ -54,13 +54,21 @@ final class LocalDocumentScreeningService
             if (in_array($engine, ['local-ocr-v1', 'local-pdf-ocr-v1'], true)) {
                 $signals[] = ['level' => 'info', 'message' => 'Local OCR read the scan. Compare the details with the original document.'];
             }
-            $haystack = mb_strtolower($ocr);
-            $name = mb_strtolower(trim($student['first_name'].' '.$student['last_name']));
-            $id = mb_strtolower((string) ($student['id_number'] ?? ''));
-            $nameFound = $name !== '' && str_contains($haystack, $name);
-            $idFound = $id !== '' && str_contains($haystack, $id);
-            $signals[] = ['level' => ($nameFound || $idFound) ? 'pass' : 'unknown', 'message' => ($nameFound || $idFound) ? 'The document text contains the applicant name or student ID.' : 'The applicant name and student ID were not confidently found in the document text.'];
-            if (!$nameFound && !$idFound) $risk += 20;
+            $haystack = ' '.$this->normalizeIdentityText($ocr).' ';
+            $name = $this->normalizeIdentityText($student['first_name'].' '.$student['last_name']);
+            $id = $this->normalizeIdentityText((string) ($student['id_number'] ?? ''));
+            $nameFound = $name !== '' && str_contains($haystack, ' '.$name.' ');
+            $idFound = $id !== '' && str_contains($haystack, ' '.$id.' ');
+            if ($nameFound || $idFound) {
+                $signals[] = ['level' => 'pass', 'message' => 'The document text contains the applicant name or student ID.'];
+            } else {
+                $risk += 20;
+                $signals[] = [
+                    'level' => 'unknown',
+                    'code' => 'applicant_details_unconfirmed',
+                    'message' => 'The document text could not confirm the applicant’s name or student ID. Compare the original file with the application and request a corrected copy if needed.',
+                ];
+            }
 
             $ai = $this->analyzeWithLocalModel($ocr, (string) $document['document_type']);
             if ($ai !== null) {
@@ -74,6 +82,11 @@ final class LocalDocumentScreeningService
 
         $verdict = $risk >= 50 ? 'Possible inconsistency detected' : 'Needs Manual Verification';
         return $this->result($verdict, min(100, $risk), $signals, $hash, $engine);
+    }
+
+    private function normalizeIdentityText(string $text): string
+    {
+        return trim(preg_replace('/[^\p{L}\p{M}\p{N}]+/u', ' ', mb_strtolower($text)) ?? '');
     }
 
     private function analyzeWithLocalModel(string $text, string $documentType): ?array

@@ -153,6 +153,8 @@ Route::middleware('role:admin')->group(function () {
         ->whereNumber('applicationId')->name('admin.audition-onboarding.store');
     Route::post('/admin/applications/review', [ApplicationController::class, 'review'])->name('admin.applications.review');
     Route::post('/admin/documents/screen', [DocumentScreeningController::class, 'screen'])->name('admin.documents.screen');
+    Route::post('/admin/documents/{documentId}/use-corrected-resume', [DocumentScreeningController::class, 'useCorrectedResume'])
+        ->whereNumber('documentId')->name('admin.documents.use-corrected-resume');
     Route::post('/admin/events/save', [AdminOpsController::class, 'events'])->name('admin.events.save');
     Route::post('/admin/events/attendance', [AdminOpsController::class, 'attendance'])->name('admin.events.attendance');
     Route::post('/admin/events/checkin', [AdminOpsController::class, 'checkin'])->name('admin.events.checkin');
