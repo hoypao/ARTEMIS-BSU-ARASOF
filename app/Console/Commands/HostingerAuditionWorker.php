@@ -21,7 +21,8 @@ final class HostingerAuditionWorker extends Command
         {--once : Check the queue once and exit}
         {--verify-files : Compare hosted application and appeal files against the local source}
         {--preview= : Analyze one existing audition without saving, then exit without taking queued work}
-        {--performer-check= : Run the face check on one explicitly approved existing audition}';
+        {--performer-check= : Run the face check on one approved audition}
+        {--performer-recheck : Recheck an already recorded, insufficient-frame face result}';
 
     protected $description = 'Score pending online ARTEMIS auditions on this laptop';
 
@@ -46,8 +47,9 @@ final class HostingerAuditionWorker extends Command
         }
 
         $performer = $this->option('performer-check');
-        if ($this->input->hasParameterOption('--performer-check')
-            && (trim((string) $performer) === '' || $preview !== null || $this->option('verify-files'))) {
+        $recheck = (bool) $this->option('performer-recheck');
+        if (($recheck && $performer === null) || ($this->input->hasParameterOption('--performer-check')
+            && (trim((string) $performer) === '' || $preview !== null || $this->option('verify-files')))) {
             $this->error('Enter one approved application code for the performer check.');
             return self::FAILURE;
         }
@@ -64,16 +66,20 @@ final class HostingerAuditionWorker extends Command
                     throw new RuntimeException('The local face comparison models are unavailable.');
                 }
                 $this->login();
-                $task = $this->post('preview', ['application' => trim($performer), 'performer_only' => true])->json();
+                $task = $this->post('preview', ['application' => trim($performer),
+                    'performer_only' => true, 'performer_recheck' => $recheck])->json();
+                if ($recheck && ($task['performer_recheck'] ?? false) !== true) {
+                    throw new RuntimeException('The portal did not authorize the performer recheck.');
+                }
                 $this->processPerformerCheck($task);
                 return self::SUCCESS;
             }
-            $this->checkModel();
             $this->login();
             if ($this->option('verify-files')) {
                 $this->verifyFiles();
             }
             if ($preview !== null) {
+                $this->checkModel();
                 $task = $this->post('preview', ['application' => trim($preview)])->json();
                 if (($task['preview'] ?? null) !== true) {
                     throw new RuntimeException('The portal did not confirm read-only preview mode.');
@@ -97,9 +103,10 @@ final class HostingerAuditionWorker extends Command
                         $this->status('Connected. Listening for new online auditions.');
                         $ready = true;
                     }
-                } catch (ConnectionException) {
+                } catch (ConnectionException $error) {
                     $ready = false;
-                    $this->status('Connection to ARTEMIS or Ollama interrupted.');
+                    $this->status($error->getMessage() === 'Vision model unavailable.'
+                        ? 'Waiting for the configured Ollama vision model.' : 'Connection to ARTEMIS or Ollama interrupted.');
                     if ($this->option('once')) {
                         return self::FAILURE;
                     }
@@ -111,7 +118,7 @@ final class HostingerAuditionWorker extends Command
                 sleep(20);
             } while (true);
         } catch (Throwable $error) {
-            $this->status($error::class === RuntimeException::class
+            $this->status($error instanceof RuntimeException && !$error instanceof ConnectionException
                 ? $error->getMessage()
                 : 'The worker stopped. Check the network, Ollama and the ARTEMIS login, then restart.');
             return self::FAILURE;
@@ -162,7 +169,7 @@ final class HostingerAuditionWorker extends Command
         $models = Http::withoutRedirecting()->timeout(6)->get('http://127.0.0.1:11434/api/tags')->json('models');
         $model = config('artemis.audition_intelligence.video_ai_model');
         if (!is_array($models) || !in_array($model, array_column($models, 'name'), true)) {
-            throw new RuntimeException('Start Ollama with the configured vision model, then restart the worker.');
+            throw new ConnectionException('Vision model unavailable.');
         }
     }
 

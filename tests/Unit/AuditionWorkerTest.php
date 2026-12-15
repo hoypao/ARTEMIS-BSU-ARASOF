@@ -31,6 +31,16 @@ class AuditionWorkerTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_performer_recheck_without_an_application_cannot_start_the_live_queue(): void
+    {
+        $this->app['env'] = 'local';
+        Http::fake();
+        $this->artisan('artemis:hostinger-worker --performer-recheck')
+            ->expectsOutput('Enter one approved application code for the performer check.')
+            ->assertFailed();
+        Http::assertNothingSent();
+    }
+
     public function test_worker_refreshes_the_session_token_after_an_expired_claim(): void
     {
         Http::preventStrayRequests();

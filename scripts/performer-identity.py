@@ -23,6 +23,44 @@ def summarize(similarities):
     return result("unable", "mixed_evidence", len(similarities))
 
 
+def sample_times(start, duration):
+    first, last = start + 0.25, duration - 0.30
+    count = min(64, int((last - first) / 0.29) + 1)
+    return np.linspace(first, last, count)
+
+
+def select_windows(candidates):
+    # Choose on clarity alone, keeping distinct moments from the performance.
+    chosen = []
+    for candidate in sorted(candidates, key=lambda window: window[1], reverse=True):
+        if all(abs(candidate[0] - window[0]) >= 0.90 for window in chosen):
+            chosen.append(candidate)
+        if len(chosen) == 13:
+            break
+    return chosen
+
+
+def compare_orientations(models, references, candidates):
+    vectors = [window[2] for window in select_windows(candidates)]
+    reviews = [
+        summarize([
+            float(models.recognizer.match(reference, vector, cv2.FaceRecognizerSF_FR_COSINE))
+            for vector in vectors
+        ])
+        for reference in references
+    ]
+    # A mirror photo may match consistently in one orientation. Conflicting
+    # outcomes remain inconclusive. A mismatch must hold in both orientations.
+    statuses = {review["status"] for review in reviews}
+    if len(statuses) == 1:
+        if len(reviews) == 1 and reviews[0]["status"] == "possible_mismatch":
+            return result("unable", "mixed_evidence", len(vectors))
+        return reviews[0]
+    if "likely_match" in statuses and "possible_mismatch" not in statuses:
+        return result("likely_match", "consistent", len(vectors))
+    return result("unable", "mixed_evidence", len(vectors))
+
+
 def resize(frame):
     scale = min(1., 960 / max(frame.shape[:2]))
     return cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame
@@ -62,9 +100,11 @@ class FaceModels:
         if min(face[2:4]) < 42:
             return None
         crop = self.recognizer.alignCrop(frame, face)
-        if cv2.Laplacian(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var() < 24:
+        clarity = float(cv2.Laplacian(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
+        if clarity < 24:
             return None
-        return self.recognizer.feature(crop).copy()
+        vector = self.recognizer.feature(crop).copy()
+        return (clarity, vector) if np.isfinite(vector).all() else None
 
     def performer(self, frame, marks):
         height, width = frame.shape[:2]
@@ -85,8 +125,13 @@ def process(video, photo, runtime, start):
     if reference is None:
         return result("unable", "reference_unclear")
     reference = resize(reference)
-    faces = models.detect(reference)
-    if len(faces) != 1 or (reference_vector := models.vector(reference, faces[0])) is None:
+    reference_vectors = []
+    for orientation in (reference, cv2.flip(reference, 1)):
+        faces = models.detect(orientation)
+        quality = models.vector(orientation, faces[0]) if len(faces) == 1 else None
+        if quality is not None:
+            reference_vectors.append(quality[1])
+    if not reference_vectors:
         return result("unable", "reference_unclear")
 
     capture = cv2.VideoCapture(str(video))
@@ -102,38 +147,38 @@ def process(video, photo, runtime, start):
             num_poses=3,
             min_pose_detection_confidence=0.55,
         )
-        similarities = []
+        candidates = []
         with mp.tasks.vision.PoseLandmarker.create_from_options(options) as poses:
-            for center_time in np.linspace(start + 0.25, duration - 0.3, 13):
+            for center_time in sample_times(start, duration):
                 primary = []
-                for seconds in (center_time - 0.18, center_time, center_time + 0.18):
-                    capture.set(cv2.CAP_PROP_POS_MSEC, seconds * 1000)
+                center_frame = None
+                for offset in (-0.18, 0, 0.18):
+                    capture.set(cv2.CAP_PROP_POS_MSEC, (center_time + offset) * 1000)
                     ok, frame = capture.read()
                     if not ok:
                         break
-                    frame = resize(frame)
-                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    pose_frame = resize(frame)
+                    rgb = cv2.cvtColor(pose_frame, cv2.COLOR_BGR2RGB)
                     selected = primary_pose(poses.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)).pose_landmarks)
                     if selected is None:
                         break
-                    primary.append((frame, *selected))
-                if len(primary) != 3:
-                    continue
-                if any(np.linalg.norm(row[2] - primary[1][2]) > 0.20 for row in primary):
+                    primary.append(selected)
+                    if offset == 0:
+                        # Use source pixels for small faces, with bounded model input.
+                        scale = min(1., 1440 / max(frame.shape[:2]))
+                        center_frame = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame
+                if len(primary) != 3 or any(np.linalg.norm(row[1] - primary[1][1]) > 0.20 for row in primary):
                     continue
                 motion = max(
-                    np.hypot(primary[0][3][i].x - primary[2][3][i].x, primary[0][3][i].y - primary[2][3][i].y)
+                    np.hypot(primary[0][2][i].x - primary[2][2][i].x, primary[0][2][i].y - primary[2][2][i].y)
                     for i in (11, 12, 15, 16, 23, 24, 27, 28)
                 )
                 if motion < 0.018:
                     continue
-                frame, _, _, marks = primary[1]
-                vector = models.performer(frame, marks)
-                if vector is not None:
-                    similarity = float(models.recognizer.match(reference_vector, vector, cv2.FaceRecognizerSF_FR_COSINE))
-                    if np.isfinite(similarity):
-                        similarities.append(similarity)
-        return summarize(similarities)
+                quality = models.performer(center_frame, primary[1][2])
+                if quality is not None:
+                    candidates.append((center_time, *quality))
+        return compare_orientations(models, reference_vectors, candidates)
     finally:
         capture.release()
 
