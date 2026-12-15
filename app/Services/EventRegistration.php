@@ -7,10 +7,13 @@ final class EventRegistration
     public const PRACTICE_SOURCE_KEY = 'cegt-daegu-nasugbu-2026';
     public const BANTOG_PRACTICE_SOURCE = 'bantog-pista-sa-nayon-pb-2026';
     public const DEFENSE_FEATURED_SOURCE = self::BANTOG_PRACTICE_SOURCE;
-    public const PRACTICE_END_DATE = '2026-12-20';
+    public const PRACTICE_END_DATE = '2026-12-25';
+    private const ORIGINAL_DEFENSE_END_DATE = '2026-12-20';
     private const ARCHIVE_PRACTICE_END_DATE = '2026-12-12';
-    private const INTERNAL_RSVP_DEADLINES = [
-        'artemis-open-arts-day-2026' => '2026-12-20',
+    private const OPEN_ARTS_DAY_SOURCE = 'artemis-open-arts-day-2026';
+    private const OPEN_ARTS_DAY_RSVP_DEADLINES = [
+        '2026-12-21' => self::ORIGINAL_DEFENSE_END_DATE,
+        '2026-12-26' => self::PRACTICE_END_DATE,
     ];
     public const DEFENSE_SAMPLE_SOURCES = [
         'artemis-defense-visual-arts-gallery-2026',
@@ -45,9 +48,9 @@ final class EventRegistration
             return app()->isLocal() && $today <= self::ARCHIVE_PRACTICE_END_DATE;
         }
 
-        // Only the four rescheduled activities may offer hosted practice.
+        // Recognize both schedules while the hosted records are being updated.
         $end = $event['event_end_date'] ?? $event['event_date'] ?? '';
-        return (app()->isLocal() || $end === self::PRACTICE_END_DATE)
+        return (app()->isLocal() || in_array($end, [self::ORIGINAL_DEFENSE_END_DATE, self::PRACTICE_END_DATE], true))
             && $today <= $end && $today <= self::PRACTICE_END_DATE;
     }
 
@@ -79,7 +82,11 @@ final class EventRegistration
     public static function registrationDeadline(array $event): ?string
     {
         if (($event['registration_mode'] ?? '') === 'internal') {
-            return self::INTERNAL_RSVP_DEADLINES[$event['source_key'] ?? ''] ?? null;
+            if (($event['source_key'] ?? '') !== self::OPEN_ARTS_DAY_SOURCE) {
+                return null;
+            }
+
+            return self::OPEN_ARTS_DAY_RSVP_DEADLINES[$event['event_date'] ?? ''] ?? self::ORIGINAL_DEFENSE_END_DATE;
         }
         if (self::isDefenseSample($event)) {
             return min(self::PRACTICE_END_DATE, $event['event_end_date'] ?? $event['event_date'] ?? self::PRACTICE_END_DATE);

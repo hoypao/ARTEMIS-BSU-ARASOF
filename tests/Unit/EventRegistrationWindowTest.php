@@ -29,6 +29,26 @@ class EventRegistrationWindowTest extends TestCase
         $this->assertFalse(EventRegistration::canPractice($event));
     }
 
+    public function test_extended_hosted_practice_stays_open_until_midnight_in_manila(): void
+    {
+        $this->app->instance('env', 'production');
+        $event = [
+            'status' => 'Ongoing',
+            'registration_mode' => 'closed',
+            'source_key' => EventRegistration::DEFENSE_SAMPLE_SOURCES[0],
+            'event_end_date' => '2026-12-25',
+        ];
+
+        $this->travelTo(Carbon::parse('2026-12-25 23:59:59', 'Asia/Manila'));
+        $this->assertTrue(EventRegistration::canPractice($event));
+        $this->assertSame('2026-12-25', EventRegistration::registrationDeadline($event));
+        $this->assertFalse(EventRegistration::canPractice(['event_end_date' => '2026-12-20'] + $event));
+
+        $this->travelTo(Carbon::parse('2026-12-26 00:00:00', 'Asia/Manila'));
+        $this->assertFalse(EventRegistration::canPractice($event));
+        $this->assertFalse(PublicFeedVisibility::event($event));
+    }
+
     public function test_open_arts_day_deadline_does_not_affect_other_internal_events(): void
     {
         $event = ['status' => 'Upcoming', 'registration_mode' => 'internal', 'event_date' => '2026-12-21', 'event_time' => '14:00:00'];
@@ -38,5 +58,13 @@ class EventRegistrationWindowTest extends TestCase
         $this->travelTo(Carbon::parse('2026-12-21 00:00:00', 'Asia/Manila'));
         $this->assertNotNull(EventRegistration::closedReason($openArts));
         $this->assertNull(EventRegistration::closedReason($event));
+
+        $rescheduled = ['event_date' => '2026-12-26'] + $openArts;
+        $this->travelTo(Carbon::parse('2026-12-25 23:59:59', 'Asia/Manila'));
+        $this->assertNull(EventRegistration::closedReason($rescheduled));
+
+        $this->travelTo(Carbon::parse('2026-12-26 00:00:00', 'Asia/Manila'));
+        $this->assertNotNull(EventRegistration::closedReason($rescheduled));
+        $this->assertNull(EventRegistration::closedReason(['source_key' => 'unrelated'] + $rescheduled));
     }
 }
