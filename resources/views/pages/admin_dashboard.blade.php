@@ -3067,24 +3067,27 @@ function openViewApp(code) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>OCA reference cue · '+escapeHtml(String(cue.timestampSeconds))+'s</span><strong>'+escapeHtml(cue.cue)+'</strong><small>'+escapeHtml(cue.finding)+'</small></div>';
     });
     var performerIdentity = intelligence.performerIdentity;
-    if (performerIdentity) {
+    var danceVideo = auditionVideo && (/^Dance\b/i.test(auditionVideo.type || '') || videoFindings.discipline === 'Dance');
+    if (danceVideo) {
+      var identityCheckEnabled = @json(\App\Services\PerformerIdentityCheck::enabled());
       var identityLabels = {likely_match: 'Likely match', possible_mismatch: 'Possible mismatch', unable: 'Unable to verify', pending: 'Awaiting check'};
       var identityReasons = {
-        consistent: 'The visible dancer’s face was similar to the existing reference photo across several points in the video.',
-        different: 'The visible dancer’s face differed from the reference across several points. Review the original photo and video.',
-        insufficient_frames: 'Too few clear views of a single foreground dancer were available.',
-        mixed_evidence: 'Different parts of the video produced inconsistent results.',
-        reference_unclear: 'The reference photo needs a clear view of one face.',
-        reference_changed: 'The photo used at submission is no longer available. Check the identity manually.',
-        worker_unavailable: 'The automatic check could not run. Check the identity manually.',
-        pending: 'The local audition worker has not finished yet.'
+        consistent: 'The dancer’s face is similar to the existing profile photo.',
+        different: 'The dancer’s face may differ from the profile photo. OCA can review the video and photo.',
+        insufficient_frames: 'Too few clear views of the dancer’s face.',
+        mixed_evidence: 'The comparison varied across the video.',
+        reference_unclear: 'The existing photo does not show one clear face.',
+        reference_changed: 'The photo used at submission is unavailable. OCA can review manually.',
+        worker_unavailable: 'The automatic check could not run.',
+        pending: 'The local worker is still checking the video.'
       };
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Performer identity</span><strong>'
-        + escapeHtml(identityLabels[performerIdentity.status] || identityLabels.unable) + '</strong><small>'
-        + escapeHtml(identityReasons[performerIdentity.reason] || identityReasons.worker_unavailable)
-        + (performerIdentity.samples ? ' ' + performerIdentity.samples + ' video samples compared.' : '')
-        + ' OCA checks the reference photo and confirms the performer. Dance scores are recorded separately.</small>'
-        + (performerIdentity.reason !== 'reference_changed' ? '<small><a target="_blank" rel="noopener" href="'
+      var identityTitle = performerIdentity ? identityLabels[performerIdentity.status] || identityLabels.unable
+        : identityCheckEnabled ? 'Not checked' : 'Check inactive';
+      var identityDetail = performerIdentity ? identityReasons[performerIdentity.reason] || identityReasons.worker_unavailable
+        : identityCheckEnabled ? 'The check uses an existing photo when the applicant opts in.' : 'Automatic face comparison is off for this site.';
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div data-performer-identity><span>Performer identity</span><strong>'
+        + escapeHtml(identityTitle) + '</strong><small>' + escapeHtml(identityDetail) + '</small>'
+        + (performerIdentity && performerIdentity.reason !== 'reference_changed' ? '<small><a target="_blank" rel="noopener" href="'
           + APP_URL + '/admin/audition-worker/review-performer-reference/' + Number(app.appId) + '">Open reference photo</a></small>' : '') + '</div>';
     }
     if (Array.isArray(videoFindings.observations) && videoFindings.observations.length) {

@@ -86,6 +86,8 @@ The direct-upload control appears when the deployment has a configured client ID
 
 A dance applicant can opt in to using the photo already uploaded to their account. The worker compares the face of the foreground dancer across several moving samples. OCA sees Likely match, Possible mismatch or Unable to verify. Group scenes, unclear footage and insufficient evidence may require manual verification. The result does not set the dance score, recommendation or admission decision.
 
+OCA can locate Performer identity under the audition’s AI assessment. When processing is disabled it shows Check inactive. A mismatch is an advisory flag for OCA review. The existing photo remains the reference.
+
 The university controls when to enable this processing. Use `ARTEMIS_PERFORMER_IDENTITY_ENABLED=true` in the application environment after approval for the intended use. Existing applications without this opt-in stay as they are. Disabling the setting stops new checks. A changed or missing reference requires manual review.
 
 Use the local MediaPipe runtime, including OpenCV, and place these OpenCV Zoo models in `storage/app/artemis-dance-ai` on the scoring laptop. If the web server delegates scoring, keep these files on the scoring laptop only.
