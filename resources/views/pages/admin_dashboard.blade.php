@@ -1479,6 +1479,14 @@
     <p id="viewAppDriveNote" class="review-dialog-video-note" hidden>If Drive cannot play the video, check the sharing settings or request an MP4 upload.</p>
     <p id="viewAppVideoError" class="review-dialog-video-note" hidden>Video playback is unavailable. Use Open video to try the submitted file.</p>
   </div>
+  <section id="viewAppPerformerIdentity" class="application-performer-identity" aria-labelledby="viewAppPerformerTitle" hidden>
+    <div class="application-performer-heading">
+      <h4 id="viewAppPerformerTitle">Performer identity</h4>
+      <strong data-identity-status role="status"></strong>
+    </div>
+    <p data-identity-detail></p>
+    <a data-identity-reference target="_blank" rel="noopener" hidden>Open reference photo</a>
+  </section>
 
 <div id="viewAppIntelligenceBox" class="hidden application-intelligence-review">
         <div class="application-intelligence-heading"><span><i data-lucide="scan-line"></i></span><div><strong>AI video assessment</strong><small>Compare with the submitted video</small></div><em id="viewAppIntelligenceRecommendation"></em></div>
@@ -2738,6 +2746,39 @@ new MutationObserver(function () {
   reviewVideo.pause();
   if (reviewDriveFrame.hasAttribute('src')) reviewDriveFrame.removeAttribute('src');
 }).observe(document.getElementById('viewAppModal'), {attributes: true, attributeFilter: ['class']});
+function renderPerformerIdentity(app, auditionVideo, drivePreview) {
+  var card = document.getElementById('viewAppPerformerIdentity');
+  var intelligence = app.intelligence || {};
+  var discipline = intelligence.videoFindings?.discipline;
+  var hasDanceVideo = (auditionVideo && (/^Dance\b/i.test(auditionVideo.type || '') || discipline === 'Dance'))
+    || (drivePreview && discipline === 'Dance');
+  card.hidden = !hasDanceVideo;
+  if (card.hidden) return;
+
+  var identity = intelligence.performerIdentity;
+  var enabled = @json(\App\Services\PerformerIdentityCheck::enabled());
+  var labels = {likely_match: 'Likely match', possible_mismatch: 'Possible mismatch', unable: 'Unable to verify', pending: 'Awaiting check'};
+  var reasons = {
+    consistent: 'The dancer’s face is similar to the existing profile photo.',
+    different: 'The dancer’s face may differ from the profile photo. OCA can review the video and photo.',
+    insufficient_frames: 'Too few clear views of the dancer’s face.',
+    mixed_evidence: 'The comparison varied across the video.',
+    reference_unclear: 'The existing photo does not show one clear face.',
+    reference_changed: 'The photo used at submission is unavailable. OCA can review manually.',
+    worker_unavailable: 'The automatic check could not run.',
+    pending: 'The local worker is still checking the video.'
+  };
+  card.dataset.state = identity ? identity.status : 'idle';
+  card.querySelector('[data-identity-status]').textContent = identity ? labels[identity.status] || labels.unable
+    : enabled ? 'Not checked' : 'Check inactive';
+  card.querySelector('[data-identity-detail]').textContent = identity ? reasons[identity.reason] || reasons.worker_unavailable
+    : enabled ? 'The check uses an existing photo when the applicant opts in.' : 'Automatic face comparison is off for this site.';
+  var reference = card.querySelector('[data-identity-reference]');
+  reference.hidden = !identity || identity.reason === 'reference_changed';
+  if (reference.hidden) reference.removeAttribute('href');
+  else reference.href = APP_URL + '/admin/audition-worker/review-performer-reference/' + Number(app.appId);
+}
+
 function openViewApp(code) {
   var app = findApp(code);
   if (!app) return;
@@ -2748,6 +2789,7 @@ function openViewApp(code) {
   reviewVideoError.hidden = true;
   var auditionVideo = app.typeCode === 'audition_recruitment' ? (app.docs || []).find(function(doc){return /\.(mp4|webm|mov|m4v)$/i.test(doc.name || '') || /audition video|performance video/i.test(doc.type || '');}) : null;
   var drivePreview = !auditionVideo && app.typeCode === 'audition_recruitment' && app.intelligence?.drivePreview;
+  renderPerformerIdentity(app, auditionVideo, drivePreview);
   var videoLink = document.getElementById('viewAppVideoOriginal');
   document.getElementById('viewAppPerformanceArea').classList.toggle('hidden', !auditionVideo && !drivePreview && !app.intelligence);
   document.getElementById('viewAppVideoBox').classList.toggle('hidden', !auditionVideo && !drivePreview);
@@ -3066,30 +3108,6 @@ function openViewApp(code) {
     (videoFindings.routineChecks || []).forEach(function(cue) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>OCA reference cue · '+escapeHtml(String(cue.timestampSeconds))+'s</span><strong>'+escapeHtml(cue.cue)+'</strong><small>'+escapeHtml(cue.finding)+'</small></div>';
     });
-    var performerIdentity = intelligence.performerIdentity;
-    var danceVideo = auditionVideo && (/^Dance\b/i.test(auditionVideo.type || '') || videoFindings.discipline === 'Dance');
-    if (danceVideo) {
-      var identityCheckEnabled = @json(\App\Services\PerformerIdentityCheck::enabled());
-      var identityLabels = {likely_match: 'Likely match', possible_mismatch: 'Possible mismatch', unable: 'Unable to verify', pending: 'Awaiting check'};
-      var identityReasons = {
-        consistent: 'The dancer’s face is similar to the existing profile photo.',
-        different: 'The dancer’s face may differ from the profile photo. OCA can review the video and photo.',
-        insufficient_frames: 'Too few clear views of the dancer’s face.',
-        mixed_evidence: 'The comparison varied across the video.',
-        reference_unclear: 'The existing photo does not show one clear face.',
-        reference_changed: 'The photo used at submission is unavailable. OCA can review manually.',
-        worker_unavailable: 'The automatic check could not run.',
-        pending: 'The local worker is still checking the video.'
-      };
-      var identityTitle = performerIdentity ? identityLabels[performerIdentity.status] || identityLabels.unable
-        : identityCheckEnabled ? 'Not checked' : 'Check inactive';
-      var identityDetail = performerIdentity ? identityReasons[performerIdentity.reason] || identityReasons.worker_unavailable
-        : identityCheckEnabled ? 'The check uses an existing photo when the applicant opts in.' : 'Automatic face comparison is off for this site.';
-      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div data-performer-identity><span>Performer identity</span><strong>'
-        + escapeHtml(identityTitle) + '</strong><small>' + escapeHtml(identityDetail) + '</small>'
-        + (performerIdentity && performerIdentity.reason !== 'reference_changed' ? '<small><a target="_blank" rel="noopener" href="'
-          + APP_URL + '/admin/audition-worker/review-performer-reference/' + Number(app.appId) + '">Open reference photo</a></small>' : '') + '</div>';
-    }
     if (Array.isArray(videoFindings.observations) && videoFindings.observations.length) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Timestamped evidence</span>' + videoFindings.observations.slice().sort(function (a, b) {
         return a.timestampSeconds - b.timestampSeconds;

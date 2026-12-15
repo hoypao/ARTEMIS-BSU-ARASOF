@@ -64,3 +64,18 @@
 #viewAppModal .application-review-assistant .assistant-next button:hover:not(:disabled) { background: #831024; }
 #viewAppModal .application-review-assistant .assistant-score p,
 #viewAppModal .application-review-assistant .assistant-next strong { font-size: .74rem; }
+
+/* Keep the face comparison status next to the evidence it describes. */
+.application-performer-identity {
+  padding: 12px 14px;
+  border: 1px solid #e7e3eb;
+  border-radius: 12px;
+  background: #faf9fc;
+}
+.application-performer-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.application-performer-heading h4 { margin: 0; font-size: .86rem; font-weight: 750; color: #312b3b; }
+.application-performer-heading strong { padding: 2px 8px; border-radius: 999px; background: #eeebf3; color: #534b61; font-size: .75rem; }
+.application-performer-identity[data-state="possible_mismatch"] .application-performer-heading strong { background: #fff0d3; color: #814b07; }
+.application-performer-identity[data-state="likely_match"] .application-performer-heading strong { background: #e8f7ee; color: #205b3b; }
+.application-performer-identity p { margin: 6px 0 0; color: #575267; font-size: .8rem; line-height: 1.4; }
+.application-performer-identity a { margin-top: 5px; color: #a21731; font-size: .8rem; }
