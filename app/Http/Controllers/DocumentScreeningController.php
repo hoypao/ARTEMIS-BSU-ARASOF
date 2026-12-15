@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class DocumentScreeningController extends Controller
 {
-    public const PERFORMER_RESUME = 'Unstructured Performer Résumé';
+    public const PERFORMER_RESUME = LocalDocumentScreeningService::PERFORMER_RESUME;
     public const SUPPLEMENTAL_DOCUMENT = 'Corrected / Supplemental Document';
 
     public function screen(Request $request, LocalDocumentScreeningService $service)

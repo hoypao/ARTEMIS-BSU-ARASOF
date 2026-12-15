@@ -2864,6 +2864,10 @@ function openViewApp(code) {
       var screeningColor = !screening ? '#667085' : (screening.verdict === 'Possible inconsistency detected' ? '#B91C1C' : '#B45309');
       var screeningText = screening ? screening.verdict : 'Not screened';
       var signals = screening && Array.isArray(screening.signals) ? screening.signals : [];
+      var duplicateFile = signals.find(function (signal) {
+        return signal.code === 'cross_student_duplicate'
+          || signal.message === 'The exact same file fingerprint appears under another student account.';
+      });
       var manualReview = signals.find(function (signal) { return signal.code === 'manual_document_review'; });
       var applicantDetails = signals.find(function (signal) {
         return signal.code === 'applicant_details_unconfirmed'
@@ -2875,9 +2879,17 @@ function openViewApp(code) {
         ? 'The document text could not confirm the applicant’s name or student ID. Compare the original file with the application and request a corrected copy if needed.'
         : reviewSignal?.message;
       var reviewNotice = reviewSignal ? '<div class="document-screening-manual"><strong>' + reviewTitle + '</strong><span>' + escapeHtml(reviewMessage) + '</span></div>' : '';
-      var reasons = signals.filter(function (signal) { return signal !== reviewSignal; }).map(function (signal) { return '<li>' + escapeHtml(signal.message) + '</li>'; }).join('');
-      var verdict = reviewSignal && screeningText === 'Needs Manual Verification' ? '' : '<span class="document-screening-verdict">' + escapeHtml(screeningText) + '</span>';
-      var score = screening && (!manualReview || screeningText === 'Possible inconsistency detected') ? '<span class="document-screening-score">Document risk ' + escapeHtml(String(screening.riskScore)) + '/100</span>' : '';
+      var reasons = signals.filter(function (signal) {
+        return signal !== reviewSignal && ['risk', 'unknown'].includes(signal.level)
+          && signal.message !== 'Local AI analysis is disabled or unavailable; no AI authenticity inference was used.'
+          && signal.message !== 'Cloud OCR was unavailable or the file format was unsupported; local extraction or manual verification is used.';
+      }).map(function (signal) {
+        return '<li>' + escapeHtml(signal === duplicateFile ? 'The same file is attached to another student account.' : signal.message) + '</li>';
+      }).join('');
+      var verdict = duplicateFile || (reviewSignal && screeningText === 'Needs Manual Verification')
+        ? '' : '<span class="document-screening-verdict">' + escapeHtml(screeningText) + '</span>';
+      var score = screening && (!manualReview || screeningText === 'Possible inconsistency detected')
+        ? '<span class="document-screening-score' + (Number(screening.riskScore) >= 50 ? ' is-high-risk' : '') + '">Document risk ' + escapeHtml(String(screening.riskScore)) + '/100</span>' : '';
       var nameMatch = d.type === @json(\App\Http\Controllers\DocumentScreeningController::PERFORMER_RESUME)
         && signals.some(function (signal) { return signal.code === 'applicant_name_matched' && signal.level === 'pass'; })
         ? '<span class="document-screening-score is-name-match">Name match 100%</span>' : '';

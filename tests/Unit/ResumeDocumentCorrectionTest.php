@@ -55,6 +55,26 @@ class ResumeDocumentCorrectionTest extends TestCase
         }
     }
 
+    public function test_cross_student_duplicate_resume_receives_full_document_risk_even_when_the_name_matches(): void
+    {
+        $statement = $this->createMock(\PDOStatement::class);
+        $statement->method('fetchColumn')->willReturn(1);
+        $pdo = $this->createMock(\PDO::class);
+        $pdo->method('prepare')->willReturn($statement);
+        $student = ['user_id' => 1, 'first_name' => 'Sample', 'last_name' => 'Performer', 'id_number' => '26-12345'];
+        $path = $this->resumeFile('Sample Performer');
+        $service = app(LocalDocumentScreeningService::class);
+
+        foreach ([DocumentScreeningController::PERFORMER_RESUME => 100, 'Supporting evidence' => 55] as $type => $risk) {
+            $result = $service->screen(['file_path' => $path, 'document_type' => $type], $student, $pdo);
+
+            $this->assertSame($risk, $result['risk']);
+            $this->assertSame('Possible inconsistency detected', $result['verdict']);
+            $this->assertContains('cross_student_duplicate', array_column($result['signals'], 'code'));
+            $this->assertContains('applicant_name_matched', array_column($result['signals'], 'code'));
+        }
+    }
+
     public function test_oca_can_make_the_corrected_resume_active_without_changing_the_application_or_video(): void
     {
         if (!in_array('sqlite', \PDO::getAvailableDrivers(), true)) {

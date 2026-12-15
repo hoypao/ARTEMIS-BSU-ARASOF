@@ -1195,6 +1195,10 @@ html { scroll-behavior: smooth; }
   color: #176043;
   background: #e7f5ed;
 }
+.admin-liquid #viewAppModal .document-screening-score.is-high-risk {
+  color: #971b27;
+  background: #fcecee;
+}
 .admin-liquid #viewAppModal .document-screening-manual {
   display: grid;
   flex-basis: 100%;

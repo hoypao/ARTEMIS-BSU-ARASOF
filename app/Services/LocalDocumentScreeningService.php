@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Http;
 
 final class LocalDocumentScreeningService
 {
+    public const PERFORMER_RESUME = 'Unstructured Performer Résumé';
+
     public function screen(array $document, array $student, \PDO $pdo): array
     {
         $path = resolve_artemis_document_path((string) $document['file_path']);
@@ -21,9 +23,13 @@ final class LocalDocumentScreeningService
 
         $stmt = $pdo->prepare('SELECT COUNT(*) FROM document_screenings ds JOIN application_documents ad ON ad.document_id=ds.document_id JOIN applications a ON a.application_id=ad.application_id WHERE ds.file_sha256=:hash AND a.user_id<>:uid');
         $stmt->execute(['hash' => $hash, 'uid' => $student['user_id']]);
-        if ((int) $stmt->fetchColumn() > 0) {
-            $risk += 55;
-            $signals[] = ['level' => 'risk', 'message' => 'The exact same file fingerprint appears under another student account.'];
+        if ((int) $stmt->fetchColumn() > 0 && $hash !== '') {
+            $risk += $document['document_type'] === self::PERFORMER_RESUME ? 100 : 55;
+            $signals[] = [
+                'level' => 'risk',
+                'code' => 'cross_student_duplicate',
+                'message' => 'The exact same file is attached to another student account.',
+            ];
         } else {
             $signals[] = ['level' => 'pass', 'message' => 'No cross-student duplicate was found among previously screened documents.'];
         }
@@ -42,7 +48,7 @@ final class LocalDocumentScreeningService
         if (str_starts_with($engine, 'azure-document-')) {
             $signals[] = ['level' => 'info', 'message' => 'Azure Document Intelligence extracted document text. OCR does not establish authenticity.'];
         } elseif (isset($extraction['cloudOcrStatus'])) {
-            $signals[] = ['level' => 'unknown', 'message' => 'Cloud OCR was unavailable or the file format was unsupported; local extraction or manual verification is used.'];
+            $signals[] = ['level' => 'info', 'message' => 'Cloud OCR was unavailable or the file format was unsupported; local extraction or manual verification is used.'];
         }
         if (trim($ocr) === '') {
             array_unshift($signals, [
@@ -67,7 +73,7 @@ final class LocalDocumentScreeningService
                     'message' => 'The applicant’s full name was found in the document text.',
                 ];
             } elseif ($idFound) {
-                $signals[] = ['level' => 'pass', 'message' => 'The student ID was found in the document text. The full name was not matched.'];
+                $signals[] = ['level' => 'unknown', 'message' => 'The student ID matched. Check the applicant’s full name manually.'];
             } else {
                 $risk += 20;
                 $signals[] = [
@@ -83,7 +89,7 @@ final class LocalDocumentScreeningService
                 $risk += $ai['riskDelta'];
                 foreach ($ai['findings'] as $finding) $signals[] = $finding;
             } else {
-                $signals[] = ['level' => 'unknown', 'message' => 'Local AI analysis is disabled or unavailable; no AI authenticity inference was used.'];
+                $signals[] = ['level' => 'info', 'message' => 'Local AI analysis is disabled or unavailable; no AI authenticity inference was used.'];
             }
         }
 
