@@ -2878,10 +2878,13 @@ function openViewApp(code) {
       var reasons = signals.filter(function (signal) { return signal !== reviewSignal; }).map(function (signal) { return '<li>' + escapeHtml(signal.message) + '</li>'; }).join('');
       var verdict = reviewSignal && screeningText === 'Needs Manual Verification' ? '' : '<span class="document-screening-verdict">' + escapeHtml(screeningText) + '</span>';
       var score = screening && (!manualReview || screeningText === 'Possible inconsistency detected') ? '<span class="document-screening-score">Document risk ' + escapeHtml(String(screening.riskScore)) + '/100</span>' : '';
+      var nameMatch = d.type === @json(\App\Http\Controllers\DocumentScreeningController::PERFORMER_RESUME)
+        && signals.some(function (signal) { return signal.code === 'applicant_name_matched' && signal.level === 'pass'; })
+        ? '<span class="document-screening-score is-name-match">Name match 100%</span>' : '';
       var documentLink = '<a href="' + escapeHtml(d.url) + '" target="_blank" rel="noopener" class="text-xs flex items-center gap-1 min-w-0" style="color:#B11226;"><i data-lucide="file-text" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">' + (d.type ? '<span class="text-gray-500">' + escapeHtml(d.type) + ':</span> ' : '') + escapeHtml(d.name) + '</span></a>';
       var useAsResume = hasPerformerResume && d.type === @json(\App\Http\Controllers\DocumentScreeningController::SUPPLEMENTAL_DOCUMENT)
         ? '<button type="button" class="screen-document-btn" data-use-corrected-resume="' + d.id + '"><i data-lucide="file-check" class="w-3.5 h-3.5"></i> Use as résumé</button>' : '';
-      return '<div class="document-screening-row" data-document-id="' + d.id + '"><div class="flex flex-wrap items-center gap-2 min-w-0">' + documentLink + '<button type="button" class="screen-document-btn" data-document-id="' + d.id + '"><i data-lucide="scan-search" class="w-3.5 h-3.5"></i> Screen</button>' + useAsResume + '</div><div class="document-screening-result" style="color:' + screeningColor + ';">' + reviewNotice + verdict + score + (reasons ? '<ul>' + reasons + '</ul>' : '') + '</div></div>';
+      return '<div class="document-screening-row" data-document-id="' + d.id + '"><div class="flex flex-wrap items-center gap-2 min-w-0">' + documentLink + '<button type="button" class="screen-document-btn" data-document-id="' + d.id + '"><i data-lucide="scan-search" class="w-3.5 h-3.5"></i> Screen</button>' + useAsResume + '</div><div class="document-screening-result" style="color:' + screeningColor + ';">' + reviewNotice + nameMatch + verdict + score + (reasons ? '<ul>' + reasons + '</ul>' : '') + '</div></div>';
     }).join('');
   } else {
     docsBox.classList.add('hidden');
@@ -5818,6 +5821,7 @@ document.getElementById('viewAppDocsList').addEventListener('click', async funct
       var result = await replaceResponse.json();
       if (!replaceResponse.ok) throw new Error(result.message || 'The résumé could not be replaced.');
       replacement.type = result.type;
+      replacement.screening = result.screening;
       currentApp.docs = currentApp.docs.filter(function (doc) { return !result.supersededIds.includes(doc.id); });
       if (currentApp.intelligence && result.resumeStatus) {
         currentApp.intelligence.resumeStatus = result.resumeStatus;

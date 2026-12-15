@@ -55,12 +55,19 @@ final class LocalDocumentScreeningService
                 $signals[] = ['level' => 'info', 'message' => 'Local OCR read the scan. Compare the details with the original document.'];
             }
             $haystack = ' '.$this->normalizeIdentityText($ocr).' ';
-            $name = $this->normalizeIdentityText($student['first_name'].' '.$student['last_name']);
+            $firstName = $this->normalizeIdentityText((string) $student['first_name']);
+            $lastName = $this->normalizeIdentityText((string) $student['last_name']);
             $id = $this->normalizeIdentityText((string) ($student['id_number'] ?? ''));
-            $nameFound = $name !== '' && str_contains($haystack, ' '.$name.' ');
+            $nameFound = $firstName !== '' && $lastName !== '' && str_contains($haystack, ' '.$firstName.' '.$lastName.' ');
             $idFound = $id !== '' && str_contains($haystack, ' '.$id.' ');
-            if ($nameFound || $idFound) {
-                $signals[] = ['level' => 'pass', 'message' => 'The document text contains the applicant name or student ID.'];
+            if ($nameFound) {
+                $signals[] = [
+                    'level' => 'pass',
+                    'code' => 'applicant_name_matched',
+                    'message' => 'The applicant’s full name was found in the document text.',
+                ];
+            } elseif ($idFound) {
+                $signals[] = ['level' => 'pass', 'message' => 'The student ID was found in the document text. The full name was not matched.'];
             } else {
                 $risk += 20;
                 $signals[] = [

@@ -40,10 +40,10 @@ class ResumeDocumentCorrectionTest extends TestCase
         $service = app(LocalDocumentScreeningService::class);
 
         foreach ([
-            ["Sample\nPerformer", 0],
-            ['Student ID 26 – 12345', 0],
-            ['Another Performer, Student ID 26-123450', 20],
-        ] as [$text, $risk]) {
+            ["Sample\nPerformer", 0, true],
+            ['Student ID 26 – 12345', 0, false],
+            ['Sample Performerson, Student ID 26-123450', 20, false],
+        ] as [$text, $risk, $nameMatched]) {
             $result = $service->screen([
                 'file_path' => $this->resumeFile($text),
                 'document_type' => DocumentScreeningController::PERFORMER_RESUME,
@@ -51,6 +51,7 @@ class ResumeDocumentCorrectionTest extends TestCase
             $this->assertSame($risk, $result['risk']);
             $this->assertSame('Needs Manual Verification', $result['verdict']);
             $this->assertSame($risk === 20, in_array('applicant_details_unconfirmed', array_column($result['signals'], 'code'), true));
+            $this->assertSame($nameMatched, in_array('applicant_name_matched', array_column($result['signals'], 'code'), true));
         }
     }
 
@@ -64,9 +65,11 @@ class ResumeDocumentCorrectionTest extends TestCase
             'database.connections.resume_correction_fixture' => ['driver' => 'sqlite', 'database' => ':memory:'],
         ]);
         foreach ([
-            'applications (application_id INTEGER PRIMARY KEY, type_id INTEGER, status TEXT, current_stage INTEGER)',
+            'applications (application_id INTEGER PRIMARY KEY, type_id INTEGER, user_id INTEGER, status TEXT, current_stage INTEGER)',
             'application_types (type_id INTEGER PRIMARY KEY, code TEXT)',
+            'users (user_id INTEGER PRIMARY KEY, first_name TEXT, last_name TEXT, id_number TEXT)',
             'application_documents (document_id INTEGER PRIMARY KEY, application_id INTEGER, file_path TEXT, file_type TEXT, document_type TEXT, superseded_at TEXT)',
+            'document_screenings (document_id INTEGER PRIMARY KEY, verdict TEXT, risk_score INTEGER, signals TEXT, file_sha256 TEXT, engine TEXT, screened_by INTEGER, screened_at TEXT)',
             'talent_categories (category_id INTEGER PRIMARY KEY, name TEXT)',
             'audition_intelligence_assessments (application_id INTEGER PRIMARY KEY, consent_at TEXT, resume_document_id INTEGER, resume_status TEXT, resume_findings TEXT, confidence INTEGER, video_findings TEXT)',
             'application_status_history (application_id INTEGER, stage INTEGER, status TEXT, remarks TEXT, changed_by INTEGER)',
@@ -74,7 +77,8 @@ class ResumeDocumentCorrectionTest extends TestCase
             DB::statement('CREATE TABLE '.$schema);
         }
         DB::table('application_types')->insert(['type_id' => 1, 'code' => 'audition_recruitment']);
-        $application = ['application_id' => 1, 'type_id' => 1, 'status' => 'Approved', 'current_stage' => 5];
+        $application = ['application_id' => 1, 'type_id' => 1, 'user_id' => 1, 'status' => 'Approved', 'current_stage' => 5];
+        DB::table('users')->insert(['user_id' => 1, 'first_name' => 'Sample', 'last_name' => 'Performer', 'id_number' => '26-12345']);
         DB::table('applications')->insert($application);
         DB::table('talent_categories')->insert(['category_id' => 1, 'name' => 'Contemporary Dance']);
         DB::table('application_documents')->insert([
@@ -87,7 +91,8 @@ class ResumeDocumentCorrectionTest extends TestCase
         ]);
         session(['user' => ['user_id' => 2, 'role' => 'admin']]);
 
-        $response = app(DocumentScreeningController::class)->useCorrectedResume(11, app(AuditionIntelligenceService::class))->getData(true);
+        $response = app(DocumentScreeningController::class)
+            ->useCorrectedResume(11, app(AuditionIntelligenceService::class), app(LocalDocumentScreeningService::class))->getData(true);
 
         $this->assertSame([10], $response['supersededIds']);
         $this->assertNotNull(DB::table('application_documents')->where('document_id', 10)->value('superseded_at'));
@@ -98,6 +103,9 @@ class ResumeDocumentCorrectionTest extends TestCase
         $this->assertSame(11, $assessment->resume_document_id);
         $this->assertSame('recorded-video-result', $assessment->video_findings);
         $this->assertSame('Contemporary Dance', $response['resumeFindings']['detectedTalents'][0]['category']);
+        $this->assertSame(0, $response['screening']['riskScore']);
+        $this->assertContains('applicant_name_matched', array_column($response['screening']['signals'], 'code'));
+        $this->assertStringContainsString('applicant_name_matched', DB::table('document_screenings')->where('document_id', 11)->value('signals'));
         $this->assertSame(2, DB::table('application_status_history')->value('changed_by'));
     }
 

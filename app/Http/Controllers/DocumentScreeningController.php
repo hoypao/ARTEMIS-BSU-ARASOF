@@ -22,26 +22,29 @@ class DocumentScreeningController extends Controller
         if (!$document) return response()->json(['error' => 'Document not found.'], 404);
 
         $result = $service->screen($document, $document, $pdo);
-        $stmt = $pdo->prepare('INSERT INTO document_screenings (document_id,verdict,risk_score,signals,file_sha256,engine,screened_by) VALUES (:document,:verdict,:risk,:signals,:hash,:engine,:user) ON DUPLICATE KEY UPDATE verdict=VALUES(verdict),risk_score=VALUES(risk_score),signals=VALUES(signals),file_sha256=VALUES(file_sha256),engine=VALUES(engine),screened_by=VALUES(screened_by),screened_at=CURRENT_TIMESTAMP');
-        $stmt->execute(['document' => $documentId, 'verdict' => $result['verdict'], 'risk' => $result['risk'], 'signals' => json_encode($result['signals'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'hash' => $result['hash'], 'engine' => $result['engine'], 'user' => current_user()['user_id']]);
-        return response()->json(['success' => true, 'screening' => ['verdict' => $result['verdict'], 'riskScore' => $result['risk'], 'signals' => $result['signals'], 'engine' => $result['engine'], 'screenedAt' => date('Y-m-d H:i:s')]]);
+        return response()->json(['success' => true, 'screening' => $this->saveScreening($documentId, $result)]);
     }
 
-    public function useCorrectedResume(int $documentId, AuditionIntelligenceService $intelligence)
+    public function useCorrectedResume(int $documentId, AuditionIntelligenceService $intelligence, LocalDocumentScreeningService $service)
     {
         $document = DB::table('application_documents as d')
             ->join('applications as a', 'a.application_id', '=', 'd.application_id')
             ->join('application_types as t', 't.type_id', '=', 'a.type_id')
+            ->join('users as u', 'u.user_id', '=', 'a.user_id')
             ->where('d.document_id', $documentId)
             ->where('t.code', 'audition_recruitment')
             ->whereNull('d.superseded_at')
-            ->first(['d.application_id', 'd.file_path', 'd.document_type', 'd.file_type']);
+            ->first(['d.application_id', 'd.file_path', 'd.document_type', 'd.file_type', 'a.user_id', 'u.first_name', 'u.last_name', 'u.id_number']);
 
         abort_unless($document, 404);
         abort_unless($document->document_type === self::SUPPLEMENTAL_DOCUMENT, 422, 'Choose the corrected résumé from the supplemental files.');
 
         $path = resolve_artemis_document_path($document->file_path);
         abort_unless($path && upload_content_type_ok($path, $document->file_type), 422, 'The corrected document could not be read.');
+        $screening = $service->screen([
+            'file_path' => $document->file_path,
+            'document_type' => self::PERFORMER_RESUME,
+        ], (array) $document, getDB());
 
         $assessment = DB::table('audition_intelligence_assessments')->where('application_id', $document->application_id);
         $resume = null;
@@ -50,7 +53,7 @@ class DocumentScreeningController extends Controller
             $resume = $intelligence->analyzeResume($path, $categories);
         }
 
-        return DB::transaction(function () use ($document, $documentId, $assessment, $resume) {
+        return DB::transaction(function () use ($document, $documentId, $assessment, $resume, $screening) {
             $application = DB::table('applications')->where('application_id', $document->application_id)->lockForUpdate()->first(['status', 'current_stage']);
             abort_unless($application, 404);
             $active = DB::table('application_documents')->where('application_id', $document->application_id)->whereNull('superseded_at');
@@ -81,9 +84,33 @@ class DocumentScreeningController extends Controller
             return response()->json([
                 'type' => self::PERFORMER_RESUME,
                 'supersededIds' => $previous,
+                'screening' => $this->saveScreening($documentId, $screening),
                 'resumeStatus' => $resume['status'] ?? null,
                 'resumeFindings' => $resume['findings'] ?? null,
             ]);
         });
+    }
+
+    private function saveScreening(int $documentId, array $result): array
+    {
+        $screenedAt = now()->toDateTimeString();
+        DB::table('document_screenings')->upsert([[
+            'document_id' => $documentId,
+            'verdict' => $result['verdict'],
+            'risk_score' => $result['risk'],
+            'signals' => json_encode($result['signals'], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
+            'file_sha256' => $result['hash'],
+            'engine' => $result['engine'],
+            'screened_by' => current_user()['user_id'],
+            'screened_at' => $screenedAt,
+        ]], ['document_id'], ['verdict', 'risk_score', 'signals', 'file_sha256', 'engine', 'screened_by', 'screened_at']);
+
+        return [
+            'verdict' => $result['verdict'],
+            'riskScore' => $result['risk'],
+            'signals' => $result['signals'],
+            'engine' => $result['engine'],
+            'screenedAt' => $screenedAt,
+        ];
     }
 }

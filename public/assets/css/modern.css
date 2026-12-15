@@ -1191,6 +1191,10 @@ html { scroll-behavior: smooth; }
   border-radius: 999px;
   background: rgba(102,112,133,.08);
 }
+.admin-liquid #viewAppModal .document-screening-score.is-name-match {
+  color: #176043;
+  background: #e7f5ed;
+}
 .admin-liquid #viewAppModal .document-screening-manual {
   display: grid;
   flex-basis: 100%;
