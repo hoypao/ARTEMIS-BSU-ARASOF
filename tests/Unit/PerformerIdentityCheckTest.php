@@ -1,0 +1,71 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Services\PerformerIdentityCheck;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Mockery;
+use Tests\TestCase;
+
+class PerformerIdentityCheckTest extends TestCase
+{
+    public function test_a_clear_advisory_result_retains_only_the_status_reason_and_count(): void
+    {
+        $this->assertSame([
+            'status' => 'likely_match', 'reason' => 'consistent', 'samples' => 7,
+        ], PerformerIdentityCheck::normalize([
+            'status' => 'likely_match', 'reason' => 'consistent', 'samples' => 7, 'face_vector' => [0.912],
+        ]));
+        $this->assertSame('unable', PerformerIdentityCheck::normalize([
+            'status' => 'possible_mismatch', 'reason' => 'different', 'samples' => 2,
+        ])['status']);
+        $this->assertSame('unable', PerformerIdentityCheck::normalize([
+            'status' => 'likely_match', 'reason' => 'mixed_evidence', 'samples' => 6,
+        ])['status']);
+    }
+
+    public function test_a_shared_legacy_image_is_not_an_identity_reference(): void
+    {
+        $query = Mockery::mock();
+        DB::shouldReceive('table')->once()->with('performer_profiles')->andReturn($query);
+        $query->shouldReceive('where')->once()->with('photo_path', 'assets/images/legacy.png')->andReturnSelf();
+        $query->shouldReceive('count')->once()->andReturn(2);
+        $this->assertNull(PerformerIdentityCheck::referencePhoto(8, 'assets/images/legacy.png'));
+    }
+
+    public function test_comparison_is_bound_to_the_student_upload_and_opted_in_snapshot(): void
+    {
+        $public = sys_get_temp_dir().'/artemis-face-test-'.Str::uuid();
+        $folder = $public.'/uploads/profile_photos/8';
+        mkdir($folder, 0700, true);
+        $file = $folder.'/reference.png';
+        // A synthetic image is sufficient to test the path, format and byte identity.
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jEccAAAAASUVORK5CYII=');
+        file_put_contents($file, $png);
+        try {
+            $this->app->usePublicPath($public);
+            $path = 'uploads/profile_photos/8/reference.png';
+            $photo = PerformerIdentityCheck::profilePhoto(8, $path);
+            $this->assertNotNull($photo);
+            $this->assertNull(PerformerIdentityCheck::profilePhoto(9, $path));
+            $this->assertNull(PerformerIdentityCheck::profilePhoto(8, 'assets/images/avatar.png'));
+            $findings = ['discipline' => 'Dance', 'performerIdentityReference' => $photo['digest']];
+            config(['artemis.audition_intelligence.performer_identity_enabled' => false]);
+            $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, $path, $findings));
+            config(['artemis.audition_intelligence.performer_identity_enabled' => true]);
+            $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, $path, ['discipline' => 'Dance']));
+            $this->assertSame($photo, PerformerIdentityCheck::consentedPhoto(8, $path, $findings));
+            $this->assertSame('pending', PerformerIdentityCheck::reviewSummary(8, $path, $findings + ['aiScoringStatus' => 'Pending'])['status']);
+            file_put_contents($file, $png."\n");
+            $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, $path, $findings));
+            $this->assertSame('reference_changed', PerformerIdentityCheck::reviewSummary(8, $path, $findings)['reason']);
+        } finally {
+            unlink($file);
+            rmdir($folder);
+            rmdir(dirname($folder));
+            rmdir($public.'/uploads');
+            rmdir($public);
+        }
+    }
+}

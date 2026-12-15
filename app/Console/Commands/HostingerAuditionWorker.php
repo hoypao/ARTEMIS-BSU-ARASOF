@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\AuditionIntelligenceService;
+use App\Services\PerformerIdentityCheck;
 use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
@@ -69,7 +70,9 @@ final class HostingerAuditionWorker extends Command
                 try {
                     // Do not claim work when the local model is offline.
                     $this->checkModel();
-                    $response = $this->post('claim', []);
+                    $response = $this->post('claim', [
+                        'performer_identity_ready' => app(PerformerIdentityCheck::class)->available(),
+                    ]);
                     if (!$response->noContent()) {
                         $this->process($response->json(), $intelligence);
                     }
@@ -310,6 +313,7 @@ final class HostingerAuditionWorker extends Command
             if (!hash_equals($task['digest'], hash_file('sha256', $path))) {
                 throw new RuntimeException('The file changed during review.');
             }
+            $identity = empty($task['performer_reference']) ? null : $this->checkPerformer($task, $path);
         } catch (Throwable $error) {
             if ($preview) {
                 throw $error;
@@ -320,7 +324,11 @@ final class HostingerAuditionWorker extends Command
         } finally {
             unlink($path);
         }
-        $saved = $this->post('complete', ['lease' => $task['lease'], 'findings' => $findings]);
+        $payload = ['lease' => $task['lease'], 'findings' => $findings];
+        if (isset($identity)) {
+            $payload['performer_identity'] = $identity;
+        }
+        $saved = $this->post('complete', $payload);
         $scores = $saved->json('criteria');
         if (is_array($scores) && ($scores != ($findings['rubricScores'] ?? []) || $saved->json('score') != $findings['aiScore'])) {
             throw new RuntimeException('The portal and laptop scores differ. Check their scoring versions.');
@@ -329,6 +337,25 @@ final class HostingerAuditionWorker extends Command
             .(is_array($scores) ? ' | '.count($scores).'/5 criteria | '.($saved->json('score') ?? 'No total') : ''));
         foreach ($scores ?? [] as $name => $score) {
             $this->line('  '.ucfirst(str_replace('_', ' ', $name)).' '.$score.'/20');
+        }
+    }
+
+    private function checkPerformer(array $task, string $video): array
+    {
+        $photo = tempnam(sys_get_temp_dir(), 'artemis-reference-');
+        if ($photo === false) {
+            return PerformerIdentityCheck::unable('worker_unavailable');
+        }
+        try {
+            $response = $this->portal()->sink($photo)->get(self::API.'performer-reference/'.$task['lease']);
+            if (!$response->ok() || !hash_equals($task['performer_reference'], hash_file('sha256', $photo))) {
+                return PerformerIdentityCheck::unable('reference_changed');
+            }
+            return app(PerformerIdentityCheck::class)->compare($video, $photo, $task['start'] ?? null);
+        } catch (Throwable) {
+            return PerformerIdentityCheck::unable('worker_unavailable');
+        } finally {
+            unlink($photo);
         }
     }
 

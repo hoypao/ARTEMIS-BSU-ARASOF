@@ -1952,7 +1952,10 @@ var APPLICATIONS = <?= json_encode(array_map(function ($a) use ($documentsByApp,
             'presentationFindings' => $auditionIntelligenceByApp[$a['application_id']]['presentation_findings'],
             'videoStatus' => $auditionIntelligenceByApp[$a['application_id']]['video_status'],
             'videoDuration' => $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds'] !== null ? (float) $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds'] : null,
-            'videoFindings' => \App\Services\DanceObservationCorrections::forDisplay($a['application_code'], $auditionIntelligenceByApp[$a['application_id']]['video_findings']),
+            'videoFindings' => \App\Services\DanceObservationCorrections::forDisplay($a['application_code'], isset($auditionIntelligenceByApp[$a['application_id']]['video_findings'])
+                ? \Illuminate\Support\Arr::except($auditionIntelligenceByApp[$a['application_id']]['video_findings'], ['performerIdentityReference', 'performerIdentity']) : null),
+            'performerIdentity' => \App\Services\PerformerIdentityCheck::reviewSummary((int) $a['user_id'],
+                $profilesByUser[$a['user_id']]['photo_path'] ?? null, $auditionIntelligenceByApp[$a['application_id']]['video_findings']),
             'drivePreview' => \App\Services\AuditionDriveVideo::previewUrl($auditionIntelligenceByApp[$a['application_id']]['video_findings']['sourceUrl'] ?? null),
             'supportedScores' => \App\Services\AuditionIntelligenceService::supportedRubricSuggestions($auditionIntelligenceByApp[$a['application_id']]['video_findings'] ?? [], $auditionIntelligenceByApp[$a['application_id']]['video_duration_seconds']),
             'recommendation' => $auditionIntelligenceByApp[$a['application_id']]['system_recommendation'],
@@ -3063,6 +3066,27 @@ function openViewApp(code) {
     (videoFindings.routineChecks || []).forEach(function(cue) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>OCA reference cue · '+escapeHtml(String(cue.timestampSeconds))+'s</span><strong>'+escapeHtml(cue.cue)+'</strong><small>'+escapeHtml(cue.finding)+'</small></div>';
     });
+    var performerIdentity = intelligence.performerIdentity;
+    if (performerIdentity) {
+      var identityLabels = {likely_match: 'Likely match', possible_mismatch: 'Possible mismatch', unable: 'Unable to verify', pending: 'Awaiting check'};
+      var identityReasons = {
+        consistent: 'The visible dancer’s face was similar to the existing reference photo across several points in the video.',
+        different: 'The visible dancer’s face differed from the reference across several points. Review the original photo and video.',
+        insufficient_frames: 'Too few clear views of a single foreground dancer were available.',
+        mixed_evidence: 'Different parts of the video produced inconsistent results.',
+        reference_unclear: 'The reference photo needs a clear view of one face.',
+        reference_changed: 'The photo used at submission is no longer available. Check the identity manually.',
+        worker_unavailable: 'The automatic check could not run. Check the identity manually.',
+        pending: 'The local audition worker has not finished yet.'
+      };
+      document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Performer identity</span><strong>'
+        + escapeHtml(identityLabels[performerIdentity.status] || identityLabels.unable) + '</strong><small>'
+        + escapeHtml(identityReasons[performerIdentity.reason] || identityReasons.worker_unavailable)
+        + (performerIdentity.samples ? ' ' + performerIdentity.samples + ' video samples compared.' : '')
+        + ' OCA checks the reference photo and confirms the performer. Dance scores are recorded separately.</small>'
+        + (performerIdentity.reason !== 'reference_changed' ? '<small><a target="_blank" rel="noopener" href="'
+          + APP_URL + '/admin/audition-worker/review-performer-reference/' + Number(app.appId) + '">Open reference photo</a></small>' : '') + '</div>';
+    }
     if (Array.isArray(videoFindings.observations) && videoFindings.observations.length) {
       document.getElementById('viewAppIntelligenceFindings').innerHTML += '<div><span>Timestamped evidence</span>' + videoFindings.observations.slice().sort(function (a, b) {
         return a.timestampSeconds - b.timestampSeconds;

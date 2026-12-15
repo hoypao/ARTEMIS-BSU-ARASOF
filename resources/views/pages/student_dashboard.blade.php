@@ -551,6 +551,13 @@
             <script defer src="{{ asset('assets/js/audition-drive.js') }}?v={{ filemtime(public_path('assets/js/audition-drive.js')) }}"></script>
           </div>
           <label class="student-consent-row"><input type="checkbox" id="intelligenceConsentInput" name="intelligence_consent" value="1"><span><strong>I understand how the review works.</strong><small>{{ app(\App\Services\GeminiDanceVideoAnalyzer::class)->configured() ? 'ARTEMIS sends your video and audio to Google Gemini for an advisory review.' : 'ARTEMIS may analyze video frames and audio locally.' }} A trainer confirms the performance score and OCA records the final decision.</small></span></label>
+          @if (\App\Services\PerformerIdentityCheck::enabled() && \App\Services\PerformerIdentityCheck::referencePhoto((int) $user['user_id'], $profile['photo_path'] ?? null))
+            <label class="student-consent-row">
+              <input type="checkbox" name="performer_identity_consent" value="1">
+              <span><strong>Use my existing photo to check the performer (optional)</strong>
+              <small>I confirm my existing photo shows me and allow ARTEMIS to compare it with the dancer’s face on the authorized local worker. OCA checks the result.</small></span>
+            </label>
+          @endif
         </section>
 
         <section class="student-evidence-section">

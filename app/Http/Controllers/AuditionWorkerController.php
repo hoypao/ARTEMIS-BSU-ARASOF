@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\ReviewAuditionVideo;
 use App\Services\AuditionIntelligenceService;
 use App\Services\AuditionScore;
+use App\Services\PerformerIdentityCheck;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -115,10 +116,13 @@ final class AuditionWorkerController extends Controller
     private function assign(Request $request, object $row, array $existing, string $digest, array $reservation): Response
     {
         $lease = bin2hex(random_bytes(16));
+        $reference = empty($reservation['preview']) && $request->boolean('performer_identity_ready')
+            ? $this->identityReference($row, $existing) : null;
         $request->session()->put('audition_worker', $reservation + [
             'lease' => $lease, 'application' => (int) $row->application_id,
             'revision' => (int) $row->audition_video_revision,
             'document' => $row->document_id, 'digest' => $digest,
+            'performer_reference' => $reference['digest'] ?? null,
         ]);
         return response()->json([
             'lease' => $lease, 'document' => $row->document_id, 'digest' => $digest,
@@ -126,7 +130,43 @@ final class AuditionWorkerController extends Controller
             'criteria' => $existing['callCriteria'] ?? '',
             'start' => $existing['verifiedPerformanceStartSeconds'] ?? null,
             'preview' => !empty($reservation['preview']),
+            'performer_reference' => $reference['digest'] ?? null,
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function performerReference(Request $request, string $token): Response
+    {
+        $this->requireActiveAdmin();
+        $lease = $request->session()->get('audition_worker');
+        abort_unless(is_string($lease['lease'] ?? null) && hash_equals($lease['lease'], $token)
+            && !empty($lease['performer_reference']), 404);
+        $row = $this->pending($lease['application'], $lease['revision'])
+            ->where('d.document_id', $lease['document'])->first();
+        abort_unless($row, 404);
+        $reference = $this->identityReference($row, json_decode($row->video_findings, true, flags: JSON_THROW_ON_ERROR));
+        abort_unless($reference && hash_equals($lease['performer_reference'], $reference['digest']), 404);
+
+        return response()->file($reference['path'], ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function reviewPerformerReference(int $application): Response
+    {
+        $this->requireActiveAdmin();
+        $row = $this->videos()->where('a.application_id', $application)->first();
+        abort_unless($row, 404);
+        $photo = $this->identityReference($row, json_decode($row->video_findings, true, flags: JSON_THROW_ON_ERROR));
+        abort_unless($photo, 404);
+
+        return response()->file($photo['path'], ['Cache-Control' => 'private, no-store']);
+    }
+
+    private function identityReference(object $row, array $findings): ?array
+    {
+        if (!PerformerIdentityCheck::enabled() || !is_string($findings['performerIdentityReference'] ?? null)) {
+            return null;
+        }
+        $photo = DB::table('performer_profiles')->where('user_id', $row->user_id)->value('photo_path');
+        return PerformerIdentityCheck::consentedPhoto((int) $row->user_id, $photo, $findings);
     }
 
     public function complete(Request $request): Response
@@ -156,6 +196,7 @@ final class AuditionWorkerController extends Controller
             'findings.modelVersion' => ['nullable', 'string', 'max:200'],
             'findings.samplingMode' => ['nullable', 'string', 'max:100'],
             'findings.frameCount' => ['nullable', 'integer', 'min:0'],
+            'performer_identity' => ['sometimes', 'array:status,reason,samples'],
         ]);
         $lease = $request->session()->get('audition_worker');
         abort_unless($lease && hash_equals($lease['lease'], $data['lease']), 409);
@@ -202,6 +243,12 @@ final class AuditionWorkerController extends Controller
             }
 
             [$findings, $status] = $this->reviewResult($existing, $data['findings'], (float) $row->video_duration_seconds);
+            if (!empty($lease['performer_reference']) && PerformerIdentityCheck::enabled()) {
+                $reference = $this->identityReference($row, $existing);
+                $findings['performerIdentity'] = $reference && hash_equals($lease['performer_reference'], $reference['digest'])
+                    ? PerformerIdentityCheck::normalize($data['performer_identity'] ?? null)
+                    : PerformerIdentityCheck::unable('reference_changed');
+            }
             $findings['videoDocumentId'] = (int) $row->document_id;
             $findings['videoRevision'] = (int) $row->audition_video_revision;
             DB::table('audition_intelligence_assessments')->where('assessment_id', $row->assessment_id)
@@ -240,7 +287,7 @@ final class AuditionWorkerController extends Controller
             ->where('a.status', '<>', 'Archived')
             ->whereColumn('d.application_id', 'a.application_id')
             ->whereNull('d.superseded_at')->whereNotNull('i.consent_at')
-            ->select('a.application_id', 'a.audition_video_revision', 'i.assessment_id',
+            ->select('a.application_id', 'a.user_id', 'a.audition_video_revision', 'i.assessment_id',
                 'i.video_findings', 'i.video_duration_seconds', 'd.document_id', 'd.file_path');
     }
 

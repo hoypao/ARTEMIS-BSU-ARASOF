@@ -132,6 +132,10 @@ Route::middleware(['role:admin', 'throttle:30,1'])->prefix('admin/audition-worke
     Route::get('/session', [AuditionWorkerController::class, 'session']);
     Route::post('/preview', [AuditionWorkerController::class, 'preview']);
     Route::post('/claim', [AuditionWorkerController::class, 'claim']);
+    Route::get('/performer-reference/{token}', [AuditionWorkerController::class, 'performerReference'])
+        ->where('token', '[a-f0-9]{32}');
+    Route::get('/review-performer-reference/{application}', [AuditionWorkerController::class, 'reviewPerformerReference'])
+        ->whereNumber('application');
     Route::post('/complete', [AuditionWorkerController::class, 'complete']);
     Route::post('/retry', [AuditionWorkerController::class, 'retry'])->name('admin.audition-worker.retry');
 });

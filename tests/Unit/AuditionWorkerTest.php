@@ -116,6 +116,12 @@ class AuditionWorkerTest extends TestCase
             ->assertStatus(409);
     }
 
+    public function test_worker_without_a_reference_lease_cannot_download_a_photo(): void
+    {
+        $this->sessionWithLease();
+        $this->get(self::API.'performer-reference/'.self::LEASE)->assertNotFound();
+    }
+
     public function test_preview_recalculates_total_from_five_supported_criteria(): void
     {
         $this->preview($this->evidence())->assertOk()->assertJson([

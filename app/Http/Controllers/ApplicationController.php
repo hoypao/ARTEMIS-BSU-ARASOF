@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\ReviewAuditionVideo;
 use App\Services\AuditionDriveVideo;
 use App\Services\AuditionIntelligenceService;
+use App\Services\PerformerIdentityCheck;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -394,9 +395,10 @@ class ApplicationController extends Controller
 
             // Audition/Recruitment applications also declare (or update) the student's performer profile.
             if ($typeCode === 'audition_recruitment') {
-                $stmt = $pdo->prepare('SELECT profile_id FROM performer_profiles WHERE user_id = :uid');
+                $stmt = $pdo->prepare('SELECT profile_id, photo_path FROM performer_profiles WHERE user_id = :uid');
                 $stmt->execute(['uid' => $user['user_id']]);
-                $profileId = $stmt->fetchColumn();
+                $profile = $stmt->fetch();
+                $profileId = $profile['profile_id'] ?? null;
 
                 if (!$profileId) {
                     $stmt = $pdo->prepare('INSERT INTO performer_profiles (user_id, bio) VALUES (:uid, :bio)');
@@ -431,6 +433,13 @@ class ApplicationController extends Controller
                     ? $intelligenceService->analyzeResume($auditionStoredPaths['resume'], $auditionCategories, $portfolioNote)
                     : ['status' => 'Resume not supplied', 'findings' => ['signals' => []], 'engine' => 'local-evidence-v1', 'modelVersion' => null, 'confidence' => null];
                 $video = $auditionVideoAnalysis ?? ['status' => 'Not Applicable', 'duration' => null, 'findings' => null];
+                if (PerformerIdentityCheck::enabled() && $request->boolean('performer_identity_consent')
+                    && ($video['findings']['discipline'] ?? '') === 'Dance') {
+                    $photo = PerformerIdentityCheck::referencePhoto((int) $user['user_id'], $profile['photo_path'] ?? null);
+                    if ($photo) {
+                        $video['findings']['performerIdentityReference'] = $photo['digest'];
+                    }
+                }
                 $stmt = $pdo->prepare(
                     'INSERT INTO audition_intelligence_assessments
                      (application_id,resume_document_id,dance_video_document_id,consent_at,resume_status,resume_findings,video_status,video_duration_seconds,video_findings,system_recommendation,confidence,engine,model_version,human_decision_required,analyzed_at)

@@ -41,6 +41,7 @@ return [
         'grade_vision_model' => env('DOCUMENT_SCREENING_GRADE_VISION_MODEL', 'qwen3-vl:2b-instruct'),
     ],
     'audition_intelligence' => [
+        'performer_identity_enabled' => env('ARTEMIS_PERFORMER_IDENTITY_ENABLED', false),
         // Local processing remains the default. Cloud providers require explicit configuration.
         'pdftotext_path' => env('AUDITION_INTELLIGENCE_PDFTOTEXT_PATH', ''),
         'ollama_enabled' => env('AUDITION_INTELLIGENCE_OLLAMA_ENABLED', false),

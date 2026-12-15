@@ -81,3 +81,18 @@ Dance applicants submit a performer résumé and a performance video. No face ph
 5. Open the links from student application documents, share the files with the assigned reviewers, and verify playback with the trainer's account. If the application submission fails after Google confirms the upload, the uploaded file remains in the student's Drive.
 
 The direct-upload control appears when the deployment has a configured client ID. [Google browser authorization](https://developers.google.com/identity/oauth2/web/guides/use-token-model) · [Google Drive uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads)
+
+## Optional performer identity check
+
+A dance applicant can opt in to using the photo already uploaded to their account. The worker compares the face of the foreground dancer across several moving samples. OCA sees Likely match, Possible mismatch or Unable to verify. Group scenes, unclear footage and insufficient evidence may require manual verification. The result does not set the dance score, recommendation or admission decision.
+
+The university controls when to enable this processing. Use `ARTEMIS_PERFORMER_IDENTITY_ENABLED=true` in the application environment after approval for the intended use. Existing applications without this opt-in stay as they are. Disabling the setting stops new checks. A changed or missing reference requires manual review.
+
+Use the local MediaPipe runtime, including OpenCV, and place these OpenCV Zoo models in `storage/app/artemis-dance-ai` on the scoring laptop. If the web server delegates scoring, keep these files on the scoring laptop only.
+
+| Model | SHA-256 |
+|---|---|
+| [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) `face_detection_yunet_2023mar.onnx` | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` |
+| [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) `face_recognition_sface_2021dec.onnx` | `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` |
+
+Restart the existing audition worker after updating its code and verifying the models. The worker removes temporary copies after checking and retains no face vectors in ARTEMIS. The result stays tied to the audition video and the exact photo available at submission.

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Services\AuditionIntelligenceService;
 use App\Services\AuditionScore;
+use App\Services\PerformerIdentityCheck;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -65,6 +66,23 @@ class ReviewAuditionVideo implements ShouldQueue
             return;
         }
         $findings = array_replace($existing, $result['findings']);
+        if (PerformerIdentityCheck::enabled() && !empty($existing['performerIdentityReference'])
+            && ($existing['discipline'] ?? '') === 'Dance') {
+            $owner = DB::table('applications as a')->leftJoin('performer_profiles as p', 'p.user_id', '=', 'a.user_id')
+                ->where('a.application_id', $this->applicationId)->first(['a.user_id', 'p.photo_path']);
+            $photo = $owner ? PerformerIdentityCheck::consentedPhoto((int) $owner->user_id, $owner->photo_path, $existing) : null;
+            $findings['performerIdentity'] = $photo
+                ? app(PerformerIdentityCheck::class)->compare($path, $photo['path'], $existing['verifiedPerformanceStartSeconds'] ?? null)
+                : PerformerIdentityCheck::unable('reference_changed');
+            $currentPhoto = $owner ? PerformerIdentityCheck::consentedPhoto((int) $owner->user_id, $owner->photo_path, $existing) : null;
+            if (!$currentPhoto) {
+                $findings['performerIdentity'] = PerformerIdentityCheck::unable('reference_changed');
+            }
+            if (!is_readable($path) || hash_file('sha256', $path) !== $digest) {
+                $this->processingError($existing, 'The video changed during AI review. Verify the original evidence before scoring.');
+                return;
+            }
+        }
         $findings['videoDocumentId'] = (int) $assessment->dance_video_document_id;
         $findings['videoRevision'] = $this->videoRevision;
         $this->saveReview($result['status'], $findings);
