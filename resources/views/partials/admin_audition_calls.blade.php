@@ -192,6 +192,19 @@ $transitionMeta = [
                     </div>
                   </fieldset>
                 <?php endif; ?>
+                <?php if ($singleNext === 'Published'): ?>
+                  <?php $sameSlot = array_filter($calls, fn ($prior) => audition_can_replace_registration($call, $prior, $registrationTime)); ?>
+                  <?php if ($sameSlot): ?>
+                    <label class="audition-note-label" for="replace-call-<?= (int)$call['audition_call_id'] ?>">End another registration at this time (optional)</label>
+                    <select class="field" id="replace-call-<?= (int)$call['audition_call_id'] ?>" name="replace_registration_id">
+                      <option value="">Keep all other registrations open</option>
+                      <?php foreach ($sameSlot as $prior): ?>
+                        <option value="<?= (int)$prior['audition_call_id'] ?>"><?= e($prior['call_code'].' · '.$prior['title']) ?></option>
+                      <?php endforeach; ?>
+                    </select>
+                    <p class="text-xs text-gray-600">Only new sign-ups for the selected call will stop. Current applications, scores and evaluator access stay in place.</p>
+                  <?php endif; ?>
+                <?php endif; ?>
                 <?php if (trim((string) $call['approval_reference']) === '' && array_intersect($next, ['Approved', 'Published'])): ?>
                   <label class="audition-note-label">
                     OCA decision reference

@@ -33,6 +33,46 @@ class AuditionWorkflowTest extends TestCase
         $this->assertFalse(audition_call_can_transition('Unknown', 'Published'));
     }
 
+    public function test_replacement_requires_an_approved_call_opening_now_at_the_same_time(): void
+    {
+        $at = strtotime('2026-12-16 12:00:00');
+        $old = [
+            'status' => 'Published', 'audition_at' => '2026-12-26 09:00:00',
+            'registration_opens_at' => '2026-12-09 12:00:00', 'registration_closes_at' => '2026-12-25 23:59:00',
+        ];
+        $new = ['status' => 'Approved'] + $old;
+        $this->assertTrue(audition_can_replace_registration($new, $old, $at));
+        $this->assertFalse(audition_can_replace_registration(['status' => 'Draft'] + $new, $old, $at));
+        $this->assertFalse(audition_can_replace_registration($new, ['status' => 'Closed'] + $old, $at));
+        $this->assertFalse(audition_can_replace_registration($new, ['audition_at' => '2026-12-26 10:00:00'] + $old, $at));
+        $this->assertFalse(audition_can_replace_registration(['registration_opens_at' => '2026-12-17 09:00:00'] + $new, $old, $at));
+        $ended = ['registration_closes_at' => date('Y-m-d H:i:s', $at - 1)] + $old;
+        $this->assertFalse(audition_can_replace_registration($new, $ended, $at));
+        $this->assertFalse(audition_call_accepts_registration($ended, $at));
+    }
+
+    public function test_publishing_never_selects_a_registration_to_end_by_default(): void
+    {
+        $slot = now()->addDays(5)->toDateTimeString();
+        $base = [
+            'title' => 'Dance', 'rpag_group' => 'Company', 'talent_category_id' => 1, 'status' => 'Published',
+            'registration_opens_at' => now()->subDay()->toDateTimeString(),
+            'registration_closes_at' => now()->addDay()->toDateTimeString(), 'audition_at' => $slot,
+            'applicant_count' => 0, 'venue' => 'Online', 'approval_reference' => 'Demo', 'selection_criteria' => null,
+        ];
+        $html = view('partials.admin_audition_calls', [
+            'calls' => [
+                ['audition_call_id' => 1, 'call_code' => 'PREVIOUS'] + $base,
+                ['audition_call_id' => 2, 'call_code' => 'NEW', 'status' => 'Approved'] + $base,
+                ['audition_call_id' => 3, 'call_code' => 'OTHER', 'audition_at' => now()->addDays(6)->toDateTimeString()] + $base,
+            ],
+            'talentCategoriesList' => [['category_id' => 1, 'name' => 'Dance']],
+            'assignmentsByCall' => [], 'trainerAvailabilityByCall' => [], 'ratingsByCall' => [],
+        ])->render();
+        $this->assertSame(1, substr_count($html, 'name="replace_registration_id"'));
+        $this->assertMatchesRegularExpression('/name="replace_registration_id">\s*<option value="">Keep all other registrations open<\/option>\s*<option value="1">PREVIOUS · Dance<\/option>\s*<\/select>/', $html);
+    }
+
     public function test_student_cards_and_options_distinguish_calls_with_the_same_title(): void
     {
         $base = [

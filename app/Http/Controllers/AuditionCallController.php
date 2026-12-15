@@ -134,9 +134,37 @@ class AuditionCallController extends Controller
             }
         }
 
+        $replaceId = $request->input('replace_registration_id');
+        if ($request->filled('replace_registration_id') && ($to !== 'Published'
+            || !filter_var($replaceId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            || (int) $replaceId === $id)) {
+            return $this->backWithError('Choose an open registration at the same audition time.');
+        }
+
         $ownsTransaction = !$pdo->inTransaction();
         if ($ownsTransaction) $pdo->beginTransaction();
         try {
+            if ($request->filled('replace_registration_id')) {
+                $lock = $pdo->prepare('SELECT * FROM audition_calls WHERE audition_call_id IN (?, ?) ORDER BY audition_call_id FOR UPDATE');
+                $lock->execute([$id, (int) $replaceId]);
+                $locked = array_column($lock->fetchAll(), null, 'audition_call_id');
+                $prior = $locked[(int) $replaceId] ?? null;
+                $now = now()->getTimestamp();
+                if (!$prior || ($locked[$id] ?? null) !== $call || !audition_can_replace_registration($call, $prior, $now)) {
+                    if ($ownsTransaction) $pdo->rollBack();
+                    return $this->backWithError('Registration or schedule changed. Refresh the calls and check both times.');
+                }
+
+                // The deadline is inclusive. Keep Published status so trainers can still evaluate.
+                $cutoff = date('Y-m-d H:i:s', $now - 1);
+                $end = $pdo->prepare('UPDATE audition_calls SET registration_closes_at = ? WHERE audition_call_id = ?');
+                $end->execute([$cutoff, $prior['audition_call_id']]);
+                if ($end->rowCount() !== 1) {
+                    throw new \RuntimeException('Could not end the previous registration.');
+                }
+                $original = $prior['registration_closes_at'] ?? 'none';
+                $note .= " Ended registration for {$prior['call_code']} at {$cutoff} (previous deadline {$original}). Evaluations remain open.";
+            }
             $stmt = $pdo->prepare(
                 'UPDATE audition_calls SET status = :status,
                  approval_reference = CASE

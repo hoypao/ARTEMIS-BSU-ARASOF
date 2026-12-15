@@ -32,6 +32,21 @@ function audition_call_accepts_registration(array $call, ?int $at = null): bool
     return ($opens === null || $opens <= $at) && ($closes === null || $closes >= $at);
 }
 
+/** Only an immediately available call at the same time can take over registration. */
+function audition_can_replace_registration(array $next, array $previous, int $at): bool
+{
+    if ($next['status'] !== 'Approved' || empty($next['audition_at'])
+        || $next['audition_at'] !== $previous['audition_at']
+        || strtotime($next['audition_at']) <= $at
+        || !audition_call_accepts_registration($previous, $at)
+        || (!empty($previous['registration_opens_at']) && strtotime($previous['registration_opens_at']) >= $at)) {
+        return false;
+    }
+
+    $next['status'] = 'Published';
+    return audition_call_accepts_registration($next, $at);
+}
+
 /** Present the registered discipline and time together, even for calls with identical titles. */
 function student_audition_label(array $call, ?string $categoryName): array
 {
