@@ -104,7 +104,7 @@ class AdminReportController extends Controller
         } else {
             [$sql, $dateColumn] = $reports[$type];
             $order = $reports[$type][2] ?? "$dateColumn DESC";
-            $conditions = [];
+            $conditions = $type === 'applications' ? ["a.status <> 'Archived'"] : [];
             $bindings = [];
             if ($from) {
                 $conditions[] = "$dateColumn >= :from_date";

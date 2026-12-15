@@ -292,7 +292,7 @@ class StudentDashboardController extends Controller
             "SELECT h.history_id, h.status, h.changed_at, a.application_code
              FROM application_status_history h
              JOIN applications a ON a.application_id = h.application_id
-             WHERE a.user_id = :id AND h.stage > 1 AND (h.event_code IS NULL OR h.event_code NOT IN (:video_request, :audition_result))
+             WHERE a.user_id = :id AND a.status <> 'Archived' AND h.stage > 1 AND (h.event_code IS NULL OR h.event_code NOT IN (:video_request, :audition_result))
              ORDER BY h.changed_at DESC, h.history_id DESC LIMIT 8"
         );
         $stmt->execute([
@@ -374,7 +374,7 @@ class StudentDashboardController extends Controller
              LEFT JOIN audition_calls c ON c.audition_call_id = a.audition_call_id
              LEFT JOIN audition_intelligence_assessments ai ON ai.application_id = a.application_id
              LEFT JOIN application_decision_records dr ON dr.application_id = a.application_id
-             WHERE a.user_id = :id
+             WHERE a.user_id = :id AND a.status <> \'Archived\'
              ORDER BY a.submitted_at DESC, a.application_id DESC'
         );
         $stmt->execute(['id' => $userId]);

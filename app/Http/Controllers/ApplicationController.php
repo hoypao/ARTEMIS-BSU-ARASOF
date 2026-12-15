@@ -544,6 +544,9 @@ class ApplicationController extends Controller
         if (!$app) {
             return response()->json(['error' => 'Application not found.'], 404);
         }
+        if ($app['status'] === 'Archived') {
+            return response()->json(['error' => 'Archived applications are read-only.'], 409);
+        }
         if ($app['graduation_archived_at'] !== null) {
             return response()->json(['error' => 'This application belongs to a student in the graduation archive.'], 409);
         }
@@ -1581,10 +1584,10 @@ class ApplicationController extends Controller
     {
         $viewer = current_user();
         $pdo = getDB();
-        $stmt = $pdo->prepare('SELECT ad.*,a.user_id,t.code AS type_code FROM application_documents ad JOIN applications a ON a.application_id=ad.application_id JOIN application_types t ON t.type_id=a.type_id WHERE ad.document_id=:id');
+        $stmt = $pdo->prepare('SELECT ad.*,a.user_id,a.status AS application_status,t.code AS type_code FROM application_documents ad JOIN applications a ON a.application_id=ad.application_id JOIN application_types t ON t.type_id=a.type_id WHERE ad.document_id=:id');
         $stmt->execute(['id' => $documentId]);
         $doc = $stmt->fetch();
-        if (!$doc || ($doc['superseded_at'] !== null && $viewer['role'] !== 'admin')) abort(404);
+        if (!$doc || ($viewer['role'] !== 'admin' && ($doc['superseded_at'] !== null || $doc['application_status'] === 'Archived'))) abort(404);
 
         $trainerAuthorized = false;
         if ($viewer['role'] === 'trainer' && $doc['type_code'] === 'audition_recruitment') {

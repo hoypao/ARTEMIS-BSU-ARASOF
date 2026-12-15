@@ -68,7 +68,7 @@ class TrackController extends Controller
              FROM applications a
              JOIN application_types t ON t.type_id = a.type_id
              JOIN users u ON u.user_id = a.user_id
-             WHERE a.application_code = :code AND u.id_number = :id_number
+             WHERE a.application_code = :code AND u.id_number = :id_number AND a.status <> \'Archived\'
              LIMIT 1'
         );
         $stmt->execute(['code' => $code, 'id_number' => $idOrEmail]);

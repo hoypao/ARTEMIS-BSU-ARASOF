@@ -34,7 +34,7 @@ class AdminDashboardController extends Controller
             return response()->json(['error' => 'Invalid application status filter.'], 422);
         }
 
-        $where = ['u.graduation_archived_at IS NULL'];
+        $where = ['u.graduation_archived_at IS NULL', "a.status <> 'Archived'"];
         $params = [];
         if ($query !== '') {
             $where[] = "(a.application_code LIKE :q1 OR u.id_number LIKE :q2 OR CONCAT(u.first_name,' ',u.last_name) LIKE :q3 OR t.name LIKE :q4)";
@@ -249,7 +249,7 @@ class AdminDashboardController extends Controller
              JOIN users u ON u.user_id = a.user_id
              LEFT JOIN users rv ON rv.user_id = a.reviewed_by
              LEFT JOIN audition_calls c ON c.audition_call_id = a.audition_call_id
-             WHERE u.graduation_archived_at IS NULL
+             WHERE u.graduation_archived_at IS NULL AND a.status <> 'Archived'
              ORDER BY a.submitted_at DESC"
         );
         $applications = $stmt->fetchAll();
@@ -772,7 +772,7 @@ class AdminDashboardController extends Controller
         $calls = $pdo->query(
             "SELECT c.*, CONCAT(u.first_name, ' ', u.last_name) AS created_by_name,
                     (SELECT COUNT(*) FROM audition_call_evaluators e WHERE e.audition_call_id = c.audition_call_id) AS evaluator_count,
-                    (SELECT COUNT(*) FROM applications a WHERE a.audition_call_id = c.audition_call_id) AS applicant_count
+                    (SELECT COUNT(*) FROM applications a WHERE a.audition_call_id = c.audition_call_id AND a.status <> 'Archived') AS applicant_count
              FROM audition_calls c JOIN users u ON u.user_id = c.created_by
              ORDER BY c.created_at DESC"
         )->fetchAll();
@@ -806,7 +806,7 @@ class AdminDashboardController extends Controller
              JOIN applications a ON a.application_id = r.application_id AND a.audition_video_revision = r.video_revision
              JOIN users s ON s.user_id = a.user_id
              JOIN users t ON t.user_id = r.trainer_id
-             WHERE a.audition_call_id IS NOT NULL
+             WHERE a.audition_call_id IS NOT NULL AND a.status <> 'Archived'
              ORDER BY a.audition_call_id, s.last_name, t.last_name"
         )->fetchAll() as $row) {
             $ratingsByCall[$row['audition_call_id']][] = $row;
@@ -897,7 +897,7 @@ class AdminDashboardController extends Controller
         for ($i = 6; $i >= 0; $i--) {
             $ym = date('Y-m', strtotime("-$i months"));
             $label = date('M', strtotime("-$i months"));
-            $stmt = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE DATE_FORMAT(submitted_at, '%Y-%m') = :ym");
+            $stmt = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE status <> 'Archived' AND DATE_FORMAT(submitted_at, '%Y-%m') = :ym");
             $stmt->execute(['ym' => $ym]);
             $submitted = (int) $stmt->fetchColumn();
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE status='Approved' AND DATE_FORMAT(decided_at, '%Y-%m') = :ym");
@@ -963,7 +963,7 @@ class AdminDashboardController extends Controller
              JOIN applications a ON a.application_id = h.application_id
              JOIN application_types t ON t.type_id = a.type_id
              JOIN users u ON u.user_id = a.user_id
-             WHERE h.event_code IS NULL OR h.event_code <> :video_submission
+             WHERE a.status <> 'Archived' AND (h.event_code IS NULL OR h.event_code <> :video_submission)
              ORDER BY h.changed_at DESC, h.history_id DESC LIMIT 8"
         );
         $stmt->execute(['video_submission' => ARTEMIS_AUDITION_REPLACEMENT_SUBMITTED]);

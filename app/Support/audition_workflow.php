@@ -199,6 +199,9 @@ function audition_trainer_availability(\PDO $pdo, int $callId): array
 /** Policy-neutral integrity guard for an evaluator's existing recommendation. */
 function audition_rating_lock_reason(array $application): ?string
 {
+    if (($application['status'] ?? null) === 'Archived') {
+        return 'Archived auditions are read-only.';
+    }
     if (($application['status'] ?? null) === 'Incomplete') {
         return 'Waiting for the student to submit the requested correction.';
     }

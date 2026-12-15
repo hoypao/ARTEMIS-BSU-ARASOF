@@ -14,7 +14,7 @@ function spartan_personalized_track_reply(array $user, PDO $pdo): ?string
     if (($user['role'] ?? '') !== 'student' || empty($user['user_id'])) return null;
     $stmt = $pdo->prepare('SELECT a.application_code, a.status, a.current_stage, t.name AS type_name, t.code AS type_code
         FROM applications a JOIN application_types t ON t.type_id = a.type_id
-        WHERE a.user_id = :uid ORDER BY a.submitted_at DESC LIMIT 3');
+        WHERE a.user_id = :uid AND a.status <> \'Archived\' ORDER BY a.submitted_at DESC LIMIT 3');
     $stmt->execute(['uid' => $user['user_id']]);
     $rows = $stmt->fetchAll();
     if (!$rows) return "There are no applications on file for your signed-in account yet. Open Applications on your Student Dashboard to get started.";

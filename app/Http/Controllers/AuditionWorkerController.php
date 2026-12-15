@@ -237,6 +237,7 @@ final class AuditionWorkerController extends Controller
         return DB::table('audition_intelligence_assessments as i')
             ->join('applications as a', 'a.application_id', '=', 'i.application_id')
             ->join('application_documents as d', 'd.document_id', '=', 'i.dance_video_document_id')
+            ->where('a.status', '<>', 'Archived')
             ->whereColumn('d.application_id', 'a.application_id')
             ->whereNull('d.superseded_at')->whereNotNull('i.consent_at')
             ->select('a.application_id', 'a.audition_video_revision', 'i.assessment_id',

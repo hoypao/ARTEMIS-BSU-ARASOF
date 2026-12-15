@@ -16,7 +16,7 @@ class DocumentScreeningController extends Controller
     {
         $documentId = (int) $request->input('document_id', 0);
         $pdo = getDB();
-        $stmt = $pdo->prepare('SELECT ad.*, a.user_id, u.first_name, u.last_name, u.id_number FROM application_documents ad JOIN applications a ON a.application_id=ad.application_id JOIN users u ON u.user_id=a.user_id WHERE ad.document_id=:id');
+        $stmt = $pdo->prepare('SELECT ad.*, a.user_id, u.first_name, u.last_name, u.id_number FROM application_documents ad JOIN applications a ON a.application_id=ad.application_id JOIN users u ON u.user_id=a.user_id WHERE ad.document_id=:id AND a.status <> \'Archived\'');
         $stmt->execute(['id' => $documentId]);
         $document = $stmt->fetch();
         if (!$document) return response()->json(['error' => 'Document not found.'], 404);
@@ -33,6 +33,7 @@ class DocumentScreeningController extends Controller
             ->join('users as u', 'u.user_id', '=', 'a.user_id')
             ->where('d.document_id', $documentId)
             ->where('t.code', 'audition_recruitment')
+            ->where('a.status', '<>', 'Archived')
             ->whereNull('d.superseded_at')
             ->first(['d.application_id', 'd.file_path', 'd.document_type', 'd.file_type', 'a.user_id', 'u.first_name', 'u.last_name', 'u.id_number']);
 
@@ -56,6 +57,7 @@ class DocumentScreeningController extends Controller
         return DB::transaction(function () use ($document, $documentId, $assessment, $resume, $screening) {
             $application = DB::table('applications')->where('application_id', $document->application_id)->lockForUpdate()->first(['status', 'current_stage']);
             abort_unless($application, 404);
+            abort_if($application->status === 'Archived', 409, 'Archived applications are read-only.');
             $active = DB::table('application_documents')->where('application_id', $document->application_id)->whereNull('superseded_at');
             $candidate = (clone $active)->where('document_id', $documentId)->lockForUpdate()->first();
             abort_unless($candidate && $candidate->document_type === self::SUPPLEMENTAL_DOCUMENT && $candidate->file_path === $document->file_path, 409, 'The document changed. Refresh the application before trying again.');

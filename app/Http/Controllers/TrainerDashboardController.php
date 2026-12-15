@@ -62,7 +62,7 @@ class TrainerDashboardController extends Controller
                     COUNT(DISTINCT CASE WHEN a.current_stage = 3 AND a.status = 'Evaluation' THEN a.application_id END) AS evaluation_count
              FROM audition_call_evaluators ace
              JOIN audition_calls c ON c.audition_call_id = ace.audition_call_id
-             LEFT JOIN applications a ON a.audition_call_id = c.audition_call_id
+             LEFT JOIN applications a ON a.audition_call_id = c.audition_call_id AND a.status <> 'Archived'
                 AND EXISTS (SELECT 1 FROM users student WHERE student.user_id = a.user_id AND student.graduation_archived_at IS NULL)
              LEFT JOIN audition_ratings r ON r.application_id = a.application_id AND r.trainer_id = :rating_tid AND r.video_revision = a.audition_video_revision
              WHERE ace.trainer_id = :assigned_tid
@@ -101,7 +101,7 @@ class TrainerDashboardController extends Controller
              JOIN performer_profiles p ON p.user_id = a.user_id
              LEFT JOIN application_endorsements e ON e.application_id = a.application_id AND e.trainer_user_id = :tid
              LEFT JOIN application_decision_records d ON d.application_id = a.application_id
-             WHERE p.trainer_id = :tid3 AND u.graduation_archived_at IS NULL
+             WHERE p.trainer_id = :tid3 AND u.graduation_archived_at IS NULL AND a.status <> 'Archived'
              ORDER BY a.submitted_at DESC"
         );
         $stmt->execute(['tid' => $trainer['user_id'], 'tid3' => $trainer['user_id']]);
@@ -394,7 +394,7 @@ class TrainerDashboardController extends Controller
              LEFT JOIN talent_categories tc ON tc.category_id = d.category_id
               LEFT JOIN audition_ratings r ON r.application_id = a.application_id AND r.trainer_id = :tid AND r.video_revision = a.audition_video_revision
               LEFT JOIN audition_calls c ON c.audition_call_id = a.audition_call_id
-              WHERE t.code = 'audition_recruitment' AND u.graduation_archived_at IS NULL
+              WHERE t.code = 'audition_recruitment' AND u.graduation_archived_at IS NULL AND a.status <> 'Archived'
                 AND (a.audition_call_id IS NULL OR EXISTS (
                     SELECT 1 FROM audition_call_evaluators ace
                     WHERE ace.audition_call_id = a.audition_call_id AND ace.trainer_id = :assigned_tid

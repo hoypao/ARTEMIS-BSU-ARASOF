@@ -58,7 +58,7 @@ class AuditionVideoNotifications
              FROM application_status_history h
              JOIN applications a ON a.application_id = h.application_id
              LEFT JOIN application_decision_records d ON d.application_id = a.application_id
-             WHERE a.user_id = :student AND (
+             WHERE a.user_id = :student AND a.status <> 'Archived' AND (
                  h.event_code = :correction OR (
                      h.event_code = :release AND h.stage = 5 AND a.current_stage = 5 AND a.status = h.status
                      AND d.authority_role = 'OCA Administrator' AND TRIM(d.reference_number) <> ''

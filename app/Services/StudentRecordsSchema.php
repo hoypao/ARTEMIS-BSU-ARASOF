@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\QueryException;
 
@@ -93,6 +94,24 @@ final class StudentRecordsSchema
             $t->string('action', 12);
             $t->dateTime('recorded_at');
         });
+    }
+
+    /** Only extend the existing enum. Older installations may already use a string column. */
+    public static function archivedApplicationStatus(): void
+    {
+        $field = DB::selectOne("SHOW COLUMNS FROM applications LIKE 'status'");
+        $enum = "enum('Pending','Under Review','Evaluation','Incomplete','Approved','Rejected')";
+        if (str_contains($field->Type, "'Archived'") || preg_match('/^varchar\(([1-9][0-9]+)\)$/', $field->Type)) {
+            return;
+        }
+        if ($field->Type !== $enum || $field->Null !== 'NO' || $field->Default !== 'Pending') {
+            throw new \RuntimeException('Review the application status column before extending it.');
+        }
+
+        // Append at the end to retain all existing status ordinals. Never copy the table.
+        DB::statement("ALTER TABLE applications
+            MODIFY status ENUM('Pending','Under Review','Evaluation','Incomplete','Approved','Rejected','Archived')
+            NOT NULL DEFAULT 'Pending', ALGORITHM=INPLACE, LOCK=NONE");
     }
 
     public static function budgets(): void

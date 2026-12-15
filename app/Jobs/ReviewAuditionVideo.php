@@ -94,6 +94,7 @@ class ReviewAuditionVideo implements ShouldQueue
             ->whereExists(function ($query) {
                 $query->selectRaw('1')->from('applications')
                     ->whereColumn('applications.application_id', 'audition_intelligence_assessments.application_id')
+                    ->where('applications.status', '<>', 'Archived')
                     ->where('applications.audition_video_revision', $this->videoRevision);
                 if ($this->previousFindingsDigest !== null) {
                     $query->where('applications.current_stage', '<=', 3)
