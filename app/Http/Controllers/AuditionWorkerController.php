@@ -29,6 +29,7 @@ final class AuditionWorkerController extends Controller
         $options = $request->validate([
             'application' => ['required', 'string', 'max:64'],
             'performer_only' => ['sometimes', 'boolean'],
+            'performer_recheck' => ['sometimes', 'boolean'],
         ]);
         $code = $options['application'];
         $row = $this->videos()->where('a.application_code', $code)->first();
@@ -41,9 +42,17 @@ final class AuditionWorkerController extends Controller
         if (!empty($options['performer_only'])) {
             $photo = $this->approvedPerformerReference($row, $existing);
             abort_unless($photo && ($existing['submittedSha256'] ?? null) === $digest, 409);
-            abort_if(isset($existing['performerIdentity']), 409, 'A performer identity result is already recorded.');
+            $previous = $existing['performerIdentity'] ?? null;
+            $recheck = !empty($options['performer_recheck']);
+            if ($recheck) {
+                abort_unless($this->canRecheckPerformer($previous)
+                    && ($existing['performerIdentityReference'] ?? null) === $photo['digest'], 409);
+            } else {
+                abort_if($previous !== null, 409, 'A performer identity result is already recorded.');
+            }
             return $this->assign($request, $row, $existing, $digest, [
                 'performer_only' => true, 'performer_reference' => $photo['digest'], 'expires' => time() + 300,
+                'previous_performer_result' => $previous,
             ]);
         }
         return $this->assign($request, $row, $existing, $digest, ['preview' => true]);
@@ -144,6 +153,7 @@ final class AuditionWorkerController extends Controller
             'start' => $existing['verifiedPerformanceStartSeconds'] ?? null,
             'preview' => !empty($reservation['preview']),
             'performer_only' => !empty($reservation['performer_only']),
+            'performer_recheck' => isset($reservation['previous_performer_result']),
             'performer_reference' => $referenceDigest,
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -208,6 +218,12 @@ final class AuditionWorkerController extends Controller
             ->where('a.current_stage', 3)->where('a.status', 'Evaluation');
     }
 
+    private function canRecheckPerformer(mixed $previous): bool
+    {
+        $result = PerformerIdentityCheck::normalize($previous);
+        return $result['reason'] === 'insufficient_frames' && $result['samples'] < 5;
+    }
+
     private function completePerformerCheck(Request $request, array $lease): Response
     {
         $data = $request->validate([
@@ -223,17 +239,24 @@ final class AuditionWorkerController extends Controller
             $row = $this->identityOnlyVideo($lease)->where('d.document_id', $lease['document'])->lockForUpdate()->first();
             abort_unless($row, 409);
             $findings = json_decode($row->video_findings, true, flags: JSON_THROW_ON_ERROR);
-            abort_if(isset($findings['performerIdentity']), 409, 'A performer identity result is already recorded.');
+            $previous = $lease['previous_performer_result'] ?? null;
+            abort_unless(($findings['performerIdentity'] ?? null) === $previous, 409, 'The performer result changed.');
+            if ($previous !== null) {
+                abort_unless($this->canRecheckPerformer($previous)
+                    && ($findings['performerIdentityReference'] ?? null) === $lease['performer_reference'], 409);
+            }
             $photo = $this->approvedPerformerReference($row, $findings);
             $path = resolve_artemis_document_path($row->file_path);
             abort_unless($photo && hash_equals($lease['performer_reference'], $photo['digest'])
                 && ($findings['submittedSha256'] ?? null) === $lease['digest']
                 && $path && hash_equals($lease['digest'], (string) hash_file('sha256', $path)), 409);
 
-            $findings['performerIdentityReference'] = $photo['digest'];
-            $findings['performerIdentity'] = PerformerIdentityCheck::normalize([
+            $result = PerformerIdentityCheck::normalize([
                 ...$data['performer_identity'], 'samples' => (int) $data['performer_identity']['samples'],
             ]);
+            abort_if($previous !== null && $result['status'] === 'unable', 422, 'The recheck is inconclusive.');
+            $findings['performerIdentityReference'] = $photo['digest'];
+            $findings['performerIdentity'] = $result;
             $findings['performerIdentityReviewedAt'] = now()->toIso8601String();
             $findings['performerIdentityReviewedBy'] = (int) current_user()['user_id'];
             DB::table('audition_intelligence_assessments')->where('assessment_id', $row->assessment_id)
