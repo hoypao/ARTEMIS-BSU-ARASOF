@@ -30,9 +30,6 @@
       <div class="ar-note bad">Pending payments would exceed the budget allocation by {{ $peso(-$afterPending) }}.</div>
     @endif
   </div>
-  @if (($showStipendReleasePreview ?? false) && $year === 2026)
-    @include('partials.stipend_release_preview')
-  @endif
   <section class="ar-inset ar-stack" id="stipendTransactionHistory" aria-labelledby="stipendHistoryTitle">
     <div>
       <h3 id="stipendHistoryTitle">Transaction history</h3>
@@ -63,6 +60,9 @@
       <p>No released stipend payments for {{ $year }}. Payments appear here after OCA records the payment date and reference.</p>
     @endif
   </section>
+  @if (($showStipendReleasePreview ?? false) && $year === 2026)
+    @include('partials.stipend_release_preview')
+  @endif
   <div class="ar-columns">
     <div class="ar-stack">
       <div class="ar-line">

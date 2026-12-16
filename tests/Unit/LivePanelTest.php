@@ -69,15 +69,19 @@ class LivePanelTest extends TestCase
 
     public function test_release_preview_is_labeled_and_limited_to_the_student_who_owns_the_application(): void
     {
-        request()->query->set('stipend_preview', 'juan');
-        $data = ['benefits' => [], 'applications' => [['application_code' => StipendBudget::RELEASE_PREVIEW_APPLICATION]]];
+        $data = [
+            'benefits' => [],
+            'applications' => [['application_id' => 19, 'application_code' => StipendBudget::RELEASE_PREVIEW_APPLICATION]],
+            'stipendWorkflowByApplication' => [],
+        ];
         $student = view('partials.student_granted_benefits', $data)->render();
-        $this->assertStringContainsString('Sample only · Stipend release preview', $student);
-        $this->assertStringContainsString('₱60.00', $student);
+        $this->assertStringContainsString('Sample only · Stipend release', $student);
+        $this->assertStringContainsString('Released (sample) · ₱60.00', $student);
         $otherStudent = view('partials.student_granted_benefits', ['applications' => []] + $data)->render();
-        $this->assertStringNotContainsString('Stipend release preview', $otherStudent);
-        request()->query->remove('stipend_preview');
-        $this->assertStringNotContainsString('Stipend release preview', view('partials.student_granted_benefits', $data)->render());
+        $this->assertStringNotContainsString('id="student-stipend-release-preview"', $otherStudent);
+
+        $paid = ['stipendWorkflowByApplication' => [19 => ['status' => 'Released']]] + $data;
+        $this->assertStringNotContainsString('id="student-stipend-release-preview"', view('partials.student_granted_benefits', $paid)->render());
 
         $oca = view('partials.stipend_release_preview', ['allocation' => 100_000_000, 'released' => 0])->render();
         $this->assertStringContainsString('Sample only', $oca);

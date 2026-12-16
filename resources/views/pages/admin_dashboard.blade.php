@@ -109,8 +109,8 @@
       <!-- DASHBOARD -->
       @php
         $budgetSnapshot = \App\Services\StipendBudget::report(request()->integer('budget_year', now()->year));
-        $showStipendReleasePreview = request()->query('stipend_preview') === 'juan'
-            && in_array(\App\Services\StipendBudget::RELEASE_PREVIEW_APPLICATION, array_column($stipendApplications, 'application_code'), true);
+        $stipendSampleApplication = collect($stipendApplications)->firstWhere('application_code', \App\Services\StipendBudget::RELEASE_PREVIEW_APPLICATION);
+        $showStipendReleasePreview = $stipendSampleApplication && $stipendSampleApplication['disbursement_status'] !== 'Released';
       @endphp
       <div class="admin-section admin-command-center flex flex-col gap-5" data-section="dashboard">
         @include('partials.admin_dashboard_overview')
@@ -2326,8 +2326,7 @@ if (requestedSection && Object.prototype.hasOwnProperty.call(titles, requestedSe
   setSection(requestedSection);
   // Keep the grade ledger open on refresh when its page is in the URL.
   var cleanUrl = new URL(window.location.href);
-  var onStipendPreview = dashboardQuery.get('stipend_preview') === 'juan' && ['finance', 'kpi'].includes(requestedSection);
-  if (!cleanUrl.searchParams.has('grade_page') && requestedSection !== 'student-archive' && !onStipendPreview) cleanUrl.searchParams.delete('section');
+  if (!cleanUrl.searchParams.has('grade_page') && requestedSection !== 'student-archive') cleanUrl.searchParams.delete('section');
   if (requestedSection === 'talent') {
     cleanUrl.searchParams.delete('rpag_member');
     cleanUrl.searchParams.delete('onboarding');

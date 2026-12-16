@@ -6,7 +6,7 @@
 <section class="ar-panel ar-inset ar-stack" aria-label="Sample stipend release">
   <div>
     <span class="ar-pill wait">Sample only</span>
-    <h3>Stipend release preview</h3>
+    <h3>Sample stipend release</h3>
     <p>{{ \App\Services\StipendBudget::RELEASE_PREVIEW_APPLICATION }} · {{ format_date(\App\Services\StipendBudget::RELEASE_PREVIEW_DATE) }} · {{ \App\Services\StipendBudget::RELEASE_PREVIEW_REFERENCE }}</p>
   </div>
   <div class="ar-stats ar-budget-values">
