@@ -14,9 +14,17 @@
         <p>{{ \App\Services\StipendBudget::CAMPUS }} · January–December {{ $year }}</p>
       </div>
     </div>
-    <a class="qeo-stipend-link" href="{{ route('admin.dashboard', ['section' => 'finance', 'budget_year' => $year] + ($demo ? ['stipend_demo' => 1, 'demo_expenses' => $demo['sample']] : [])) }}#stipendTransactionHistory">
-      {{ $demo ? 'Demo transaction history' : 'Transaction history' }} <i data-lucide="arrow-up-right" aria-hidden="true"></i>
-    </a>
+    <div class="ar-actions">
+      @if (!$demo && $year === \App\Services\StipendBudget::DEMO_YEAR)
+        <a class="qeo-stipend-link" href="{{ route('admin.dashboard', [
+          'section' => 'kpi', 'budget_year' => $year, 'stipend_demo' => 1,
+          'demo_expenses' => \App\Services\StipendBudget::DEMO_SAMPLE_EXPENSE_PESOS,
+        ]) }}">Open demo with sample data</a>
+      @endif
+      <a class="qeo-stipend-link" href="{{ route('admin.dashboard', ['section' => 'finance', 'budget_year' => $year] + ($demo ? ['stipend_demo' => 1, 'demo_expenses' => $demo['sample']] : [])) }}#stipendTransactionHistory">
+        {{ $demo ? 'Demo transaction history' : 'Transaction history' }} <i data-lucide="arrow-up-right" aria-hidden="true"></i>
+      </a>
+    </div>
   </header>
 
   @if ($demo)

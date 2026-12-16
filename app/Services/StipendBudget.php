@@ -10,6 +10,7 @@ final class StipendBudget
     // This installation serves one campus. Keep years and campuses distinct.
     public const CAMPUS = 'ARASOF-Nasugbu';
     public const DEMO_YEAR = 2026;
+    public const DEMO_SAMPLE_EXPENSE_PESOS = 355_200;
 
     public static function amounts(?int $allocation, int $released, int $pending): array
     {

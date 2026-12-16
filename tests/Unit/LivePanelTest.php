@@ -74,6 +74,7 @@ class LivePanelTest extends TestCase
         foreach (['partials.stipend_budget', 'partials.stipend_snapshot'] as $view) {
             $html = view($view, $preview)->render();
             $this->assertStringContainsString('Demo only', $html);
+            $this->assertStringNotContainsString('Open demo with sample data', $html);
             $this->assertStringContainsString('₱3,552,000.00', $html);
             $this->assertStringContainsString('0.00%', $html);
             $this->assertStringNotContainsString('name="allocation"', $html);
@@ -89,6 +90,8 @@ class LivePanelTest extends TestCase
             $this->assertStringContainsString('Not available', $official);
             $this->assertStringNotContainsString('₱3,552,000.00', $official);
             $this->assertStringNotContainsString('name="demo_expenses"', $official);
+            $this->assertStringContainsString('Open demo with sample data', $official);
+            $this->assertStringContainsString('stipend_demo=1&amp;demo_expenses=355200', $official);
         }
 
         $finance = view('partials.stipend_budget', $withSample)->render();

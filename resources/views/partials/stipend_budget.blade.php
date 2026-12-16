@@ -48,10 +48,18 @@
     @endif
   </div>
   <section class="ar-inset ar-stack" id="stipendTransactionHistory" aria-labelledby="stipendHistoryTitle">
-    <div>
-      <h3 id="stipendHistoryTitle">Transaction history</h3>
-      <p>{{ $usingSample ? 'Sample transaction for this preview.' : 'Released stipend payments included in actual expenses for '.$year.'.' }}</p>
-    </div>
+    <header class="ar-head">
+      <div>
+        <h3 id="stipendHistoryTitle">Transaction history</h3>
+        <p>{{ $usingSample ? 'Sample transaction for this preview.' : 'Released stipend payments included in actual expenses for '.$year.'.' }}</p>
+      </div>
+      @if (!$demo && $year === \App\Services\StipendBudget::DEMO_YEAR)
+        <a class="ar-btn soft" href="{{ route('admin.dashboard', [
+          'section' => 'finance', 'budget_year' => $year, 'stipend_demo' => 1,
+          'demo_expenses' => \App\Services\StipendBudget::DEMO_SAMPLE_EXPENSE_PESOS,
+        ]) }}">Open demo with sample data</a>
+      @endif
+    </header>
     @if ($usingSample ? $demo['expenses'] > 0 : $payments->isNotEmpty())
       <div class="stipend-transactions" role="region" aria-labelledby="stipendHistoryTitle" tabindex="0">
         <table>
@@ -75,7 +83,11 @@
         </table>
       </div>
     @else
-      <p>{{ $usingSample ? 'Enter a positive demo expense to preview a transaction.' : 'No released stipend payments for '.$year.'.' }}</p>
+      @if ($usingSample)
+        <p>Enter a positive demo expense to preview a transaction.</p>
+      @else
+        <p>No released stipend payments for {{ $year }}. Payments appear here after OCA records the payment date and reference.</p>
+      @endif
     @endif
   </section>
   <div class="ar-columns">
