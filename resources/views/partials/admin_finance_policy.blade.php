@@ -37,6 +37,11 @@
             @if (($application['verified_hours'] ?? 0) > 0)
               <a class="finance-file-link" target="_blank" rel="noopener" href="{{ route('admin.finance.payment-request',['kind'=>'stipend','id'=>$application['application_id']]) }}">View payment request <i data-lucide="external-link"></i></a>
             @endif
+            @if (in_array('Released', $stipendNext, true))
+              <button type="button" class="finance-file-link" data-stipend-dialog="{{ $dialogId }}-preview" aria-haspopup="dialog">
+                Preview completed payment
+              </button>
+            @endif
             @if ($awaitingApproval)
               <p class="finance-reference">Attendance is verified. OCA can record the final decision in Applications using {{ $application['application_code'] }}.</p>
               <a class="finance-file-link" href="{{ route('admin.dashboard', ['section' => 'applications']) }}">Open Applications</a>
@@ -71,6 +76,9 @@
             <?php elseif ($application['payment_reference']): ?><p class="finance-reference"><i data-lucide="badge-check"></i> Released: <?= e($application['payment_reference']) ?> &middot; <?= e(format_date($application['payment_date'])) ?></p><?php endif; ?>
           </div>
         </dialog>
+        @if (in_array('Released', $stipendNext, true))
+          @include('partials.stipend_payment_preview')
+        @endif
       </div>
     <?php endforeach; ?>
     @if (empty($stipendApplications))<p class="stipend-empty">No stipend applications yet.</p>@endif

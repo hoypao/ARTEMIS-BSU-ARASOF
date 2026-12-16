@@ -470,6 +470,14 @@ class FinanceAndExcuseWorkflowTest extends TestCase
         ]);
 
         $this->post('/admin/finance/stipend-disbursements', $release)->assertSessionHas('flash.success');
+        $this->get('/admin/student-stipends')->assertOk()
+            ->assertSee('Preview completed payment')
+            ->assertSee('Transaction history preview')
+            ->assertSee('Demo only. This preview does not save a payment.');
+        $this->assertDatabaseHas('stipend_disbursements', [
+            'application_id' => $applicationId, 'status' => 'For Release',
+            'payment_reference' => null, 'payment_date' => null,
+        ]);
         $lateAttendance = [
             'application_id' => $applicationId, 'student_user_id' => $studentId,
             'activity_date' => now()->toDateString(), 'activity_type' => 'Training', 'hours_rendered' => 1,
