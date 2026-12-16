@@ -2756,12 +2756,12 @@ function renderPerformerIdentity(app, auditionVideo, drivePreview) {
 
   var identity = intelligence.performerIdentity;
   var enabled = @json(\App\Services\PerformerIdentityCheck::offersStudentOptIn());
-  var labels = {likely_match: 'Likely match', possible_mismatch: 'Possible mismatch', unable: 'Unable to verify', pending: 'Awaiting check'};
+  var labels = {likely_match: 'Likely match', possible_mismatch: 'Possible mismatch', unable: 'Needs OCA review', pending: 'Awaiting check'};
   var reasons = {
     consistent: 'The dancer’s face is similar to the existing profile photo.',
     different: 'The dancer’s face may differ from the profile photo. OCA can review the video and photo.',
     insufficient_frames: 'Too few clear views of the dancer’s face.',
-    mixed_evidence: 'The comparison varied across the video.',
+    mixed_evidence: 'The usable frames did not provide enough evidence for either a likely match or a possible mismatch. Review the reference photo and the original video.',
     reference_unclear: 'The existing photo does not show one clear face.',
     reference_changed: 'The photo used at submission is unavailable. OCA can review manually.',
     worker_unavailable: 'The automatic check could not run.',
@@ -2770,7 +2770,10 @@ function renderPerformerIdentity(app, auditionVideo, drivePreview) {
   card.dataset.state = identity ? identity.status : 'idle';
   card.querySelector('[data-identity-status]').textContent = identity ? labels[identity.status] || labels.unable
     : enabled ? 'Not checked' : 'Check inactive';
-  card.querySelector('[data-identity-detail]').textContent = identity ? reasons[identity.reason] || reasons.worker_unavailable
+  var sampleNote = identity?.samples > 0
+    ? ' ' + identity.samples + (identity.samples === 1 ? ' usable frame compared.' : ' usable frames compared.')
+    : '';
+  card.querySelector('[data-identity-detail]').textContent = identity ? (reasons[identity.reason] || reasons.worker_unavailable) + sampleNote
     : enabled ? 'The check uses an existing photo when the applicant opts in.' : 'Automatic face comparison is off for this site.';
   var reference = card.querySelector('[data-identity-reference]');
   reference.hidden = !identity || identity.status === 'pending' || identity.reason === 'reference_changed';

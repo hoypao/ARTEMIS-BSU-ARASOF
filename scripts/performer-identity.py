@@ -69,6 +69,19 @@ def compare_orientations(models, references, candidates):
     return result("unable", "mixed_evidence", len(vectors))
 
 
+def face_quality(face, clarity):
+    # Nose displacement along the eye line estimates how frontal the face is.
+    # Keep frame selection independent of its similarity to the profile photo.
+    eye_a, eye_b, nose = np.asarray(face[4:10], dtype=float).reshape(3, 2)
+    axis = eye_b - eye_a
+    axis_length_squared = float(axis @ axis)
+    if not np.isfinite(axis_length_squared) or axis_length_squared < 1:
+        return 0.0
+    displacement = abs(float((nose - (eye_a + eye_b) / 2) @ axis) / axis_length_squared)
+    frontal = max(0.0, 1.0 - 2.0 * displacement)
+    return frontal * min(face[2:4]) * min(clarity, 96.0) / 96.0
+
+
 def resize(frame):
     scale = min(1., 960 / max(frame.shape[:2]))
     return cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame
@@ -117,14 +130,44 @@ class FaceModels:
     def performer(self, frame, marks):
         height, width = frame.shape[:2]
         nose_x, nose_y = marks[0].x * width, marks[0].y * height
-        eligible = [
-            face for face in self.detect(frame)
-            if face[0] + 0.12 * face[2] <= nose_x <= face[0] + 0.88 * face[2]
-            and face[1] + 0.12 * face[3] <= nose_y <= face[1] + 0.88 * face[3]
-        ]
-        if len(eligible) != 1:
+        face = self.face_at_nose(frame, nose_x, nose_y)
+        if face is None:
             return None
-        return self.vector(frame, eligible[0])
+        quality = self.vector(frame, face)
+        if quality is None:
+            return None
+        clarity, vector = quality
+        rank = face_quality(face, clarity)
+        return (rank, vector) if rank > 0 else None
+
+    def face_at_nose(self, frame, nose_x, nose_y):
+        def located(faces):
+            return [
+                face for face in faces
+                if face[0] + 0.12 * face[2] <= nose_x <= face[0] + 0.88 * face[2]
+                and face[1] + 0.12 * face[3] <= nose_y <= face[1] + 0.88 * face[3]
+            ]
+
+        eligible = located(self.detect(frame))
+        if eligible:
+            return eligible[0] if len(eligible) == 1 else None
+
+        # Run detection again on a crop around the tracked pose, using the
+        # original pixels and the same confidence and minimum-size rules.
+        height, width = frame.shape[:2]
+        pad = max(96, int(min(height, width) * 0.19))
+        left, top = max(0, int(nose_x) - pad), max(0, int(nose_y) - pad)
+        right, bottom = min(width, int(nose_x) + pad), min(height, int(nose_y) + pad)
+        if min(right - left, bottom - top) < 64:
+            return None
+        faces = self.detect(frame[top:bottom, left:right])
+        for face in faces:
+            face[0] += left
+            face[1] += top
+            face[4:14:2] += left
+            face[5:14:2] += top
+        eligible = located(faces)
+        return eligible[0] if len(eligible) == 1 else None
 
 
 def process(video, photo, runtime, start):
