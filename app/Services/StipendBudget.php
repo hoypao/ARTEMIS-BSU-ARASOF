@@ -9,8 +9,6 @@ final class StipendBudget
 {
     // This installation serves one campus. Keep years and campuses distinct.
     public const CAMPUS = 'ARASOF-Nasugbu';
-    public const DEMO_YEAR = 2026;
-    public const DEMO_SAMPLE_EXPENSE_PESOS = 355_200;
 
     public static function amounts(?int $allocation, int $released, int $pending): array
     {
@@ -20,27 +18,6 @@ final class StipendBudget
             'rate' => $known ? round($released * 100 / $allocation, 2) : null,
             'remaining' => $known ? $allocation - $released : null,
             'afterPending' => $known ? $allocation - $released - $pending : null,
-        ];
-    }
-
-    public static function demoPreview(int $released, mixed $sampleExpense = null): array
-    {
-        // Five stipend scholarship estimates from the Culture and Arts Development Manual, page 48.
-        $allocation = 355_200_000;
-        $expenses = $released;
-        $sample = null;
-        $invalidSample = false;
-        if ($sampleExpense !== null) {
-            if (is_string($sampleExpense) && preg_match('/\A([0-9]{1,12})(?:\.([0-9]{1,2}))?\z/', $sampleExpense, $parts)) {
-                $expenses = (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
-                $sample = number_format($expenses / 100, 2, '.', '');
-            } else {
-                $invalidSample = true;
-            }
-        }
-
-        return compact('allocation', 'expenses', 'sample', 'invalidSample') + [
-            'rate' => self::amounts($allocation, $expenses, 0)['rate'],
         ];
     }
 

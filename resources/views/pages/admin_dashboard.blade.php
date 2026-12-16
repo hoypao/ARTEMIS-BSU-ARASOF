@@ -108,12 +108,7 @@
 
       <!-- DASHBOARD -->
       @php
-        $showStipendDemo = request()->query('stipend_demo') === '1';
-        $budgetYear = request()->integer('budget_year', $showStipendDemo ? \App\Services\StipendBudget::DEMO_YEAR : now()->year);
-        $budgetSnapshot = \App\Services\StipendBudget::report($budgetYear);
-        $stipendDemo = $showStipendDemo && $budgetSnapshot['year'] === \App\Services\StipendBudget::DEMO_YEAR
-            ? \App\Services\StipendBudget::demoPreview($budgetSnapshot['released'], request()->query('demo_expenses'))
-            : null;
+        $budgetSnapshot = \App\Services\StipendBudget::report(request()->integer('budget_year', now()->year));
       @endphp
       <div class="admin-section admin-command-center flex flex-col gap-5" data-section="dashboard">
         @include('partials.admin_dashboard_overview')
@@ -549,7 +544,7 @@
           <div><span class="qeo-overview-icon is-year"><i data-lucide="calendar-days"></i></span><p><strong><?= e($qeoKpis['paceFraction']) ?>%</strong><span>Year elapsed</span></p></div>
         </section>
 
-        @include('partials.stipend_snapshot', $stipendDemo || $budgetSnapshot['year'] === (int) $qeoKpis['year']
+        @include('partials.stipend_snapshot', $budgetSnapshot['year'] === (int) $qeoKpis['year']
             ? $budgetSnapshot
             : \App\Services\StipendBudget::report((int) $qeoKpis['year']))
 
@@ -2327,10 +2322,9 @@ var requestedEquipmentView = dashboardQuery.get('equipment_view');
 var requestedSection = @json($initialEventsSection) ? 'events' : dashboardQuery.get('section') || (['inventory', 'loans'].includes(requestedEquipmentView) ? 'equipment' : null);
 if (requestedSection && Object.prototype.hasOwnProperty.call(titles, requestedSection)) {
   setSection(requestedSection);
-  // Keep links to the selected ledger or stipend demo section open on refresh.
+  // Keep the grade ledger open on refresh when its page is in the URL.
   var cleanUrl = new URL(window.location.href);
-  var stipendDemoSection = dashboardQuery.get('stipend_demo') === '1' && ['finance', 'kpi'].includes(requestedSection);
-  if (!cleanUrl.searchParams.has('grade_page') && requestedSection !== 'student-archive' && !stipendDemoSection) cleanUrl.searchParams.delete('section');
+  if (!cleanUrl.searchParams.has('grade_page') && requestedSection !== 'student-archive') cleanUrl.searchParams.delete('section');
   if (requestedSection === 'talent') {
     cleanUrl.searchParams.delete('rpag_member');
     cleanUrl.searchParams.delete('onboarding');
