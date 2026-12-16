@@ -26,6 +26,10 @@ class LivePanelTest extends TestCase
         $budget = [
             'year' => 2026, 'released' => 40000, 'pending' => 10000,
             'current' => null, 'first' => 0, 'second' => 0,
+            'payments' => collect([(object) [
+                'application_code' => 'APP-TEST-001', 'payment_date' => '2026-11-20',
+                'payment_reference' => 'PAY-TEST-001', 'computed_amount' => '400.00',
+            ]]),
         ];
         foreach (['partials.stipend_budget', 'partials.stipend_snapshot'] as $view) {
             $withoutAllocation = view($view, ['allocation' => null] + $budget + StipendBudget::amounts(null, 40000, 10000))->render();
@@ -43,7 +47,13 @@ class LivePanelTest extends TestCase
             $this->assertStringNotContainsString('Manual estimate', $html);
             $this->assertStringNotContainsString('Documented releases', $html);
             $this->assertStringNotContainsString('Estimated remaining balance', $html);
+            $this->assertStringContainsString('Transaction history', $html);
         }
+
+        $finance = view('partials.stipend_budget', ['allocation' => null] + $budget + StipendBudget::amounts(null, 40000, 10000))->render();
+        $this->assertStringContainsString('APP-TEST-001', $finance);
+        $this->assertStringContainsString('PAY-TEST-001', $finance);
+        $this->assertStringContainsString('Nov 20, 2026', $finance);
 
         $renderOverview = fn ($rate) => view('partials.overview_stipend', [
             'budget' => ['year' => 2026, 'rate' => $rate],
@@ -57,9 +67,10 @@ class LivePanelTest extends TestCase
     {
         $budget = [
             'year' => 2026, 'released' => 0, 'pending' => 0, 'allocation' => null,
-            'current' => null, 'first' => 0, 'second' => 0,
+            'current' => null, 'first' => 0, 'second' => 0, 'payments' => collect(),
         ] + StipendBudget::amounts(null, 0, 0);
         $preview = ['stipendDemo' => StipendBudget::demoPreview($budget['released'])] + $budget;
+        $withSample = ['stipendDemo' => StipendBudget::demoPreview($budget['released'], '355200')] + $budget;
         foreach (['partials.stipend_budget', 'partials.stipend_snapshot'] as $view) {
             $html = view($view, $preview)->render();
             $this->assertStringContainsString('Demo only', $html);
@@ -68,11 +79,32 @@ class LivePanelTest extends TestCase
             $this->assertStringNotContainsString('name="allocation"', $html);
             $this->assertStringNotContainsString('action="'.route('admin.stipend-budget').'"', $html);
 
+            $sample = view($view, $withSample)->render();
+            $this->assertStringContainsString('name="demo_expenses" value="355200.00"', $sample);
+            $this->assertStringContainsString('₱355,200.00', $sample);
+            $this->assertStringContainsString('10.00%', $sample);
+            $this->assertStringContainsString('demo_expenses=355200.00', $sample);
+
             $official = view($view, $budget)->render();
             $this->assertStringContainsString('Not available', $official);
             $this->assertStringNotContainsString('₱3,552,000.00', $official);
+            $this->assertStringNotContainsString('name="demo_expenses"', $official);
         }
+
+        $finance = view('partials.stipend_budget', $withSample)->render();
+        $this->assertStringContainsString('Sample transaction for this preview.', $finance);
+        $this->assertStringContainsString('<td>₱355,200.00</td>', $finance);
+        $this->assertStringContainsString('No released stipend payments for 2026.', view('partials.stipend_budget', $budget)->render());
+
         $this->assertSame(1.0, StipendBudget::demoPreview(3_552_000)['rate']);
+        $this->assertSame(0.0, StipendBudget::demoPreview(3_552_000, '0')['rate']);
+        $this->assertSame(12345, StipendBudget::demoPreview(0, '123.45')['expenses']);
+        foreach (['-1', '1e3', '0.001', '1000000000000', ['1000']] as $invalid) {
+            $result = StipendBudget::demoPreview(3_552_000, $invalid);
+            $this->assertTrue($result['invalidSample']);
+            $this->assertNull($result['sample']);
+            $this->assertSame(1.0, $result['rate']);
+        }
     }
 
     public function test_closed_roster_keeps_missed_scans_separate_from_absences(): void

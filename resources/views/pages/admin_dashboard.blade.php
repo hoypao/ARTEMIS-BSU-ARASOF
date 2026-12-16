@@ -112,7 +112,7 @@
         $budgetYear = request()->integer('budget_year', $showStipendDemo ? \App\Services\StipendBudget::DEMO_YEAR : now()->year);
         $budgetSnapshot = \App\Services\StipendBudget::report($budgetYear);
         $stipendDemo = $showStipendDemo && $budgetSnapshot['year'] === \App\Services\StipendBudget::DEMO_YEAR
-            ? \App\Services\StipendBudget::demoPreview($budgetSnapshot['released'])
+            ? \App\Services\StipendBudget::demoPreview($budgetSnapshot['released'], request()->query('demo_expenses'))
             : null;
       @endphp
       <div class="admin-section admin-command-center flex flex-col gap-5" data-section="dashboard">

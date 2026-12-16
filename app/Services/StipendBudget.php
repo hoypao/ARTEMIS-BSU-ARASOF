@@ -22,12 +22,25 @@ final class StipendBudget
         ];
     }
 
-    public static function demoPreview(int $released): array
+    public static function demoPreview(int $released, mixed $sampleExpense = null): array
     {
         // Five stipend scholarship estimates from the Culture and Arts Development Manual, page 48.
         $allocation = 355_200_000;
+        $expenses = $released;
+        $sample = null;
+        $invalidSample = false;
+        if ($sampleExpense !== null) {
+            if (is_string($sampleExpense) && preg_match('/\A([0-9]{1,12})(?:\.([0-9]{1,2}))?\z/', $sampleExpense, $parts)) {
+                $expenses = (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
+                $sample = number_format($expenses / 100, 2, '.', '');
+            } else {
+                $invalidSample = true;
+            }
+        }
 
-        return ['allocation' => $allocation, 'rate' => self::amounts($allocation, $released, 0)['rate']];
+        return compact('allocation', 'expenses', 'sample', 'invalidSample') + [
+            'rate' => self::amounts($allocation, $expenses, 0)['rate'],
+        ];
     }
 
     public static function report(int $year): array
@@ -48,14 +61,15 @@ final class StipendBudget
             ->where('d.status', 'Released')->whereRaw("NULLIF(TRIM(d.payment_reference),'') IS NOT NULL")
             ->where('d.payment_date', '>=', $start)->where('d.payment_date', '<', $end)
             ->where('d.payment_date', '<=', today()->toDateString())
-            ->get(['a.user_id', 'd.payment_date', 'd.computed_amount']);
+            ->orderByDesc('d.payment_date')->orderByDesc('d.application_id')
+            ->get(['a.user_id', 'a.application_code', 'd.payment_date', 'd.payment_reference', 'd.computed_amount']);
         $first = $payments->where('payment_date', '<', $middle)->unique('user_id')->count();
         $second = $payments->where('payment_date', '>=', $middle)->unique('user_id')->count();
         $allocation = $current ? (int) round($current->allocation * 100) : null;
         $released = $payments->sum(fn ($d) => (int) round($d->computed_amount * 100));
         $pending = (int) round(DB::table('stipend_disbursements')->where('status', 'For Release')
             ->where('verified_at', '>=', $start)->where('verified_at', '<', $end)->sum('computed_amount') * 100);
-        return compact('year', 'current', 'revisions', 'allocation', 'released', 'pending', 'first', 'second')
+        return compact('year', 'current', 'revisions', 'allocation', 'released', 'pending', 'first', 'second', 'payments')
             + self::amounts($allocation, $released, $pending);
     }
 }

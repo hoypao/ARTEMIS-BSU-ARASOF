@@ -2,6 +2,8 @@
   $peso = static fn ($n) => $n === null ? 'Not set' : ($n < 0 ? '−' : '').'₱'.number_format(abs($n) / 100, 2);
   $demo = $stipendDemo ?? null;
   $displayRate = $demo['rate'] ?? $rate;
+  $usingSample = isset($demo['sample']);
+  $expenseLabel = $usingSample ? 'Demo expenses' : 'Actual expenses';
 @endphp
 <section class="ar-panel ar-box" id="stipendBudget" aria-labelledby="budgetTitle">
   <header class="ar-head">
@@ -9,7 +11,7 @@
       <h2 id="budgetTitle">Stipend budget</h2><p>Actual expenses include released stipends with a payment date and reference.</p></div>
     @if ($demo)
       <div class="ar-actions">
-        <a class="ar-btn soft" href="{{ route('admin.dashboard', ['section' => 'kpi', 'budget_year' => $year, 'stipend_demo' => 1]) }}">QEO KPI preview</a>
+        <a class="ar-btn soft" href="{{ route('admin.dashboard', ['section' => 'kpi', 'budget_year' => $year, 'stipend_demo' => 1, 'demo_expenses' => $demo['sample']]) }}">QEO KPI preview</a>
         <a class="ar-btn soft" href="{{ route('admin.dashboard', ['section' => 'finance', 'budget_year' => $year]) }}">Exit preview</a>
       </div>
     @else
@@ -25,14 +27,15 @@
   @endif
   <div class="ar-inset ar-stack">
     @if ($demo)
-      <div class="ar-note"><span class="ar-pill wait">Demo only</span> Read-only preview using the stipend estimate from the Culture and Arts Development Manual, p. 48.</div>
+      <div class="ar-note"><span class="ar-pill wait">Demo only</span> Budget estimate from the Culture and Arts Development Manual, p. 48.</div>
+      @include('partials.stipend_demo_expenses', ['previewSection' => 'finance'])
     @endif
     <div class="ar-stats ar-budget-values">
-      <div><span>Actual expenses</span><strong>{{ $peso($released) }}</strong></div>
+      <div><span>{{ $expenseLabel }}</span><strong>{{ $peso($demo['expenses'] ?? $released) }}</strong></div>
       <div><span>{{ $demo ? 'Demo budget allocation' : 'Budget allocation' }}</span><strong>{{ $peso($demo['allocation'] ?? $allocation) }}</strong></div>
       <div><span>{{ $demo ? 'Demo utilization rate' : 'Utilization rate' }}</span><strong>{{ $displayRate === null ? 'Not available' : number_format($displayRate, 2).'%' }}</strong></div>
     </div>
-    <p>Actual expenses ÷ {{ $demo ? 'Demo budget allocation' : 'Budget allocation' }} × 100</p>
+    <p>{{ $expenseLabel }} ÷ {{ $demo ? 'Demo budget allocation' : 'Budget allocation' }} × 100</p>
     @if ($displayRate === null)
       <div class="ar-note">Set the approved annual allocation to calculate utilization.</div>
     @else
@@ -44,6 +47,37 @@
       <div class="ar-note bad">Pending payments would exceed the budget allocation by {{ $peso(-$afterPending) }}.</div>
     @endif
   </div>
+  <section class="ar-inset ar-stack" id="stipendTransactionHistory" aria-labelledby="stipendHistoryTitle">
+    <div>
+      <h3 id="stipendHistoryTitle">Transaction history</h3>
+      <p>{{ $usingSample ? 'Sample transaction for this preview.' : 'Released stipend payments included in actual expenses for '.$year.'.' }}</p>
+    </div>
+    @if ($usingSample ? $demo['expenses'] > 0 : $payments->isNotEmpty())
+      <div class="stipend-transactions" role="region" aria-labelledby="stipendHistoryTitle" tabindex="0">
+        <table>
+          <thead>
+            <tr><th scope="col">Payment date</th><th scope="col">Application</th><th scope="col">Payment reference</th><th scope="col">Amount</th></tr>
+          </thead>
+          <tbody>
+            @if ($usingSample)
+              <tr><td>—</td><td><span class="ar-pill wait">Demo only</span></td><td>—</td><td>{{ $peso($demo['expenses']) }}</td></tr>
+            @else
+              @foreach ($payments as $payment)
+                <tr>
+                  <td>{{ format_date($payment->payment_date) }}</td>
+                  <td>{{ $payment->application_code }}</td>
+                  <td>{{ $payment->payment_reference }}</td>
+                  <td>₱{{ number_format($payment->computed_amount, 2) }}</td>
+                </tr>
+              @endforeach
+            @endif
+          </tbody>
+        </table>
+      </div>
+    @else
+      <p>{{ $usingSample ? 'Enter a positive demo expense to preview a transaction.' : 'No released stipend payments for '.$year.'.' }}</p>
+    @endif
+  </section>
   <div class="ar-columns">
     <div class="ar-stack">
       <div class="ar-line">

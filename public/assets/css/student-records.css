@@ -101,6 +101,16 @@ button.ar-benefit-link:hover { text-decoration: underline; }
 #myEligibility .student-benefits-guide-body dt { font-size: 15px; }
 #myEligibility .student-benefits-guide-body dd { font-size: 14px; }
 .ar-panel .ar-budget-values { grid-template-columns: repeat(auto-fit,minmax(min(100%,170px),1fr)); }
+.stipend-demo-expenses label { display: grid; gap: 6px; width: min(100%, 200px); font-size: 13px; font-weight: 650; }
+.stipend-demo-expenses input, .stipend-demo-expenses button { min-height: 42px; }
+.stipend-demo-expenses [role="alert"] { flex-basis: 100%; color: #a41029; }
+#stipendTransactionHistory { scroll-margin-top: 110px; }
+.stipend-transactions { max-height: 23rem; overflow: auto; border: 1px solid var(--ar-line); border-radius: 12px; }
+.stipend-transactions table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.stipend-transactions th, .stipend-transactions td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--ar-line); }
+.stipend-transactions th { position: sticky; top: 0; background: #f6f5f7; white-space: nowrap; }
+.stipend-transactions tr:last-child td { border-bottom: 0; }
+.stipend-transactions :is(th, td):last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #eventModal [hidden], .events-workspace:has(> .ar-training-roster) > :not(.ar-training-roster) { display: none !important; }
 .ar-training-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr)); gap: 16px; }
 .ar-training-event { height: 100%; }
