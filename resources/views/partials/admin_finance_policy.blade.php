@@ -3,24 +3,28 @@
 @endif
 @php($actionLabels = ['OCA Verified' => 'Verify with OCA', 'For Release' => 'Queue for release', 'Released' => 'Record completed payment', 'Returned' => 'Return for correction', 'Evidence Review' => 'Reopen evidence review'])
 <section class="finance-panel stipend-panel">
-  <header><div><h2>Stipend applications <span>({{ count($stipendApplications) }})</span></h2></div>
-    <a class="ar-btn soft" href="#stipendTransactionHistory" data-scroll-to="stipendTransactionHistory">Transaction history</a>
+  <header><div><h2>Stipend applications <span>{{ count($stipendApplications) }}</span></h2></div>
+    <a class="stipend-history-link" href="#stipendTransactionHistory" data-scroll-to="stipendTransactionHistory"><i data-lucide="history" aria-hidden="true"></i>Transaction history</a>
   </header>
-  <div class="finance-stipend-grid" id="stipendApplications">
+  <div id="stipendApplications">
+    <div class="stipend-ledger-head stipend-ledger-row" aria-hidden="true"><span>Student / Application</span><span>Status</span><span>Verified hours</span><span>Stipend</span><span></span></div>
     <?php foreach ($stipendApplications as $application): ?>
       <?php $stipendStatus = $application['disbursement_status'] ?: 'Evidence Review'; $stipendNext = ['Evidence Review'=>['OCA Verified','Returned'],'Returned'=>['Evidence Review'],'OCA Verified'=>['For Release','Returned'],'For Release'=>['Released','Returned']][$stipendStatus] ?? [];
       $awaitingApproval = $application['status'] !== 'Approved' && in_array($stipendStatus, ['OCA Verified','For Release'], true);
       if ($awaitingApproval) $stipendNext = array_diff($stipendNext, ['For Release','Released']); ?>
       <?php $verifiedMinutes = (int) round((float) ($application['verified_hours'] ?? 0) * 60); $verifiedHourPart = intdiv($verifiedMinutes, 60); $verifiedMinutePart = $verifiedMinutes % 60; $verifiedDurationLabel = $verifiedHourPart.'h'.($verifiedMinutePart ? ' '.$verifiedMinutePart.'m' : ''); ?>
-      <article class="stipend-record">
-        <div class="stipend-record-top">
-          <div><h3>{{ $application['student_name'] }}</h3><p>{{ $application['application_code'] }} · {{ $application['id_number'] }}</p></div>
-          <span class="ar-pill neutral">{{ $stipendStatus }}</span>
-        </div>
-        <div class="stipend-calculation">
-          <span>Verified duration <strong>{{ $verifiedDurationLabel }}</strong> × ₱{{ number_format((float) ($application['rate_per_hour'] ?? 60), 2) }}/hr</span>
-          <strong aria-label="Computed stipend">₱{{ number_format((float) ($application['computed_amount'] ?? 0), 2) }}</strong>
-        </div>
+      <details class="stipend-record" name="stipend-application">
+        <summary class="stipend-ledger-row">
+          <span class="stipend-student"><span class="stipend-avatar" aria-hidden="true">{{ mb_substr(trim($application['student_name']), 0, 1) }}</span>
+            <span><strong>{{ $application['student_name'] }}</strong><small>{{ $application['application_code'] }} · {{ $application['id_number'] }}</small></span>
+          </span>
+          <span class="stipend-status" data-status="{{ $stipendStatus }}">{{ $stipendStatus }}</span>
+          <span class="stipend-hours"><span class="sr-only">Verified duration </span>{{ $verifiedDurationLabel }}</span>
+          <strong class="stipend-amount"><span class="sr-only">Computed stipend </span>₱{{ number_format((float) ($application['computed_amount'] ?? 0), 2) }}</strong>
+          <i data-lucide="chevron-down" class="stipend-chevron" aria-hidden="true"></i>
+        </summary>
+        <div class="stipend-record-body">
+          <p class="stipend-basis">Verified duration <strong>{{ $verifiedDurationLabel }}</strong> × ₱{{ number_format((float) ($application['rate_per_hour'] ?? 60), 2) }}/hr</p>
         @if (($application['verified_hours'] ?? 0) > 0)
           <a class="finance-file-link" target="_blank" rel="noopener" href="{{ route('admin.finance.payment-request',['kind'=>'stipend','id'=>$application['application_id']]) }}">View payment request <i data-lucide="external-link"></i></a>
         @endif
@@ -55,7 +59,9 @@
             @if ($stipendStatus === 'Evidence Review' && !$verifiedMinutes)
               <a href="#stipendManualEntry" class="finance-file-link" data-stipend-attendance="{{ $application['application_id'] }}">Add verified attendance</a>
             @endif
-          <?php elseif ($application['payment_reference']): ?><p class="finance-reference"><i data-lucide="badge-check"></i> Released: <?= e($application['payment_reference']) ?> &middot; <?= e(format_date($application['payment_date'])) ?></p><?php endif; ?></article>
+          <?php elseif ($application['payment_reference']): ?><p class="finance-reference"><i data-lucide="badge-check"></i> Released: <?= e($application['payment_reference']) ?> &middot; <?= e(format_date($application['payment_date'])) ?></p><?php endif; ?>
+        </div>
+      </details>
     <?php endforeach; ?>
     @if (empty($stipendApplications))<p>No stipend applications yet.</p>@endif
   </div>
@@ -63,7 +69,7 @@
 
 <section class="finance-panel stipend-tools" aria-label="Attendance">
   <details class="stipend-tool" id="stipendAttendanceQueue" @if ($pendingTrainerStipendReports || $trainerSubmittedAttendance->currentPage() > 1) open @endif>
-    <summary>Trainer attendance reports <span>{{ $pendingTrainerStipendReports }} pending</span></summary>
+    <summary><i data-lucide="clipboard-check" aria-hidden="true"></i>Trainer attendance reports <span>{{ $pendingTrainerStipendReports }} pending</span><i data-lucide="chevron-down" class="stipend-chevron" aria-hidden="true"></i></summary>
     <div class="finance-list">
       @if ($trainerSubmittedAttendance->isEmpty())
         <div class="finance-empty"><i data-lucide="inbox"></i><span>{{ $trainerSubmittedAttendance->total() ? 'No attendance reports on this page.' : 'No trainer-submitted student attendance yet.' }}</span></div>
@@ -112,7 +118,7 @@
     </details>
   @endif
   <details class="stipend-tool" id="stipendManualEntry">
-    <summary>Add verified attendance</summary>
+    <summary><i data-lucide="calendar-plus" aria-hidden="true"></i>Add verified attendance<i data-lucide="chevron-down" class="stipend-chevron" aria-hidden="true"></i></summary>
   <form method="POST" action="<?= e(route('admin.finance.stipend-attendance')) ?>" class="finance-stipend-form" data-hourly-rate="60">
     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
     <label>Stipend application<select name="application_id" required><option value="">Select application...</option><?php foreach ($stipendApplications as $application): if ($application['disbursement_status'] === 'Released') continue; ?><option value="<?= (int) $application['application_id'] ?>"><?= e($application['application_code'].' · '.$application['student_name']) ?></option><?php endforeach; ?></select></label>

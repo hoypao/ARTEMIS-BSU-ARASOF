@@ -1,8 +1,7 @@
 @php($peso = static fn ($n) => $n === null ? 'Not set' : ($n < 0 ? '−' : '').'₱'.number_format(abs($n) / 100, 2))
 <section class="ar-panel ar-box" @if (session('budget_success') || session('budget_error') || request()->route('budgetYear')) style="order:-1" @endif id="stipendBudget" aria-labelledby="budgetTitle">
   <header class="ar-head">
-    <div><small>ARASOF–Nasugbu · January to December {{ $year }}</small>
-      <h2 id="budgetTitle">Stipend budget</h2><p>Actual expenses count released payments only.</p></div>
+    <div><h2 id="budgetTitle">Stipend budget</h2><p>ARASOF–Nasugbu · {{ $year }}</p></div>
     <form method="get" action="{{ route(request()->routeIs('admin.stipends.transactions') ? 'admin.stipends.transactions' : 'admin.stipends.index') }}" class="ar-actions">
       <label class="ar-year">Budget year<input name="budget_year" value="{{ $year }}" min="2000" max="{{ today()->year + 1 }}" type="number" required></label>
       <button class="ar-btn soft">View year</button>
@@ -11,9 +10,9 @@
   @if (session('budget_success') || session('budget_error'))
     <div class="ar-note {{ session('budget_error') ? 'bad' : 'good' }}" role="status">{{ session('budget_success') ?? session('budget_error') }}</div>
   @endif
-  <div class="ar-inset ar-stack">
+  <div class="stipend-budget-summary ar-stack">
     <div class="ar-stats ar-budget-values">
-      <div><span>Actual expenses</span><strong>{{ $peso($released) }}</strong></div>
+      <div><span>Actual expenses</span><strong>{{ $peso($released) }}</strong><small>Released payments</small></div>
       <div><span>Budget allocation</span><strong>{{ $peso($allocation) }}</strong></div>
       <div><span>Utilization rate</span><strong>{{ $rate === null ? 'Not available' : number_format($rate, 2).'%' }}</strong></div>
     </div>
@@ -30,7 +29,7 @@
   </div>
   <section class="ar-inset ar-stack" id="stipendTransactionHistory" aria-labelledby="stipendHistoryTitle" tabindex="-1">
     <div>
-      <h3 id="stipendHistoryTitle">Transaction history</h3>
+      <h3 id="stipendHistoryTitle"><i data-lucide="receipt-text" aria-hidden="true"></i> Transaction history</h3>
     </div>
     @if ($payments->isNotEmpty())
       <div class="stipend-transactions" role="region" aria-labelledby="stipendHistoryTitle" tabindex="0">

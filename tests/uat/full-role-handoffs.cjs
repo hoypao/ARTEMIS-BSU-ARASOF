@@ -187,8 +187,8 @@ async function advanceToDecision(page, code, typeLabel) {
       await page.goto(`${BASE}/admin/dashboard?section=finance`, { waitUntil: 'networkidle' });
       await page.evaluate(() => setSection('finance'));
       let disbursementForm = page.locator('form[action$="/admin/finance/stipend-disbursements"]').filter({ has: page.locator(`input[name="application_id"][value="${report.records.stipend.id}"]`) });
-      const stipendCardText = await disbursementForm.count() ? await disbursementForm.locator('xpath=..').innerText() : '';
-      if (!/Verified duration\s+(?!0h)/i.test(stipendCardText)) {
+      const hasVerifiedHours = await disbursementForm.count() && await disbursementForm.locator('option[value="OCA Verified"]:enabled').count();
+      if (!hasVerifiedHours) {
         await page.locator('#stipendManualEntry > summary').click();
         const attendanceForm = page.locator('form[action$="/admin/finance/stipend-attendance"]');
         await attendanceForm.locator('select[name="application_id"]').selectOption(String(report.records.stipend.id));
@@ -205,6 +205,7 @@ async function advanceToDecision(page, code, typeLabel) {
       }
       check('OCA stipend disbursement record created', await disbursementForm.count() === 1);
       if (await disbursementForm.locator('option[value="OCA Verified"]').count()) {
+        await disbursementForm.locator('xpath=ancestor::details[contains(@class,"stipend-record")]/summary').click();
         await disbursementForm.locator('select[name="next_status"]').selectOption('OCA Verified');
         await disbursementForm.locator('input[name="committee_reference"]').fill(`UAT-COMMITTEE-${RUN}`);
         await disbursementForm.locator('input[name="authority_reference"]').fill(`UAT-AUTHORITY-${RUN}`);
