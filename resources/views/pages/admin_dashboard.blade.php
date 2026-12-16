@@ -109,6 +109,11 @@
       <!-- DASHBOARD -->
       @php
         $budgetSnapshot = \App\Services\StipendBudget::report($budgetYear);
+        $adminSectionPaths = [
+          'events' => route('admin.events.index', [], false),
+          'finance' => route('admin.stipends.index', $budgetYearPath, false),
+          'kpi' => route('admin.qeo.index', [], false),
+        ];
       @endphp
       <div class="admin-section admin-command-center flex flex-col gap-5" data-section="dashboard">
         @include('partials.admin_dashboard_overview')
@@ -2232,11 +2237,7 @@ runCountUps(document.querySelector('.admin-section[data-section="dashboard"]'));
 var titles = { dashboard: 'Admin Dashboard', applications: 'Applications', 'audition-calls': 'Audition Calls', trainers: 'Trainer Administration', training: 'Training Attendance', finance: 'Student Stipends', talent: 'RPAG Members & Talent', compliance: 'Faculty Compliance', kpi: 'QEO KPI Tracker', reports: 'Reports & Analytics', events: 'Events Management', announcements: 'Announcements', partnerships: 'Partnerships', equipment: 'Equipment & Materials', appeals: 'Prospective Admission Appeals', academic: 'Academic Support', 'student-archive': 'Student Archive', settings: 'System Settings' };
 var state = { section: 'dashboard', module: '', filterStatus: 'All', search: '', processingCode: null };
 var adminDashboardPath = @json(route('admin.dashboard', [], false));
-var adminSectionPaths = @json([
-  'events' => route('admin.events.index', [], false),
-  'finance' => route('admin.stipends.index', $budgetYearPath, false),
-  'kpi' => route('admin.qeo.index', [], false),
-]);
+var adminSectionPaths = @json($adminSectionPaths);
 
 function setSection(sec, keepUrl = false) {
   if (sec === 'training' && document.querySelector('[data-attendance-report][data-stale]')) {
