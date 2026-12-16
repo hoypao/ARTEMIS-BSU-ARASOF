@@ -9,6 +9,7 @@ final class StipendBudget
 {
     // This installation serves one campus. Keep years and campuses distinct.
     public const CAMPUS = 'ARASOF-Nasugbu';
+    public const DEMO_YEAR = 2026;
 
     public static function amounts(?int $allocation, int $released, int $pending): array
     {
@@ -19,6 +20,14 @@ final class StipendBudget
             'remaining' => $known ? $allocation - $released : null,
             'afterPending' => $known ? $allocation - $released - $pending : null,
         ];
+    }
+
+    public static function demoPreview(int $released): array
+    {
+        // Five stipend scholarship estimates from the Culture and Arts Development Manual, page 48.
+        $allocation = 355_200_000;
+
+        return ['allocation' => $allocation, 'rate' => self::amounts($allocation, $released, 0)['rate']];
     }
 
     public static function report(int $year): array

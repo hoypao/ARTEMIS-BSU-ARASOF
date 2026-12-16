@@ -53,6 +53,28 @@ class LivePanelTest extends TestCase
         $this->assertStringContainsString('0.00%', $renderOverview(0));
     }
 
+    public function test_stipend_demo_previews_the_manual_amount_without_an_official_allocation(): void
+    {
+        $budget = [
+            'year' => 2026, 'released' => 0, 'pending' => 0, 'allocation' => null,
+            'current' => null, 'first' => 0, 'second' => 0,
+        ] + StipendBudget::amounts(null, 0, 0);
+        $preview = ['stipendDemo' => StipendBudget::demoPreview($budget['released'])] + $budget;
+        foreach (['partials.stipend_budget', 'partials.stipend_snapshot'] as $view) {
+            $html = view($view, $preview)->render();
+            $this->assertStringContainsString('Demo only', $html);
+            $this->assertStringContainsString('₱3,552,000.00', $html);
+            $this->assertStringContainsString('0.00%', $html);
+            $this->assertStringNotContainsString('name="allocation"', $html);
+            $this->assertStringNotContainsString('action="'.route('admin.stipend-budget').'"', $html);
+
+            $official = view($view, $budget)->render();
+            $this->assertStringContainsString('Not available', $official);
+            $this->assertStringNotContainsString('₱3,552,000.00', $official);
+        }
+        $this->assertSame(1.0, StipendBudget::demoPreview(3_552_000)['rate']);
+    }
+
     public function test_closed_roster_keeps_missed_scans_separate_from_absences(): void
     {
         $s = (object) ['starts_at' => '09:30:00', 'ends_at' => '10:00:00', 'break_minutes' => 0, 'closed_at' => null];
