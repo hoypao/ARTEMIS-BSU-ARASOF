@@ -7,6 +7,7 @@ use App\Services\AuditionOnboarding;
 use App\Services\AuditionVideoNotifications;
 use App\Services\BantogPracticeRoster;
 use App\Services\LocalDocumentScreeningService;
+use App\Services\StipendBudget;
 use App\Support\StudentSrCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -102,11 +103,33 @@ class AdminDashboardController extends Controller
 
     public function index(Request $request)
     {
-        if ($request->routeIs('admin.dashboard') && $request->query('section') === 'events') {
-            return redirect()->route('admin.events.index');
+        $section = $request->query('section');
+        $budgetYear = StipendBudget::reportYear($request->integer('budget_year', (int) ($request->route('budgetYear') ?? today()->year)));
+        $budgetYearPath = $budgetYear === today()->year ? [] : ['budgetYear' => $budgetYear];
+
+        if ($request->routeIs('admin.dashboard')) {
+            if ($section === 'events') {
+                return redirect()->route('admin.events.index');
+            }
+            if ($section === 'finance' || ($section === null && $request->query->has('budget_year'))) {
+                return redirect()->route('admin.stipends.index', array_merge($request->except(['section', 'budget_year', 'budgetYear']), $budgetYearPath));
+            }
+            if ($section === 'kpi') {
+                return redirect()->route('admin.qeo.index', $request->except(['section', 'budget_year']));
+            }
         }
 
-        $initialEventsSection = $request->routeIs('admin.events.index');
+        if ($request->routeIs('admin.stipends.*') && $request->query->has('budget_year')) {
+            return redirect()->route($request->route()->getName(), array_merge($request->except(['section', 'budget_year', 'budgetYear']), $budgetYearPath));
+        }
+
+        $initialSection = match (true) {
+            $request->routeIs('admin.events.index') => 'events',
+            $request->routeIs('admin.stipends.*') => 'finance',
+            $request->routeIs('admin.qeo.index') => 'kpi',
+            default => null,
+        };
+        $openStipendHistory = $request->routeIs('admin.stipends.transactions');
 
         $focus = $request->query('focus');
         if ($request->query('section') === 'audition-calls' && is_string($focus)) {
@@ -127,7 +150,7 @@ class AdminDashboardController extends Controller
             ->appends(['section' => 'talent', 'focus' => 'rpag-onboarding-history']);
         $queue = AuditionOnboarding::partitionQueue(AuditionOnboarding::pendingQueue());
         $viewData = $this->dashboardData() + $queue + compact(
-            'selectedOnboarding', 'confirmedOnboarding', 'onboardingId', 'initialEventsSection',
+            'selectedOnboarding', 'confirmedOnboarding', 'onboardingId', 'initialSection', 'budgetYear', 'budgetYearPath', 'openStipendHistory',
         );
         $archiveSection = $request->query('section') === 'student-archive';
         if ($archiveSection) {
@@ -900,7 +923,8 @@ class AdminDashboardController extends Controller
             ->orderByDesc('s.updated_at')->orderByDesc('s.attendance_id')
             ->paginate(30, ['*'], 'stipend_attendance_page')
             ->through(fn ($report) => (array) $report)
-            ->appends(['section' => 'finance', 'focus' => 'stipendAttendanceQueue']);
+            ->withPath(route('admin.stipends.index', request()->route('budgetYear') ? ['budgetYear' => request()->route('budgetYear')] : [], false))
+            ->appends(['focus' => 'stipendAttendanceQueue']);
         $policyRegistry = artemis_policy_registry();
         $officialTalentPolicy = artemis_official_talent_policy();
 

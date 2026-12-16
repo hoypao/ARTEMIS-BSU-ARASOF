@@ -3,8 +3,7 @@
   <header class="ar-head">
     <div><small>ARASOF–Nasugbu · January to December {{ $year }}</small>
       <h2 id="budgetTitle">Stipend budget</h2><p>Actual expenses include released stipends with a payment date and reference.</p></div>
-    <form method="get" action="{{ route('admin.dashboard') }}" class="ar-actions">
-      <input type="hidden" name="section" value="finance">
+    <form method="get" action="{{ route(request()->routeIs('admin.stipends.transactions') ? 'admin.stipends.transactions' : 'admin.stipends.index') }}" class="ar-actions">
       <label class="ar-year">Budget year<input name="budget_year" value="{{ $year }}" min="2000" max="{{ today()->year + 1 }}" type="number" required></label>
       <button class="ar-btn soft">View year</button>
     </form>
@@ -30,7 +29,7 @@
       <div class="ar-note bad">Pending payments would exceed the budget allocation by {{ $peso(-$afterPending) }}.</div>
     @endif
   </div>
-  <section class="ar-inset ar-stack" id="stipendTransactionHistory" aria-labelledby="stipendHistoryTitle">
+  <section class="ar-inset ar-stack" id="stipendTransactionHistory" aria-labelledby="stipendHistoryTitle" tabindex="-1">
     <div>
       <h3 id="stipendHistoryTitle">Transaction history</h3>
       <p>Released stipend payments included in actual expenses for {{ $year }}.</p>
@@ -58,6 +57,7 @@
       </div>
     @else
       <p>No released stipend payments for {{ $year }}. Payments appear here after OCA records the payment date and reference.</p>
+      <div><a class="ar-btn soft" href="#stipendApplications" data-scroll-to="stipendApplications">Review stipend applications</a></div>
     @endif
   </section>
   <div class="ar-columns">

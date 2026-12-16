@@ -84,7 +84,7 @@
     <label>Evidence reference<input name="evidence_reference" maxlength="180" required placeholder="Attendance / DTR reference"></label>
     <button type="submit"><i data-lucide="plus"></i> Add verified attendance</button>
   </form>
-  <div class="finance-stipend-grid">
+  <div class="finance-stipend-grid" id="stipendApplications">
     <?php foreach ($stipendApplications as $application): ?>
       <?php $stipendStatus = $application['disbursement_status'] ?: 'Evidence Review'; $stipendNext = ['Evidence Review'=>['OCA Verified','Returned'],'Returned'=>['Evidence Review'],'OCA Verified'=>['For Release','Returned'],'For Release'=>['Released','Returned']][$stipendStatus] ?? [];
       $awaitingApproval = $application['status'] !== 'Approved' && in_array($stipendStatus, ['OCA Verified','For Release'], true);

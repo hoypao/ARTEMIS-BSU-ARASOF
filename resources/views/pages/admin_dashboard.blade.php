@@ -108,7 +108,7 @@
 
       <!-- DASHBOARD -->
       @php
-        $budgetSnapshot = \App\Services\StipendBudget::report(request()->integer('budget_year', now()->year));
+        $budgetSnapshot = \App\Services\StipendBudget::report($budgetYear);
       @endphp
       <div class="admin-section admin-command-center flex flex-col gap-5" data-section="dashboard">
         @include('partials.admin_dashboard_overview')
@@ -2232,16 +2232,20 @@ runCountUps(document.querySelector('.admin-section[data-section="dashboard"]'));
 var titles = { dashboard: 'Admin Dashboard', applications: 'Applications', 'audition-calls': 'Audition Calls', trainers: 'Trainer Administration', training: 'Training Attendance', finance: 'Student Stipends', talent: 'RPAG Members & Talent', compliance: 'Faculty Compliance', kpi: 'QEO KPI Tracker', reports: 'Reports & Analytics', events: 'Events Management', announcements: 'Announcements', partnerships: 'Partnerships', equipment: 'Equipment & Materials', appeals: 'Prospective Admission Appeals', academic: 'Academic Support', 'student-archive': 'Student Archive', settings: 'System Settings' };
 var state = { section: 'dashboard', module: '', filterStatus: 'All', search: '', processingCode: null };
 var adminDashboardPath = @json(route('admin.dashboard', [], false));
-var adminEventsPath = @json(route('admin.events.index', [], false));
+var adminSectionPaths = @json([
+  'events' => route('admin.events.index', [], false),
+  'finance' => route('admin.stipends.index', $budgetYearPath, false),
+  'kpi' => route('admin.qeo.index', [], false),
+]);
 
-function setSection(sec) {
+function setSection(sec, keepUrl = false) {
   if (sec === 'training' && document.querySelector('[data-attendance-report][data-stale]')) {
     location.assign(@json(\App\Services\TrainingAttendance::reportUrl($trainingData['training']?->id)));
     return;
   }
   var previousSection = state.section;
-  if (sec === 'events' || previousSection === 'events') {
-    var nextPath = sec === 'events' ? adminEventsPath : adminDashboardPath;
+  if (!keepUrl && (adminSectionPaths[sec] || adminSectionPaths[previousSection])) {
+    var nextPath = adminSectionPaths[sec] || adminDashboardPath;
     if (window.location.pathname !== nextPath) window.history.replaceState(window.history.state, '', nextPath);
   }
   state.section = sec;
@@ -2319,9 +2323,10 @@ var TRAINING_EVENTS = @json($trainingData['trainingEvents']);
 var EVENT_FILTER = 'all';
 var dashboardQuery = new URLSearchParams(window.location.search);
 var requestedEquipmentView = dashboardQuery.get('equipment_view');
-var requestedSection = @json($initialEventsSection) ? 'events' : dashboardQuery.get('section') || (['inventory', 'loans'].includes(requestedEquipmentView) ? 'equipment' : null);
+var initialSection = @json($initialSection);
+var requestedSection = initialSection || dashboardQuery.get('section') || (['inventory', 'loans'].includes(requestedEquipmentView) ? 'equipment' : null);
 if (requestedSection && Object.prototype.hasOwnProperty.call(titles, requestedSection)) {
-  setSection(requestedSection);
+  setSection(requestedSection, Boolean(initialSection));
   // Keep the grade ledger open on refresh when its page is in the URL.
   var cleanUrl = new URL(window.location.href);
   if (!cleanUrl.searchParams.has('grade_page') && requestedSection !== 'student-archive') cleanUrl.searchParams.delete('section');
@@ -2331,6 +2336,13 @@ if (requestedSection && Object.prototype.hasOwnProperty.call(titles, requestedSe
     cleanUrl.searchParams.delete('practice_onboarding');
   }
   window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+}
+if (@json($openStipendHistory)) {
+  requestAnimationFrame(function () {
+    var historyPanel = document.getElementById('stipendTransactionHistory');
+    historyPanel.focus({ preventScroll: true });
+    historyPanel.scrollIntoView({ block: 'start', behavior: 'instant' });
+  });
 }
 
 // More menu sheet
@@ -6899,7 +6911,7 @@ qeoMeasurementDialog.addEventListener('click', function (event) {
   }
 });
 function openQeoEvidenceRecord(id) {
-  var url = new URL(@json(route('admin.dashboard', ['section' => 'kpi'])));
+  var url = new URL(@json(route('admin.qeo.index')));
   url.searchParams.set('focus', 'qeo-evidence-' + id);
   window.location.assign(url.href);
 }

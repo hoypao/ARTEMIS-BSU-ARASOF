@@ -21,11 +21,14 @@ final class StipendBudget
         ];
     }
 
+    public static function reportYear(int $year): int
+    {
+        return $year >= 2000 && $year <= today()->year + 1 ? $year : today()->year;
+    }
+
     public static function report(int $year): array
     {
-        if ($year < 2000 || $year > today()->year + 1) {
-            $year = today()->year;
-        }
+        $year = self::reportYear($year);
         $revisions = Schema::hasTable('stipend_budget_revisions')
             ? DB::table('stipend_budget_revisions as b')->where('b.campus', self::CAMPUS)->where('b.budget_year', $year)
                 ->leftJoin('users as u', 'u.user_id', '=', 'b.officer_id')

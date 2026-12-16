@@ -2,9 +2,12 @@
 
 namespace Tests\Unit;
 
+use App\Http\Controllers\AdminDashboardController;
 use App\Services\GraduationRegistry;
 use App\Services\StipendBudget;
 use App\Services\TrainingAttendance;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -18,6 +21,32 @@ class LivePanelTest extends TestCase
             $this->assertSame('+08:00', $offset);
             $time = new \DateTimeImmutable('2026-12-15T18:16:37Z');
             $this->assertSame('2026-12-16 02:16', $time->setTimezone(new \DateTimeZone($offset))->format('Y-m-d H:i'));
+        }
+    }
+
+    public function test_legacy_stipend_and_qeo_urls_redirect_to_canonical_pages(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-17 10:00:00', 'Asia/Manila'));
+
+        $cases = [
+            ['/admin/dashboard?budget_year=2026', '/admin/student-stipends', []],
+            ['/admin/dashboard?section=finance&budget_year=2025&stipend_attendance_page=2', '/admin/student-stipends/2025', ['stipend_attendance_page' => '2']],
+            ['/admin/student-stipends?budget_year=2024', '/admin/student-stipends/2024', []],
+            ['/admin/student-stipends/transactions?budget_year=2025', '/admin/student-stipends/transactions/2025', []],
+            ['/admin/dashboard?section=kpi&focus=qeo-evidence-4', '/admin/qeo-kpi', ['focus' => 'qeo-evidence-4']],
+        ];
+
+        foreach ($cases as [$from, $path, $query]) {
+            $request = Request::create($from);
+            $route = app('router')->getRoutes()->match($request);
+            $request->setRouteResolver(fn () => $route);
+            $response = app(AdminDashboardController::class)->index($request);
+            $destination = parse_url($response->getTargetUrl());
+            parse_str($destination['query'] ?? '', $actualQuery);
+
+            $this->assertSame(302, $response->getStatusCode(), $from);
+            $this->assertSame($path, $destination['path'], $from);
+            $this->assertSame($query, $actualQuery, $from);
         }
     }
 

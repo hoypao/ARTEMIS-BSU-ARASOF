@@ -76,7 +76,7 @@ class FinanceAndExcuseWorkflowTest extends TestCase
             $storedFile = resolve_artemis_document_path($document->storage_path);
 
             $this->withSession(['user' => $this->sessionUser($adminId)])
-                ->get('/admin/dashboard?section=finance')
+                ->get('/admin/student-stipends')
                 ->assertOk()
                 ->assertSee('Attendance verification queue')
                 ->assertSee('Verify &amp; calculate', false);
@@ -123,7 +123,7 @@ class FinanceAndExcuseWorkflowTest extends TestCase
                         'verification_status' => 'Verified',
                     ]);
                     $this->assertDatabaseHas('stipend_disbursements', ['application_id' => $applicationId, 'computed_amount' => 0]);
-                    $this->withSession(['user' => $this->sessionUser($adminId)])->get('/admin/dashboard?section=finance')
+                    $this->withSession(['user' => $this->sessionUser($adminId)])->get('/admin/student-stipends')
                         ->assertOk()->assertSee($correction['correction_note']);
                     $this->get("/trainer/documents/{$replacementId}")->assertOk();
                     $this->withSession(['user' => $this->sessionUser((int) $attendance->student_user_id)])
@@ -133,7 +133,7 @@ class FinanceAndExcuseWorkflowTest extends TestCase
 
                 $decision = ['attendance_id' => $attendance->attendance_id, 'decision' => 'Verified'];
                 $this->post('/admin/finance/stipend-attendance/review', $decision)
-                    ->assertRedirect('/admin/dashboard?section=finance')->assertSessionHas('flash.success');
+                    ->assertRedirect('/admin/student-stipends')->assertSessionHas('flash.success');
                 $this->post('/admin/finance/stipend-attendance/review', $decision)->assertSessionHas('flash.error');
                 $this->assertDatabaseHas('stipend_attendance_entries', [
                     'attendance_id' => $attendance->attendance_id, 'verification_status' => 'Verified',
@@ -392,9 +392,9 @@ class FinanceAndExcuseWorkflowTest extends TestCase
         ], range(1, 30)));
 
         $this->withSession(['user' => $this->sessionUser($adminId)])
-            ->get('/admin/dashboard?section=finance')->assertOk()
+            ->get('/admin/student-stipends')->assertOk()
             ->assertSee('aria-label="Trainer attendance queue pages"', false)->assertDontSee($oldestReference);
-        $this->get('/admin/dashboard?section=finance&stipend_attendance_page=2')
+        $this->get('/admin/student-stipends?stipend_attendance_page=2')
             ->assertOk()->assertSee($oldestReference);
         $this->post('/admin/finance/stipend-attendance/review', ['attendance_id' => $attendanceId, 'decision' => 'Verified'])
             ->assertSessionHas('flash.success');

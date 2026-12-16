@@ -280,7 +280,7 @@ class AdminModuleOperationsTest extends TestCase
 
         $this->assertSame(50.0, compute_qeo_kpis(getDB())['metrics']['winning_categories']['actual']);
         $this->loginAdmin();
-        $this->get('/admin/dashboard?section=kpi')->assertOk()
+        $this->get('/admin/qeo-kpi')->assertOk()
             ->assertSeeText('Legacy competition register')->assertSeeText('Historical record');
         $this->postJson("/admin/qeo-measurements/{$id}/verify")->assertConflict();
         $this->assertDatabaseHas('qeo_measurements', [

@@ -1153,7 +1153,7 @@ class FinanceWorkflowController extends Controller
 
     private function adminFinanceRedirect()
     {
-        return redirect()->route('admin.dashboard', ['section' => 'finance']);
+        return redirect()->route('admin.stipends.index');
     }
 
     private function adminTrainerRedirect()

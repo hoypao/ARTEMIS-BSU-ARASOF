@@ -8,7 +8,7 @@
         <p>{{ \App\Services\StipendBudget::CAMPUS }} · January–December {{ $year }}</p>
       </div>
     </div>
-    <a class="qeo-stipend-link" href="{{ route('admin.dashboard', ['section' => 'finance', 'budget_year' => $year]) }}#stipendTransactionHistory">
+    <a class="qeo-stipend-link" href="{{ route('admin.stipends.transactions', $year === today()->year ? [] : ['budgetYear' => $year]) }}">
       Transaction history <i data-lucide="arrow-up-right" aria-hidden="true"></i>
     </a>
   </header>

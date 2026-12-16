@@ -19,7 +19,8 @@ final class StipendBudgetController extends Controller
             'revision' => 'required|integer|min:0',
         ]);
         StudentRecordsSchema::budgets();
-        $back = redirect()->route('admin.dashboard', ['section' => 'finance', 'budget_year' => $data['budget_year']]);
+        $year = (int) $data['budget_year'];
+        $back = redirect()->route('admin.stipends.index', $year === today()->year ? [] : ['budgetYear' => $year]);
         try {
             $saved = DB::transaction(function () use ($data) {
                 $previous = DB::table('stipend_budget_revisions')->where('campus', StipendBudget::CAMPUS)
