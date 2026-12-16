@@ -17,8 +17,9 @@ $transitionMeta = [
 ];
 ?>
 <div class="admin-section admin-audition-calls hidden flex-col gap-6" data-section="audition-calls">
-      <?php if ($m=flash_get('success')): ?><div class="flex items-center gap-2 p-3.5 rounded-xl text-sm border" style="background:#F0FDF4;color:#15803D;border-color:#DCFCE7;"><i data-lucide="check-circle" class="w-4 h-4"></i><?= e($m) ?></div><?php endif; ?>
-      <?php if ($m=flash_get('error')): ?><div class="flex items-center gap-2 p-3.5 rounded-xl text-sm border" style="background:#FEF2F2;color:#B91C1C;border-color:#FEE2E2;"><i data-lucide="alert-circle" class="w-4 h-4"></i><?= e($m) ?></div><?php endif; ?>
+      @unless (request()->routeIs('admin.stipends.*'))
+        @include('partials.admin_action_feedback')
+      @endunless
       <section class="admin-page-hero">
         <div class="admin-page-hero-copy"><span class="admin-page-hero-icon"><i data-lucide="calendar-search"></i></span><div><span class="admin-page-eyebrow">Recruitment operations</span><h2>Audition calls and evaluation pipeline</h2><p>Create private drafts, document approval and publication, assign authorized evaluators, and preserve every controlled status transition.</p></div></div>
         <div class="admin-page-hero-side"><i data-lucide="list-checks"></i><span><strong><?= count($calls) ?> audition call<?= count($calls) === 1 ? '' : 's' ?></strong><?= $publishedCount ?> published · <?= $acceptingCount ?> accepting applications now</span></div>

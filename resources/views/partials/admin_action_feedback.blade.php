@@ -1,0 +1,2 @@
+<?php if ($m=flash_get('success')): ?><div role="status" class="flex items-center gap-2 p-3.5 rounded-xl text-sm border" style="background:#F0FDF4;color:#15803D;border-color:#DCFCE7;"><i data-lucide="check-circle" class="w-4 h-4"></i><?= e($m) ?></div><?php endif; ?>
+<?php if ($m=flash_get('error')): ?><div role="alert" class="flex items-center gap-2 p-3.5 rounded-xl text-sm border" style="background:#FEF2F2;color:#B91C1C;border-color:#FEE2E2;"><i data-lucide="alert-circle" class="w-4 h-4"></i><?= e($m) ?></div><?php endif; ?>

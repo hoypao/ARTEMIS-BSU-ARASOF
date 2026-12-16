@@ -433,6 +433,17 @@ class FinanceAndExcuseWorkflowTest extends TestCase
             'activity_type' => 'Training', 'hours_whole' => 2, 'minutes_rendered' => 30,
             'evidence_reference' => 'STIPEND-DTR-' . uniqid(),
         ])->assertSessionHas('flash.success');
+        $feedback = $this->post('/admin/finance/stipend-disbursements', [
+            'application_id' => $applicationId, 'next_status' => 'OCA Verified',
+        ])->assertRedirect('/admin/student-stipends');
+        $page = $this->get($feedback->headers->get('Location'))->assertOk()->getContent();
+        $document = new \DOMDocument();
+        $document->loadHTML($page, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $alerts = (new \DOMXPath($document))->query('//*[@data-section="finance"]//*[@role="alert"]');
+        $this->assertCount(1, $alerts);
+        $this->assertStringContainsString('OCA decision reference', $alerts->item(0)->textContent);
+        $this->assertDatabaseHas('stipend_disbursements', ['application_id' => $applicationId, 'status' => 'Evidence Review']);
+
         $this->post('/admin/finance/stipend-disbursements', [
             'application_id' => $applicationId, 'next_status' => 'OCA Verified',
             'committee_reference' => 'COMMITTEE-' . uniqid(), 'authority_reference' => 'AUTH-' . uniqid(),

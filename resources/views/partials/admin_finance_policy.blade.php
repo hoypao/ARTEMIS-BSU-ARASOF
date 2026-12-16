@@ -1,3 +1,6 @@
+@if (request()->routeIs('admin.stipends.*'))
+  @include('partials.admin_action_feedback')
+@endif
 <section class="admin-page-hero finance-hero">
   <div class="admin-page-hero-copy"><span class="admin-page-hero-icon"><i data-lucide="wallet-cards"></i></span><div><span class="admin-page-eyebrow">Student artist benefit</span><h2>Student stipends</h2><p>Verify eligible activity hours, compute the allowance, and preserve release references.</p></div></div>
   <div class="admin-page-hero-side"><i data-lucide="shield-check"></i><span><strong>This is an allowance, not a student payment</strong>ARTEMIS calculates only from OCA-verified participation.</span></div>
@@ -96,13 +99,44 @@
             <a class="finance-file-link" href="{{ route('admin.dashboard', ['section' => 'applications']) }}">Open Applications</a>
           @endif
           @if ($stipendStatus === 'Evidence Review' && $application['review_note'])<p class="finance-reference">{{ $application['review_note'] }}</p>@endif
-          <?php if ($stipendNext): ?><form method="POST" action="<?= e(route('admin.finance.stipend-disbursements')) ?>" class="finance-claim-form"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="application_id" value="<?= (int) $application['application_id'] ?>"><select name="next_status" required><option value="">Next state...</option><?php foreach ($stipendNext as $next): ?><option><?= e($next) ?></option><?php endforeach; ?></select><input name="committee_reference" value="<?= e($application['committee_reference'] ?? '') ?>" placeholder="OCA evaluation reference"><input name="authority_reference" value="<?= e($application['authority_reference'] ?? '') ?>" placeholder="OCA decision reference"><input name="payment_reference" placeholder="Payment reference"><input type="date" name="payment_date"><input name="review_note" placeholder="Review note"><button type="submit"><i data-lucide="arrow-right"></i> Record state</button></form><?php elseif ($application['payment_reference']): ?><p class="finance-reference"><i data-lucide="badge-check"></i> Released: <?= e($application['payment_reference']) ?> &middot; <?= e(format_date($application['payment_date'])) ?></p><?php endif; ?></article>
+          <?php if ($stipendNext): ?>
+            <form method="POST" action="{{ route('admin.finance.stipend-disbursements') }}" class="finance-claim-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="application_id" value="{{ $application['application_id'] }}">
+              <select name="next_status" aria-label="Next state" required>
+                <option value="">Next state...</option>
+                @foreach ($stipendNext as $next)
+                  <option>{{ $next }}</option>
+                @endforeach
+              </select>
+              <input name="committee_reference" value="{{ $application['committee_reference'] ?? '' }}" aria-label="OCA evaluation reference" placeholder="OCA evaluation reference">
+              <input name="authority_reference" value="{{ $application['authority_reference'] ?? '' }}" aria-label="OCA decision reference" placeholder="OCA decision reference">
+              <input name="payment_reference" aria-label="Payment reference" placeholder="Payment reference">
+              <input type="date" name="payment_date" aria-label="Payment date" max="{{ today()->toDateString() }}">
+              <input name="review_note" aria-label="Review note" placeholder="Review note">
+              <button type="submit"><i data-lucide="arrow-right"></i> Record state</button>
+            </form>
+          <?php elseif ($application['payment_reference']): ?><p class="finance-reference"><i data-lucide="badge-check"></i> Released: <?= e($application['payment_reference']) ?> &middot; <?= e(format_date($application['payment_date'])) ?></p><?php endif; ?></article>
     <?php endforeach; ?>
   </div>
 </section>
 
 <script>
 (function () {
+  document.querySelectorAll('#stipendApplications .finance-claim-form').forEach(function (stateForm) {
+    var fields = stateForm.elements;
+    function updateRequiredFields() {
+      var next = fields.next_status.value;
+      fields.committee_reference.required = next === 'OCA Verified';
+      fields.authority_reference.required = next === 'OCA Verified';
+      fields.payment_reference.required = next === 'Released';
+      fields.payment_date.required = next === 'Released';
+      fields.review_note.required = next === 'Returned';
+    }
+    fields.next_status.addEventListener('change', updateRequiredFields);
+    updateRequiredFields();
+  });
+
   var form = document.querySelector('.finance-stipend-form');
   if (!form) return;
   var hours = document.getElementById('stipendHoursWhole');
