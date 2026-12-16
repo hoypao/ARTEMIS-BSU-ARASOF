@@ -193,12 +193,12 @@
   });
 
   var reportsDialog = document.querySelector('#stipendAttendanceQueue[data-reopen-dialog]');
-  if (reportsDialog) requestAnimationFrame(function () {
+  if (reportsDialog) document.addEventListener('DOMContentLoaded', function () {
     if (workspace.getClientRects().length) {
       workspace.querySelector('[data-stipend-dialog="stipendAttendanceQueue"]').focus({preventScroll: true});
       reportsDialog.showModal();
     }
-  });
+  }, {once: true});
 
   document.querySelectorAll('#stipendApplications .finance-claim-form').forEach(function (stateForm) {
     var fields = stateForm.elements;
