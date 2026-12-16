@@ -79,7 +79,7 @@ def face_quality(face, clarity):
         return 0.0
     displacement = abs(float((nose - (eye_a + eye_b) / 2) @ axis) / axis_length_squared)
     frontal = max(0.0, 1.0 - 2.0 * displacement)
-    return frontal * min(face[2:4]) * min(clarity, 96.0) / 96.0
+    return frontal * float(min(face[2:4])) * min(clarity, 96.0) / 96.0
 
 
 def resize(frame):
@@ -202,9 +202,10 @@ def process(video, photo, runtime, start):
         with mp.tasks.vision.PoseLandmarker.create_from_options(options) as poses:
             for center_time in sample_times(start, duration):
                 primary = []
-                center_frame = None
+                window = []
                 for offset in (-0.18, 0, 0.18):
-                    capture.set(cv2.CAP_PROP_POS_MSEC, (center_time + offset) * 1000)
+                    timestamp = center_time + offset
+                    capture.set(cv2.CAP_PROP_POS_MSEC, timestamp * 1000)
                     ok, frame = capture.read()
                     if not ok:
                         break
@@ -214,21 +215,31 @@ def process(video, photo, runtime, start):
                     if selected is None:
                         break
                     primary.append(selected)
-                    if offset == 0:
-                        # Use source pixels for small faces, with bounded model input.
-                        scale = min(1., 1440 / max(frame.shape[:2]))
-                        center_frame = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame
+                    # Retain source detail for small faces without keeping 4K frames in memory.
+                    scale = min(1., 1440 / max(frame.shape[:2]))
+                    if scale < 1:
+                        frame = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+                    window.append((timestamp, frame, selected[2]))
                 if len(primary) != 3 or any(np.linalg.norm(row[1] - primary[1][1]) > 0.20 for row in primary):
                     continue
-                motion = max(
+                moving_joints = (
                     np.hypot(primary[0][2][i].x - primary[2][2][i].x, primary[0][2][i].y - primary[2][2][i].y)
                     for i in (11, 12, 15, 16, 23, 24, 27, 28)
+                    if all(row[2][i].visibility >= 0.55 for row in primary)
                 )
+                motion = max(moving_joints, default=0.0)
                 if motion < 0.018:
                     continue
-                quality = models.performer(center_frame, primary[1][2])
-                if quality is not None:
-                    candidates.append((center_time, *quality))
+                # A turn or blur at the center can hide a clear view of the same
+                # dancer a fraction of a second away. Keep one sample from the
+                # three-frame window, selected without comparing to the reference.
+                views = []
+                for timestamp, frame, marks in window:
+                    quality = models.performer(frame, marks)
+                    if quality is not None:
+                        views.append((timestamp, *quality))
+                if views:
+                    candidates.append(max(views, key=lambda view: view[1]))
         return compare_orientations(models, reference_vectors, candidates)
     finally:
         capture.release()

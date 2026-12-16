@@ -30,6 +30,7 @@ final class AuditionWorkerController extends Controller
             'application' => ['required', 'string', 'max:64'],
             'performer_only' => ['sometimes', 'boolean'],
             'performer_recheck' => ['sometimes', 'boolean'],
+            'performer_identity_ready' => ['sometimes', 'boolean'],
         ]);
         $code = $options['application'];
         $row = $this->videos()->where('a.application_code', $code)->first();
@@ -55,7 +56,9 @@ final class AuditionWorkerController extends Controller
                 'previous_performer_result' => $previous,
             ]);
         }
-        return $this->assign($request, $row, $existing, $digest, ['preview' => true]);
+        return $this->assign($request, $row, $existing, $digest, [
+            'preview' => true, 'expires' => time() + 1200,
+        ]);
     }
 
     /** OCA can retry an unsuccessful run only against the same active submission. */
@@ -137,9 +140,12 @@ final class AuditionWorkerController extends Controller
     private function assign(Request $request, object $row, array $existing, string $digest, array $reservation): Response
     {
         $lease = bin2hex(random_bytes(16));
-        $reference = empty($reservation['preview']) && $request->boolean('performer_identity_ready')
-            ? $this->identityReference($row, $existing) : null;
-        $referenceDigest = $reservation['performer_reference'] ?? $reference['digest'] ?? null;
+        $consentedPreview = ($existing['submittedSha256'] ?? null) === $digest
+            && PerformerIdentityCheck::studentRequested($existing);
+        $checkIdentity = $request->boolean('performer_identity_ready')
+            && (empty($reservation['preview']) || $consentedPreview);
+        $referenceDigest = $reservation['performer_reference']
+            ?? ($checkIdentity ? ($this->identityReference($row, $existing)['digest'] ?? null) : null);
         $request->session()->put('audition_worker', $reservation + [
             'lease' => $lease, 'application' => (int) $row->application_id,
             'revision' => (int) $row->audition_video_revision,
@@ -165,11 +171,15 @@ final class AuditionWorkerController extends Controller
         abort_unless(is_string($lease['lease'] ?? null) && hash_equals($lease['lease'], $token)
             && !empty($lease['performer_reference']), 404);
         $performerOnly = !empty($lease['performer_only']);
-        abort_if($performerOnly && ($lease['expires'] ?? 0) < time(), 404);
-        $query = $performerOnly ? $this->identityOnlyVideo($lease) : $this->pending($lease['application'], $lease['revision']);
+        $preview = !empty($lease['preview']);
+        $existingSubmission = $performerOnly || $preview;
+        abort_if($existingSubmission && ($lease['expires'] ?? 0) < time(), 404);
+        $query = $existingSubmission ? $this->identityOnlyVideo($lease) : $this->pending($lease['application'], $lease['revision']);
         $row = $query->where('d.document_id', $lease['document'])->first();
         abort_unless($row, 404);
         $findings = json_decode($row->video_findings, true, flags: JSON_THROW_ON_ERROR);
+        abort_if($preview && (!PerformerIdentityCheck::studentRequested($findings)
+            || ($findings['submittedSha256'] ?? null) !== $lease['digest']), 404);
         $reference = $performerOnly
             ? $this->approvedPerformerReference($row, $findings, isset($lease['previous_performer_result']))
             : $this->identityReference($row, $findings);
@@ -321,8 +331,18 @@ final class AuditionWorkerController extends Controller
                 ->where('d.document_id', $lease['document'])->first();
             abort_unless($row && (int) $row->audition_video_revision === $lease['revision'] && isset($data['findings']), 409);
             $existing = json_decode($row->video_findings, true, flags: JSON_THROW_ON_ERROR);
+            $identity = null;
+            if (!empty($lease['performer_reference'])) {
+                abort_unless(($lease['expires'] ?? 0) >= time()
+                    && ($existing['submittedSha256'] ?? null) === $lease['digest']
+                    && PerformerIdentityCheck::studentRequested($existing), 409);
+                $reference = $this->identityReference($row, $existing);
+                abort_unless($reference && hash_equals($lease['performer_reference'], $reference['digest']), 409);
+                $identity = PerformerIdentityCheck::normalize($data['performer_identity'] ?? null);
+            }
             [$preview] = $this->reviewResult($existing, $data['findings'], (float) $row->video_duration_seconds);
-            return $this->receipt($preview);
+            $request->session()->forget('audition_worker');
+            return $this->receipt($preview, $identity);
         }
 
         return DB::transaction(function () use ($lease, $data) {
@@ -374,12 +394,14 @@ final class AuditionWorkerController extends Controller
         });
     }
 
-    private function receipt(array $findings): Response
+    private function receipt(array $findings, ?array $identity = null): Response
     {
-        return response()->json([
+        $receipt = [
             'status' => $findings['aiScoringStatus'], 'score' => $findings['aiScore'],
             'criteria' => $findings['rubricScores'],
-        ])->header('Cache-Control', 'private, no-store');
+        ];
+        if ($identity !== null) $receipt['performer_identity'] = $identity;
+        return response()->json($receipt)->header('Cache-Control', 'private, no-store');
     }
 
     private function requireActiveAdmin(): void

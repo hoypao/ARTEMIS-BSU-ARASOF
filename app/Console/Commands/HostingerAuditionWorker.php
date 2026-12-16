@@ -12,6 +12,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 /** Pull private videos over HTTPS. No inbound laptop port or remote database access. */
@@ -75,12 +76,16 @@ final class HostingerAuditionWorker extends Command
                 return self::SUCCESS;
             }
             $this->login();
+            $this->checkDecoder();
             if ($this->option('verify-files')) {
                 $this->verifyFiles();
             }
             if ($preview !== null) {
                 $this->checkModel();
-                $task = $this->post('preview', ['application' => trim($preview)])->json();
+                $task = $this->post('preview', [
+                    'application' => trim($preview),
+                    'performer_identity_ready' => app(PerformerIdentityCheck::class)->available(),
+                ])->json();
                 if (($task['preview'] ?? null) !== true) {
                     throw new RuntimeException('The portal did not confirm read-only preview mode.');
                 }
@@ -162,6 +167,16 @@ final class HostingerAuditionWorker extends Command
             unset($response);
         }
         $this->status('Identical hosted files: '.$matches.'/'.count($files));
+    }
+
+    private function checkDecoder(): void
+    {
+        $ffmpeg = config('artemis.audition_intelligence.ffmpeg_path') ?: 'ffmpeg';
+        try {
+            (new Process([$ffmpeg, '-version'], timeout: 10))->mustRun();
+        } catch (Throwable $error) {
+            throw new RuntimeException('FFmpeg is unavailable. Check the local decoder before starting the scoring worker.', previous: $error);
+        }
     }
 
     private function checkModel(): void
@@ -357,6 +372,12 @@ final class HostingerAuditionWorker extends Command
         if (is_array($scores) && ($scores != ($findings['rubricScores'] ?? []) || $saved->json('score') != $findings['aiScore'])) {
             throw new RuntimeException('The portal and laptop scores differ. Check their scoring versions.');
         }
+        if ($preview && $identity !== null) {
+            if ($saved->json('performer_identity') !== $identity) {
+                throw new RuntimeException('The portal did not confirm the preview face result.');
+            }
+            $this->reportPerformerCheck($identity);
+        }
         $this->status(($preview ? 'Preview only. ' : 'Online review. ').$saved->json('status')
             .(is_array($scores) ? ' | '.count($scores).'/5 criteria | '.($saved->json('score') ?? 'No total') : ''));
         foreach ($scores ?? [] as $name => $score) {
@@ -390,7 +411,12 @@ final class HostingerAuditionWorker extends Command
         if (PerformerIdentityCheck::normalize($receipt) !== $identity) {
             throw new RuntimeException('The portal did not confirm the face comparison result.');
         }
-        $this->status("Performer check | {$receipt['status']} | {$receipt['reason']} | {$receipt['samples']} usable frames");
+        $this->reportPerformerCheck($receipt);
+    }
+
+    private function reportPerformerCheck(array $result): void
+    {
+        $this->status("Performer check | {$result['status']} | {$result['reason']} | {$result['samples']} usable frames");
     }
 
     private function checkPerformer(array $task, string $video): array

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 /**
@@ -308,7 +309,7 @@ final class AuditionIntelligenceService
         foreach ($samplePaths as $index => $framePath) {
             if ($framePath === null) continue;
             $bytes = is_string($framePath) && is_file($framePath) ? @file_get_contents($framePath) : false;
-            if ($bytes === false || $bytes === '') return null;
+            if ($bytes === false || $bytes === '') continue;
             $fingerprint = hash('sha256', $bytes);
             if (isset($seenFrames[$fingerprint])) continue;
             $seenFrames[$fingerprint] = true;
@@ -455,7 +456,7 @@ final class AuditionIntelligenceService
         if (!@mkdir($temporaryDirectory, 0700, true) && !is_dir($temporaryDirectory)) return null;
 
         try {
-            $performanceDuration = $duration - $performanceStart;
+            $performanceDuration = min($duration - $performanceStart, (float) DanceRhythmEvidence::MAX_SECONDS);
             $frames = $this->extractDanceFrames($path, $performanceDuration, $temporaryDirectory, $performanceStart);
             return $this->scoreDanceFrames($frames, $performanceDuration, $performanceStart);
         } finally {
@@ -473,7 +474,7 @@ final class AuditionIntelligenceService
         $rate = number_format(1 / $spacing, 4, '.', '');
         $filter = 'fps='.$rate.',scale=256:256:force_original_aspect_ratio=decrease:force_divisible_by=2,tile=3x1:nb_frames=3'
             .',signalstats,metadata=mode=print:key=lavfi.signalstats.YHIGH:file=-';
-        $frames = [];
+        $frames = array_fill(0, $frameCount, null);
         try {
             for ($i = 0; $i < $frameCount; $i++) {
                 $output = $temporaryDirectory.DIRECTORY_SEPARATOR."frame-$i.jpg";
@@ -481,13 +482,17 @@ final class AuditionIntelligenceService
                 $at = number_format($sampleStart, 3, '.', '');
                 $process = new Process([$ffmpeg, '-nostdin', '-v', 'error', '-ss', $at, '-i', $path,
                     '-vf', $filter, '-frames:v', '1', $output]);
-                $process->setTimeout(20);
-                $process->run();
-                if (!$process->isSuccessful() || !is_file($output)) return [];
-                // Skip nearly black samples while retaining their positions on the timeline.
+                try {
+                    $process->setTimeout(20)->run();
+                } catch (ProcessTimedOutException) {
+                    continue;
+                }
+                if (!$process->isSuccessful() || !is_file($output)) continue;
+
+                // Missing and nearly black samples leave their timeline slots empty.
                 $lowVisibility = preg_match('/lavfi\.signalstats\.YHIGH=(\d+)/', $process->getOutput(), $luminance)
                     && (int) $luminance[1] <= 35;
-                $frames[] = $lowVisibility ? null : $output;
+                if (!$lowVisibility) $frames[$i] = $output;
             }
         } catch (\Throwable) {
             return [];

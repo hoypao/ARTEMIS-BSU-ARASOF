@@ -15,7 +15,7 @@ final class DanceRhythmEvidence
     ];
 
     private const SAMPLES_PER_SECOND = 20;
-    private const MAX_SECONDS = 120;
+    public const MAX_SECONDS = 120;
     private const WIDTH = 60;
     private const HEIGHT = 80;
 
@@ -32,7 +32,7 @@ final class DanceRhythmEvidence
 
         // Analyze the interval covered by supported visual evidence, excluding setup and outro.
         $start = max(0, $verifiedStart ?? min($times));
-        $end = min(max($times), $duration, self::MAX_SECONDS);
+        $end = min(max($times), $duration, ($verifiedStart ?? 0) + self::MAX_SECONDS);
         if ($end - $start < 5) return $this->unavailable('The verified dance interval is too short for beat comparison.');
         $startTick = (int) ceil($start * self::SAMPLES_PER_SECOND);
         $endTick = (int) floor($end * self::SAMPLES_PER_SECOND);

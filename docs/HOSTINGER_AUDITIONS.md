@@ -9,7 +9,7 @@
 
 ## Checking a deployment
 
-Run these commands from the project folder in PowerShell. Enter the code of an existing, consented dance application. Preview exits after that one video, even if you omit `--once`. It leaves the queue, stored AI ratings and trainer evaluations unchanged. The second command also compares hosted documents and profile photos to local files, which requires the local database.
+Run these commands from the project folder in PowerShell. Enter the code of an existing, consented dance application. Preview checks the five scoring criteria and reports the face result when the student opted in on that submission and the local face models are available. Preview leaves the stored assessment, trainer evaluations and queue unchanged. The second command also compares hosted documents and profile photos to local files, which requires the local database.
 
 ```powershell
 $code = Read-Host "Consented application code"

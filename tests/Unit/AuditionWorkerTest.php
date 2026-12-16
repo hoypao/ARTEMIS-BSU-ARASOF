@@ -159,6 +159,13 @@ class AuditionWorkerTest extends TestCase
         ])->assertJsonCount(5, 'criteria');
     }
 
+    public function test_a_scoring_preview_without_a_consented_reference_ignores_face_results(): void
+    {
+        $identity = ['status' => 'likely_match', 'reason' => 'consistent', 'samples' => 8];
+        $this->preview($this->evidence(), ['performer_identity' => $identity])
+            ->assertOk()->assertJsonCount(5, 'criteria')->assertJsonMissingPath('performer_identity');
+    }
+
     public function test_older_rhythm_evidence_cannot_fill_a_gap_in_the_new_run(): void
     {
         $result = $this->evidence();
@@ -249,7 +256,7 @@ class AuditionWorkerTest extends TestCase
         ]);
     }
 
-    private function preview(array $findings)
+    private function preview(array $findings, array $payload = [])
     {
         $this->sessionWithLease();
         $videos = Mockery::mock();
@@ -259,7 +266,7 @@ class AuditionWorkerTest extends TestCase
             'audition_video_revision' => 2, 'video_duration_seconds' => 10,
             'video_findings' => json_encode($this->evidence() + ['discipline' => 'Dance']),
         ]);
-        return $this->postJson(self::API.'complete', ['lease' => self::LEASE, 'findings' => $findings]);
+        return $this->postJson(self::API.'complete', ['lease' => self::LEASE, 'findings' => $findings] + $payload);
     }
 
     private function evidence(): array

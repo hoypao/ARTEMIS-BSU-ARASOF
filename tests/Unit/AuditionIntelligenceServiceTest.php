@@ -184,7 +184,7 @@ class AuditionIntelligenceServiceTest extends TestCase
             $this->assertEmpty($dark['rubricScores'] ?? []);
             Http::assertNothingSent();
 
-            $result = $service->scoreDanceFrames([$frame, $frame, $second, $third], 24.17, 1.90);
+            $result = $service->scoreDanceFrames([$frame, $frame.'.missing', $second, $third], 24.17, 1.90);
             $this->assertNotNull($result);
             $this->assertNull($result['score']);
             $this->assertSame(['technique' => 11.0, 'coordination' => 13.0, 'stage_presence' => 13.0], $result['rubricScores']);
