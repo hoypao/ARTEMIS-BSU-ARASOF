@@ -2756,12 +2756,12 @@ function renderPerformerIdentity(app, auditionVideo, drivePreview) {
 
   var identity = intelligence.performerIdentity;
   var enabled = @json(\App\Services\PerformerIdentityCheck::offersStudentOptIn());
-  var labels = {likely_match: 'Likely match', possible_mismatch: 'Possible mismatch', unable: 'Needs OCA review', pending: 'Awaiting check'};
+  var labels = {likely_match: 'Match', possible_mismatch: 'Mismatch', unable: 'Needs OCA review', pending: 'Awaiting check'};
   var reasons = {
     consistent: 'The dancer’s face is similar to the existing profile photo.',
     different: 'The dancer’s face may differ from the profile photo. OCA can review the video and photo.',
     insufficient_frames: 'Too few clear views of the dancer’s face.',
-    mixed_evidence: 'The usable frames did not provide enough evidence for either a likely match or a possible mismatch. Review the reference photo and the original video.',
+    mixed_evidence: 'The comparison gave mixed results across the usable frames. Review the reference photo and the original video.',
     reference_unclear: 'The existing photo does not show one clear face.',
     reference_changed: 'The photo used at submission is unavailable. OCA can review manually.',
     worker_unavailable: 'The automatic check could not run.',

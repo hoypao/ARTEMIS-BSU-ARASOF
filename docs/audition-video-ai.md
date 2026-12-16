@@ -84,7 +84,7 @@ The direct-upload control appears when the deployment has a configured client ID
 
 ## Optional performer identity check
 
-A dance applicant can opt in to using the photo already uploaded to their account. The worker compares the face of the foreground dancer across several moving samples. OCA sees Likely match, Possible mismatch or Unable to verify. Group scenes, unclear footage and insufficient evidence may require manual verification. The result does not set the dance score, recommendation or admission decision.
+A dance applicant can opt in to using the photo already uploaded to their account. The worker compares the face of the foreground dancer across several moving samples. OCA sees **Match**, **Mismatch**, or **Needs OCA review** when the check finishes. Group scenes, unclear footage and insufficient evidence may require manual verification. The result does not set the dance score, recommendation or admission decision.
 
 OCA can locate Performer identity under the audition’s AI assessment. When processing is disabled it shows Check inactive. A mismatch is an advisory flag for OCA review. The existing photo remains the reference.
 
