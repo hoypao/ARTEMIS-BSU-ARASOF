@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\GraduationRegistry;
+use App\Services\StipendBudget;
 use App\Services\TrainingAttendance;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -20,15 +21,36 @@ class LivePanelTest extends TestCase
         }
     }
 
-    public function test_overview_prioritizes_approved_rate_including_zero(): void
+    public function test_stipend_views_show_actual_expenses_and_approved_budget_metric(): void
     {
-        $budget = ['year' => 2026, 'rate' => null, 'manualEstimate' => ['rate' => 8.33]];
-        $render = fn ($data) => view('partials.overview_stipend', ['budget' => $data])->render();
-        $this->assertStringContainsString('8.33%', $render($budget));
-        $this->assertStringContainsString('Approved allocation pending', $render($budget));
-        $this->assertStringContainsString('0.00%', $render(['rate' => 0] + $budget));
-        $this->assertStringNotContainsString('estimate', $render(['rate' => 101] + $budget));
-        $this->assertStringContainsString('Not set', $render(['manualEstimate' => null] + $budget));
+        $budget = [
+            'year' => 2026, 'released' => 40000, 'pending' => 10000,
+            'current' => null, 'first' => 0, 'second' => 0,
+        ];
+        foreach (['partials.stipend_budget', 'partials.stipend_snapshot'] as $view) {
+            $withoutAllocation = view($view, ['allocation' => null] + $budget + StipendBudget::amounts(null, 40000, 10000))->render();
+            $this->assertStringContainsString('Not available', $withoutAllocation);
+            $this->assertStringContainsString('Not set', $withoutAllocation);
+
+            $allocation = 250000;
+            $html = view($view, ['allocation' => $allocation] + $budget + StipendBudget::amounts($allocation, 40000, 10000))->render();
+            $this->assertStringContainsString('Actual expenses', $html);
+            $this->assertStringContainsString('Budget allocation', $html);
+            $this->assertStringContainsString('Utilization rate', $html);
+            $this->assertStringContainsString('₱400.00', $html);
+            $this->assertStringContainsString('₱2,500.00', $html);
+            $this->assertStringContainsString('16.00%', $html);
+            $this->assertStringNotContainsString('Manual estimate', $html);
+            $this->assertStringNotContainsString('Documented releases', $html);
+            $this->assertStringNotContainsString('Estimated remaining balance', $html);
+        }
+
+        $renderOverview = fn ($rate) => view('partials.overview_stipend', [
+            'budget' => ['year' => 2026, 'rate' => $rate],
+        ])->render();
+        $this->assertStringContainsString('Approved allocation pending', $renderOverview(null));
+        $this->assertStringContainsString('Not available', $renderOverview(null));
+        $this->assertStringContainsString('0.00%', $renderOverview(0));
     }
 
     public function test_closed_roster_keeps_missed_scans_separate_from_absences(): void

@@ -2,7 +2,7 @@
 <section class="ar-panel ar-box" id="stipendBudget" aria-labelledby="budgetTitle">
   <header class="ar-head">
     <div><small>ARASOF–Nasugbu · January to December {{ $year }}</small>
-      <h2 id="budgetTitle">Stipend budget</h2><p>Only released payments with a date and reference count toward utilization.</p></div>
+      <h2 id="budgetTitle">Stipend budget</h2><p>Actual expenses include released stipends with a payment date and reference.</p></div>
     <form method="get" action="{{ route('admin.dashboard') }}" class="ar-actions">
       <input type="hidden" name="section" value="finance">
       <label class="ar-year">Budget year<input name="budget_year" value="{{ $year }}" min="2000" max="{{ today()->year + 1 }}" type="number" required></label>
@@ -12,54 +12,30 @@
   @if (session('budget_success') || session('budget_error'))
     <div class="ar-note {{ session('budget_error') ? 'bad' : 'good' }}" role="status">{{ session('budget_success') ?? session('budget_error') }}</div>
   @endif
-  @if ($manualEstimate ?? null)
-    <section class="ar-inset ar-stack" aria-labelledby="stipendEstimateTitle">
-      <div class="ar-head">
-        <div>
-          <h3 id="stipendEstimateTitle">{{ $year }} stipend estimate</h3>
-          <p>{{ $manualEstimate['source'] }} · Annual stipend scholarship estimates across five programs</p>
-        </div>
-        <span class="ar-pill neutral">Planning only</span>
-      </div>
-      <div class="ar-stats ar-budget-values">
-        <div><span>Manual estimate</span><strong>{{ $peso($manualEstimate['allocation']) }}</strong></div>
-        <div><span>Estimated utilization rate</span><strong>{{ number_format($manualEstimate['rate'], 2) }}%</strong></div>
-        <div><span>Estimated remaining balance</span><strong>{{ $peso($manualEstimate['remaining']) }}</strong></div>
-      </div>
-      <p>Calculated using {{ $peso($released) }} in documented releases for {{ $year }}. Approved allocation is recorded separately below.</p>
-    </section>
-  @endif
+  <div class="ar-inset ar-stack">
+    <div class="ar-stats ar-budget-values">
+      <div><span>Actual expenses</span><strong>{{ $peso($released) }}</strong></div>
+      <div><span>Budget allocation</span><strong>{{ $peso($allocation) }}</strong></div>
+      <div><span>Utilization rate</span><strong>{{ $rate === null ? 'Not available' : number_format($rate, 2).'%' }}</strong></div>
+    </div>
+    <p>Actual expenses ÷ Budget allocation × 100</p>
+    @if ($rate === null)
+      <div class="ar-note">Set the approved annual allocation to calculate utilization.</div>
+    @else
+      <div class="ar-track" aria-hidden="true"><span style="width: {{ min(100, max(0, $rate)) }}%"></span></div>
+    @endif
+    @if ($remaining < 0)
+      <div class="ar-note bad">Actual expenses exceed the budget allocation by {{ $peso(-$remaining) }}.</div>
+    @elseif ($afterPending < 0)
+      <div class="ar-note bad">Pending payments would exceed the budget allocation by {{ $peso(-$afterPending) }}.</div>
+    @endif
+  </div>
   <div class="ar-columns">
     <div class="ar-stack">
-      <div class="ar-inset ar-stack">
-        <div class="ar-head">
-          <div><h3>Budget utilization rate</h3><p>{{ $allocation ? $peso($released).' released ÷ '.$peso($allocation).' approved × 100' : 'Enter the approved annual allocation to calculate the rate.' }}</p></div>
-          <strong class="ar-rate">{{ $rate === null ? 'Not set' : number_format($rate, 2).'%' }}</strong>
-        </div>
-        <div class="ar-track"><span style="width: {{ min(100, $rate ?? 0) }}%"></span></div>
-        <div class="ar-stats">
-          <div><span>Released</span><strong>{{ $peso($released) }}</strong></div>
-          <div><span>Remaining</span><strong>{{ $peso($remaining) }}</strong></div>
-          <div><span>For release</span><strong>{{ $peso($pending) }}</strong></div>
-        </div>
-        @if ($afterPending !== null)
-          <div class="ar-note {{ $afterPending < 0 ? 'bad' : 'good' }}">
-            @if ($remaining < 0) Released payments exceed the allocation by {{ $peso(-$remaining) }}.
-            @elseif ($afterPending < 0) Pending payments exceed the balance by {{ $peso(-$afterPending) }}.
-            @else Projected balance after pending payments <strong>{{ $peso($afterPending) }}</strong>
-            @endif
-          </div>
-        @endif
-        <p>For release includes unpaid records verified in {{ $year }} and marked For Release. Payment date determines the year charged.</p>
+      <div class="ar-line">
+        <div><strong>For release</strong><p>Unpaid stipends verified in {{ $year }}.</p></div>
+        <strong>{{ $peso($pending) }}</strong>
       </div>
-      <details class="ar-disclosure">
-        <summary>Documented releases · {{ $payments->count() }}</summary>
-        @forelse ($payments as $payment)
-          <div class="ar-line"><div><strong>{{ $payment->application_code }}</strong><p>{{ format_date($payment->payment_date) }} · {{ $payment->payment_reference }}</p></div><strong>₱{{ number_format($payment->computed_amount, 2) }}</strong></div>
-        @empty
-          <p>No documented releases for {{ $year }}.</p>
-        @endforelse
-      </details>
       <div class="ar-line">
         <div><small>QEO · Unique recipients per half-year</small><p>Each student counts once per period, even with multiple payments.</p></div>
         <div class="ar-actions"><span class="ar-pill neutral">Jan–Jun · {{ $first }}/20</span><span class="ar-pill neutral">Jul–Dec · {{ $second }}/20</span></div>

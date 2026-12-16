@@ -1,9 +1,4 @@
-@php
-  $formatPesos = static fn (int $centavos) => ($centavos < 0 ? '−' : '').'₱'.number_format(abs($centavos) / 100, 2);
-  $usesEstimate = $rate === null && isset($manualEstimate);
-  $displayRate = $usesEstimate ? $manualEstimate['rate'] : $rate;
-  $displayBalance = $usesEstimate ? $manualEstimate['remaining'] : $remaining;
-@endphp
+@php($formatPesos = static fn (int $centavos) => '₱'.number_format($centavos / 100, 2))
 <section class="qeo-metric-section qeo-stipend-summary" aria-labelledby="stipendSnapshotTitle">
   <header class="qeo-section-heading">
     <div class="qeo-objective-identity">
@@ -18,25 +13,18 @@
     </a>
   </header>
 
-  @if ($displayRate !== null)
-    <dl class="qeo-stipend-metrics">
-      <div><dt>{{ $usesEstimate ? 'Manual estimate' : 'Approved allocation' }}</dt><dd>{{ $formatPesos($usesEstimate ? $manualEstimate['allocation'] : $allocation) }}</dd></div>
-      <div><dt>Documented releases</dt><dd>{{ $formatPesos($released) }}</dd></div>
-      <div><dt>{{ $usesEstimate ? 'Estimated remaining balance' : 'Remaining balance' }}</dt><dd>{{ $formatPesos($displayBalance) }}</dd></div>
-      <div><dt>{{ $usesEstimate ? 'Estimated utilization' : 'Utilization rate' }}</dt><dd>{{ number_format($displayRate, 2) }}%</dd></div>
-    </dl>
-    @if ($usesEstimate)
-      <p class="qeo-stipend-note">
-        <span class="qeo-status is-warning">Planning only</span>
-        <span>{{ $manualEstimate['source'] }} · Approved campus allocation pending</span>
-      </p>
-    @elseif ($displayBalance < 0)
-      <p class="qeo-stipend-note"><span class="qeo-status is-critical">Over budget</span> Released payments exceed the allocation by {{ $formatPesos(-$displayBalance) }}.</p>
-    @endif
-  @else
+  <dl class="qeo-stipend-metrics">
+    <div><dt>Actual expenses</dt><dd>{{ $formatPesos($released) }}</dd></div>
+    <div><dt>Budget allocation</dt><dd>{{ $allocation === null ? 'Not set' : $formatPesos($allocation) }}</dd></div>
+    <div><dt>Utilization rate</dt><dd>{{ $rate === null ? 'Not available' : number_format($rate, 2).'%' }}</dd></div>
+  </dl>
+  @if ($rate === null)
     <p class="qeo-stipend-note">
       <span class="qeo-status is-awaiting">Allocation pending</span>
-      <span>{{ $formatPesos($released) }} in documented releases. Set the approved annual allocation in Finance to calculate utilization.</span>
+      <span>Set the approved annual allocation in Finance to calculate utilization.</span>
     </p>
+  @elseif ($remaining < 0)
+    <p class="qeo-stipend-note"><span class="qeo-status is-critical">Over budget</span> Actual expenses exceed the allocation by {{ $formatPesos(-$remaining) }}.</p>
   @endif
+  <p class="qeo-stipend-note">Actual expenses ÷ Budget allocation × 100</p>
 </section>
