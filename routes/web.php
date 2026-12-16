@@ -137,6 +137,7 @@ Route::middleware(['role:admin', 'throttle:30,1'])->prefix('admin/audition-worke
     Route::get('/review-performer-reference/{application}', [AuditionWorkerController::class, 'reviewPerformerReference'])
         ->whereNumber('application');
     Route::post('/complete', [AuditionWorkerController::class, 'complete']);
+    Route::post('/replace-performer-reference', [AuditionWorkerController::class, 'replacePerformerReference']);
     Route::post('/retry', [AuditionWorkerController::class, 'retry'])->name('admin.audition-worker.retry');
 });
 

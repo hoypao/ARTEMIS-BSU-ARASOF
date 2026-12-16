@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 use Symfony\Component\HttpFoundation\Response;
 
 /** The laptop uses an authenticated OCA session and the existing video queue. */
@@ -197,6 +199,79 @@ final class AuditionWorkerController extends Controller
         abort_unless($photo, 404);
 
         return response()->file($photo['path'], ['Cache-Control' => 'private, no-store']);
+    }
+
+    /** Apply an authorized alternate photo and its local check to the existing video only. */
+    public function replacePerformerReference(Request $request): Response
+    {
+        $this->requireActiveAdmin();
+        $data = $request->validate([
+            'lease' => ['required', 'string', 'size:32'],
+            'consent_confirmed' => ['accepted'],
+            'reference_photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'reference_sha256' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
+            'performer_identity' => ['required', 'array:status,reason,samples'],
+            'performer_identity.status' => ['required', 'in:likely_match,possible_mismatch,unable'],
+            'performer_identity.reason' => ['required', 'string', 'max:50'],
+            'performer_identity.samples' => ['required', 'integer', 'between:0,13'],
+        ]);
+        $lease = $request->session()->get('audition_worker');
+        abort_unless(!empty($lease['preview']) && ($lease['expires'] ?? 0) >= time()
+            && hash_equals($lease['lease'], $data['lease']), 409);
+        $photo = $request->file('reference_photo');
+        $digest = $data['reference_sha256'];
+        abort_unless(hash_equals($digest, (string) hash_file('sha256', $photo->getPathname())), 422);
+        $result = PerformerIdentityCheck::normalize([
+            ...$data['performer_identity'], 'samples' => (int) $data['performer_identity']['samples'],
+        ]);
+        abort_if(in_array($result['reason'], ['worker_unavailable', 'reference_changed'], true), 422);
+
+        $disk = Storage::disk('local');
+        $storedPath = null;
+        try {
+            DB::transaction(function () use ($lease, $photo, $digest, $result, $disk, &$storedPath) {
+                $row = $this->identityOnlyVideo($lease)->where('d.document_id', $lease['document'])
+                    ->where('a.current_stage', '<=', 3)
+                    ->whereIn('a.status', ['Pending', 'Under Review', 'Evaluation'])
+                    ->lockForUpdate()->first();
+                abort_unless($row, 409);
+                $revision = (int) $row->audition_video_revision;
+                $approved = config('artemis.audition_intelligence.approved_performer_reference_replacements', []);
+                $folder = PerformerIdentityCheck::referenceFolder($row->application_code, $revision);
+                abort_unless($folder && ($approved[$row->application_code] ?? null) === $revision, 403);
+
+                $findings = json_decode($row->video_findings, true, flags: JSON_THROW_ON_ERROR);
+                $video = resolve_artemis_document_path($row->file_path);
+                abort_unless(PerformerIdentityCheck::studentRequested($findings)
+                    && ($findings['performerIdentityConsentVideo'] ?? null) === $lease['digest']
+                    && empty($findings['performerIdentityReferencePath'])
+                    && ($findings['performerIdentity']['status'] ?? null) === 'unable'
+                    && ($findings['aiScoringStatus'] ?? null) !== 'Pending'
+                    && $video && hash_equals($lease['digest'], (string) hash_file('sha256', $video)), 409);
+                abort_if(hash_equals($findings['performerIdentityReference'], $digest), 422);
+
+                $storedPath = $disk->putFile($folder, $photo, 'private');
+                abort_unless(is_string($storedPath), 500);
+                $findings['performerIdentityOriginalReference'] = $findings['performerIdentityReference'];
+                $findings['performerIdentityReferencePath'] = $storedPath;
+                $findings['performerIdentityReference'] = $digest;
+                $findings['performerIdentity'] = $result;
+                $findings['performerIdentityReviewedAt'] = now()->toIso8601String();
+                $findings['performerIdentityReviewedBy'] = (int) current_user()['user_id'];
+                abort_unless(PerformerIdentityCheck::consentedPhoto(
+                    (int) $row->user_id, null, $findings, $row->application_code, $revision,
+                ), 422);
+
+                DB::table('audition_intelligence_assessments')->where('assessment_id', $row->assessment_id)
+                    ->update(['video_findings' => json_encode($findings, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+            });
+        } catch (Throwable $error) {
+            if (is_string($storedPath)) $disk->delete($storedPath);
+            throw $error;
+        }
+
+        $request->session()->forget('audition_worker');
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 
     private function identityReference(object $row, array $findings): ?array

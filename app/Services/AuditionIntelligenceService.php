@@ -81,6 +81,7 @@ final class AuditionIntelligenceService
         $safeFindings = $findings === null ? null : Arr::except($findings, [
             'performerIdentityReference', 'performerIdentityConsentVideo', 'performerIdentity',
             'performerIdentityReviewedAt', 'performerIdentityReviewedBy',
+            'performerIdentityReferencePath', 'performerIdentityOriginalReference',
         ]);
 
         return [

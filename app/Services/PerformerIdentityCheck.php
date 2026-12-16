@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -73,8 +74,13 @@ final class PerformerIdentityCheck
         if (!$storedPath || !preg_match('~\A'.preg_quote($prefix, '~').'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.(?:jpe?g|png|webp)\z~i', $storedPath)) {
             return null;
         }
-        $directory = realpath(public_path($prefix));
-        $path = realpath(public_path($storedPath));
+        return self::readPhoto(public_path($prefix), public_path($storedPath));
+    }
+
+    private static function readPhoto(string $directory, string $path): ?array
+    {
+        $directory = realpath($directory);
+        $path = realpath($path);
         if (!$directory || !$path || dirname($path) !== $directory || !is_file($path) || !is_readable($path)) {
             return null;
         }
@@ -95,8 +101,26 @@ final class PerformerIdentityCheck
             || ($findings['discipline'] ?? '') !== 'Dance' || !is_string($approvedDigest)) {
             return null;
         }
-        $photo = self::referencePhoto($userId, $path);
+        $privatePath = $findings['performerIdentityReferencePath'] ?? null;
+        if ($privatePath !== null) {
+            $folder = self::referenceFolder($applicationCode, $revision);
+            if (!$folder || !is_string($privatePath)
+                || !preg_match('~\A'.preg_quote($folder, '~').'/[A-Za-z0-9]{40}\.(?:jpe?g|png|webp)\z~i', $privatePath)) {
+                return null;
+            }
+
+            $disk = Storage::disk('local');
+            $photo = self::readPhoto($disk->path($folder), $disk->path($privatePath));
+        } else {
+            $photo = self::referencePhoto($userId, $path);
+        }
         return $photo && hash_equals($approvedDigest, $photo['digest']) ? $photo : null;
+    }
+
+    public static function referenceFolder(string $applicationCode, int $revision): ?string
+    {
+        return $revision > 0 && preg_match('/\AAPP-[A-Z0-9-]{1,60}\z/', $applicationCode)
+            ? "performer-references/{$applicationCode}/{$revision}" : null;
     }
 
     public static function reviewSummary(int $userId, ?string $path, ?array $findings, string $applicationCode = '', int $revision = 0): ?array

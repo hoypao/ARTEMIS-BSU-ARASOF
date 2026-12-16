@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Services\AuditionIntelligenceService;
 use App\Services\PerformerIdentityCheck;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
@@ -37,6 +38,8 @@ class PerformerIdentityCheckTest extends TestCase
                 'performerIdentityConsentVideo' => 'private-consent-hash',
                 'performerIdentity' => ['status' => 'pending'],
                 'performerIdentityReviewedBy' => 4,
+                'performerIdentityReferencePath' => 'performer-references/private',
+                'performerIdentityOriginalReference' => 'original-photo-hash',
             ],
         ];
         $review = AuditionIntelligenceService::ocaVideoReview($assessment, 'APP-2026-999', 12, 1, null);
@@ -46,6 +49,32 @@ class PerformerIdentityCheckTest extends TestCase
         $this->assertSame(['discipline' => 'Dance', 'aiScoringStatus' => 'Pending'], $review['videoFindings']);
         $this->assertSame([], $review['supportedScores']);
         $this->assertNull($review['performerIdentity']);
+    }
+
+    public function test_a_private_reference_is_bound_to_the_consented_video_and_revision(): void
+    {
+        config(['artemis.audition_intelligence.performer_identity_student_opt_in' => true]);
+        $disk = Storage::fake('local');
+        $path = 'performer-references/APP-2026-044/1/'.str_repeat('a', 40).'.png';
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jEccAAAAASUVORK5CYII=');
+        $disk->put($path, $png);
+        $findings = [
+            'discipline' => 'Dance',
+            'submittedSha256' => str_repeat('b', 64),
+            'performerIdentityConsentVideo' => str_repeat('b', 64),
+            'performerIdentityReferencePath' => $path,
+            'performerIdentityReference' => hash('sha256', $png),
+        ];
+
+        $this->assertSame($findings['performerIdentityReference'],
+            PerformerIdentityCheck::consentedPhoto(8, null, $findings, 'APP-2026-044', 1)['digest']);
+        $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, null, $findings, 'APP-2026-044', 2));
+        $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, null, $findings, 'APP-2026-043', 1));
+        $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, null,
+            array_replace($findings, ['submittedSha256' => str_repeat('c', 64)]), 'APP-2026-044', 1));
+
+        $disk->put($path, $png."\n");
+        $this->assertNull(PerformerIdentityCheck::consentedPhoto(8, null, $findings, 'APP-2026-044', 1));
     }
 
     public function test_a_shared_legacy_image_is_not_an_identity_reference(): void

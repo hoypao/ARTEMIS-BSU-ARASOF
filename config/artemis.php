@@ -48,6 +48,9 @@ return [
         // One existing video revision authorized for an identity-only review on this portal.
         'approved_performer_rechecks' => rtrim((string) env('APP_URL', ''), '/') === 'https://artemis-portal.online'
             ? ['APP-2026-042' => 1] : [],
+        // An approved, one-time reference replacement for this opted-in video.
+        'approved_performer_reference_replacements' => rtrim((string) env('APP_URL', ''), '/') === 'https://artemis-portal.online'
+            ? ['APP-2026-044' => 1] : [],
         // Local processing remains the default. Cloud providers require explicit configuration.
         'pdftotext_path' => env('AUDITION_INTELLIGENCE_PDFTOTEXT_PATH', ''),
         'ollama_enabled' => env('AUDITION_INTELLIGENCE_OLLAMA_ENABLED', false),
