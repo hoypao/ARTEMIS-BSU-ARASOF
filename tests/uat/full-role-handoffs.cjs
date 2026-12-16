@@ -189,6 +189,7 @@ async function advanceToDecision(page, code, typeLabel) {
       let disbursementForm = page.locator('form[action$="/admin/finance/stipend-disbursements"]').filter({ has: page.locator(`input[name="application_id"][value="${report.records.stipend.id}"]`) });
       const stipendCardText = await disbursementForm.count() ? await disbursementForm.locator('xpath=..').innerText() : '';
       if (!/Verified duration\s+(?!0h)/i.test(stipendCardText)) {
+        await page.locator('#stipendManualEntry > summary').click();
         const attendanceForm = page.locator('form[action$="/admin/finance/stipend-attendance"]');
         await attendanceForm.locator('select[name="application_id"]').selectOption(String(report.records.stipend.id));
         await attendanceForm.locator('input[name="activity_date"]').fill(TODAY);

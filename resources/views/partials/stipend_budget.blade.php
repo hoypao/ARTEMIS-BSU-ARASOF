@@ -1,8 +1,8 @@
 @php($peso = static fn ($n) => $n === null ? 'Not set' : ($n < 0 ? '−' : '').'₱'.number_format(abs($n) / 100, 2))
-<section class="ar-panel ar-box" id="stipendBudget" aria-labelledby="budgetTitle">
+<section class="ar-panel ar-box" @if (session('budget_success') || session('budget_error') || request()->route('budgetYear')) style="order:-1" @endif id="stipendBudget" aria-labelledby="budgetTitle">
   <header class="ar-head">
     <div><small>ARASOF–Nasugbu · January to December {{ $year }}</small>
-      <h2 id="budgetTitle">Stipend budget</h2><p>Actual expenses include released stipends with a payment date and reference.</p></div>
+      <h2 id="budgetTitle">Stipend budget</h2><p>Actual expenses count released payments only.</p></div>
     <form method="get" action="{{ route(request()->routeIs('admin.stipends.transactions') ? 'admin.stipends.transactions' : 'admin.stipends.index') }}" class="ar-actions">
       <label class="ar-year">Budget year<input name="budget_year" value="{{ $year }}" min="2000" max="{{ today()->year + 1 }}" type="number" required></label>
       <button class="ar-btn soft">View year</button>
@@ -17,7 +17,6 @@
       <div><span>Budget allocation</span><strong>{{ $peso($allocation) }}</strong></div>
       <div><span>Utilization rate</span><strong>{{ $rate === null ? 'Not available' : number_format($rate, 2).'%' }}</strong></div>
     </div>
-    <p>Actual expenses ÷ Budget allocation × 100</p>
     @if ($rate === null)
       <div class="ar-note">Set the approved annual allocation to calculate utilization.</div>
     @else
@@ -32,7 +31,6 @@
   <section class="ar-inset ar-stack" id="stipendTransactionHistory" aria-labelledby="stipendHistoryTitle" tabindex="-1">
     <div>
       <h3 id="stipendHistoryTitle">Transaction history</h3>
-      <p>Released stipend payments included in actual expenses for {{ $year }}.</p>
     </div>
     @if ($payments->isNotEmpty())
       <div class="stipend-transactions" role="region" aria-labelledby="stipendHistoryTitle" tabindex="0">
@@ -56,24 +54,23 @@
         </table>
       </div>
     @else
-      <p>No released stipend payments for {{ $year }}. Payments appear here after OCA records the payment date and reference.</p>
-      <div><a class="ar-btn soft" href="#stipendApplications" data-scroll-to="stipendApplications">Review stipend applications</a></div>
+      <p>No released stipend payments for {{ $year }}.</p>
     @endif
   </section>
   <div class="ar-columns">
     <div class="ar-stack">
       <div class="ar-line">
-        <div><strong>For release</strong><p>Unpaid stipends verified in {{ $year }}.</p></div>
+        <div><strong>For release</strong><p>Queued for payment in {{ $year }}.</p></div>
         <strong>{{ $peso($pending) }}</strong>
       </div>
       <div class="ar-line">
-        <div><small>QEO · Unique recipients per half-year</small><p>Each student counts once per period, even with multiple payments.</p></div>
+        <div><small>Recipients per half-year</small></div>
         <div class="ar-actions"><span class="ar-pill neutral">Jan–Jun · {{ $first }}/20</span><span class="ar-pill neutral">Jul–Dec · {{ $second }}/20</span></div>
       </div>
     </div>
     <div class="ar-stack">
       <details class="ar-disclosure" @if (!$current) open @endif>
-        <summary>{{ $current ? 'Update allocation · '.$peso($allocation) : 'Set approved campus allocation' }}</summary>
+        <summary>{{ $current ? 'Update allocation' : 'Set approved campus allocation' }}</summary>
         <form class="ar-stack" method="post" action="{{ route('admin.stipend-budget') }}">
           @csrf
           <input type="hidden" name="budget_year" value="{{ $year }}">
@@ -91,12 +88,6 @@
           @endforeach
         </details>
       @endif
-      <div class="ar-stack">
-        <h3>From attendance to payment</h3>
-        @foreach (['Trainer certifies the hours and supporting attendance sheet.', 'OCA verifies eligibility, hours at ₱60 each and endorsement before release.', 'After payment, OCA records the reference and date to update the budget.'] as $step)
-          <div class="ar-check"><span class="ar-pill neutral">{{ $loop->iteration }}</span><p>{{ $step }}</p></div>
-        @endforeach
-      </div>
     </div>
   </div>
 </section>

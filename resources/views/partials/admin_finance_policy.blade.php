@@ -1,24 +1,69 @@
 @if (request()->routeIs('admin.stipends.*'))
   @include('partials.admin_action_feedback')
 @endif
-<section class="admin-page-hero finance-hero">
-  <div class="admin-page-hero-copy"><span class="admin-page-hero-icon"><i data-lucide="wallet-cards"></i></span><div><span class="admin-page-eyebrow">Student artist benefit</span><h2>Student stipends</h2><p>Verify eligible activity hours, compute the allowance, and preserve release references.</p></div></div>
-  <div class="admin-page-hero-side"><i data-lucide="shield-check"></i><span><strong>This is an allowance, not a student payment</strong>ARTEMIS calculates only from OCA-verified participation.</span></div>
-</section>
-
-@include('partials.stipend_budget', $budgetSnapshot)
-
-<section class="finance-metrics">
-  <article><span class="is-blue"><i data-lucide="files"></i></span><div><strong><?= count($stipendApplications) ?></strong><small>Stipend applications</small></div></article>
-  <article><span class="is-amber"><i data-lucide="search-check"></i></span><div><strong><?= count(array_filter($stipendApplications, fn ($row) => in_array(($row['disbursement_status'] ?? 'Evidence Review'), ['Evidence Review','Returned'], true))) ?></strong><small>Evidence review</small></div></article>
-  <article><span class="is-purple"><i data-lucide="send"></i></span><div><strong><?= count(array_filter($stipendApplications, fn ($row) => $row['status'] === 'Approved' && in_array(($row['disbursement_status'] ?? ''), ['OCA Verified','For Release'], true))) ?></strong><small>Pending release</small></div></article>
-  <article><span class="is-green"><i data-lucide="badge-check"></i></span><div><strong><?= count(array_filter($stipendApplications, fn ($row) => ($row['disbursement_status'] ?? '') === 'Released')) ?></strong><small>Released</small></div></article>
-</section>
-
+@php($actionLabels = ['OCA Verified' => 'Verify with OCA', 'For Release' => 'Queue for release', 'Released' => 'Record completed payment', 'Returned' => 'Return for correction', 'Evidence Review' => 'Reopen evidence review'])
 <section class="finance-panel stipend-panel">
-  <header><div><small>STUDENT ARTIST STIPEND</small><h3>Verified attendance &amp; release</h3><p>₱60 per verified hour.</p></div><span><?= count($stipendApplications) ?> applications</span></header>
-  <div class="trainer-stipend-review" id="stipendAttendanceQueue">
-    <div class="trainer-stipend-review-head"><div><small>TRAINER-SUBMITTED EVIDENCE</small><h4>Attendance verification queue</h4><p>Verify the certified sheet before its hours enter the automatic stipend calculation.</p></div><span>{{ $pendingTrainerStipendReports }} pending</span></div>
+  <header><div><h2>Stipend applications <span>({{ count($stipendApplications) }})</span></h2></div>
+    <a class="ar-btn soft" href="#stipendTransactionHistory" data-scroll-to="stipendTransactionHistory">Transaction history</a>
+  </header>
+  <div class="finance-stipend-grid" id="stipendApplications">
+    <?php foreach ($stipendApplications as $application): ?>
+      <?php $stipendStatus = $application['disbursement_status'] ?: 'Evidence Review'; $stipendNext = ['Evidence Review'=>['OCA Verified','Returned'],'Returned'=>['Evidence Review'],'OCA Verified'=>['For Release','Returned'],'For Release'=>['Released','Returned']][$stipendStatus] ?? [];
+      $awaitingApproval = $application['status'] !== 'Approved' && in_array($stipendStatus, ['OCA Verified','For Release'], true);
+      if ($awaitingApproval) $stipendNext = array_diff($stipendNext, ['For Release','Released']); ?>
+      <?php $verifiedMinutes = (int) round((float) ($application['verified_hours'] ?? 0) * 60); $verifiedHourPart = intdiv($verifiedMinutes, 60); $verifiedMinutePart = $verifiedMinutes % 60; $verifiedDurationLabel = $verifiedHourPart.'h'.($verifiedMinutePart ? ' '.$verifiedMinutePart.'m' : ''); ?>
+      <article class="stipend-record">
+        <div class="stipend-record-top">
+          <div><h3>{{ $application['student_name'] }}</h3><p>{{ $application['application_code'] }} · {{ $application['id_number'] }}</p></div>
+          <span class="ar-pill neutral">{{ $stipendStatus }}</span>
+        </div>
+        <div class="stipend-calculation">
+          <span>Verified duration <strong>{{ $verifiedDurationLabel }}</strong> × ₱{{ number_format((float) ($application['rate_per_hour'] ?? 60), 2) }}/hr</span>
+          <strong aria-label="Computed stipend">₱{{ number_format((float) ($application['computed_amount'] ?? 0), 2) }}</strong>
+        </div>
+        @if (($application['verified_hours'] ?? 0) > 0)
+          <a class="finance-file-link" target="_blank" rel="noopener" href="{{ route('admin.finance.payment-request',['kind'=>'stipend','id'=>$application['application_id']]) }}">View payment request <i data-lucide="external-link"></i></a>
+        @endif
+          @if ($awaitingApproval)
+            <p class="finance-reference">Attendance is verified. OCA can record the final decision in Applications using {{ $application['application_code'] }}.</p>
+            <a class="finance-file-link" href="{{ route('admin.dashboard', ['section' => 'applications']) }}">Open Applications</a>
+          @endif
+          @if ($application['committee_reference'] || $application['authority_reference'] || $application['review_note'])
+            <details class="stipend-refs"><summary>Review details</summary>
+              @if ($application['committee_reference'])<p>Evaluation · {{ $application['committee_reference'] }}</p>@endif
+              @if ($application['authority_reference'])<p>Decision · {{ $application['authority_reference'] }}</p>@endif
+              @if ($application['review_note'])<p>{{ $application['review_note'] }}</p>@endif
+            </details>
+          @endif
+          <?php if ($stipendNext): ?>
+            <form method="POST" action="{{ route('admin.finance.stipend-disbursements') }}" class="finance-claim-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="application_id" value="{{ $application['application_id'] }}">
+              <label class="stipend-next">Next action<select name="next_status" required>
+                <option value="">Choose action…</option>
+                @foreach ($stipendNext as $next)
+                  <option value="{{ $next }}" @disabled($next === 'OCA Verified' && $verifiedMinutes === 0)>{{ $actionLabels[$next] }}</option>
+                @endforeach
+              </select></label>
+              <label data-show-for="OCA Verified">OCA evaluation reference<input name="committee_reference" value="{{ $application['committee_reference'] ?? '' }}"></label>
+              <label data-show-for="OCA Verified">OCA decision reference<input name="authority_reference" value="{{ $application['authority_reference'] ?? '' }}"></label>
+              <label data-show-for="Released">Payment reference<input name="payment_reference" placeholder="Paid voucher or transaction number"></label>
+              <label data-show-for="Released">Payment date<input type="date" name="payment_date" max="{{ today()->toDateString() }}"></label>
+              <label data-stipend-note>Review note <span>(optional)</span><input name="review_note"></label>
+              <button type="submit">Save status</button>
+            </form>
+            @if ($stipendStatus === 'Evidence Review' && !$verifiedMinutes)
+              <a href="#stipendManualEntry" class="finance-file-link" data-stipend-attendance="{{ $application['application_id'] }}">Add verified attendance</a>
+            @endif
+          <?php elseif ($application['payment_reference']): ?><p class="finance-reference"><i data-lucide="badge-check"></i> Released: <?= e($application['payment_reference']) ?> &middot; <?= e(format_date($application['payment_date'])) ?></p><?php endif; ?></article>
+    <?php endforeach; ?>
+    @if (empty($stipendApplications))<p>No stipend applications yet.</p>@endif
+  </div>
+</section>
+
+<section class="finance-panel stipend-tools" aria-label="Attendance">
+  <details class="stipend-tool" id="stipendAttendanceQueue" @if ($pendingTrainerStipendReports || $trainerSubmittedAttendance->currentPage() > 1) open @endif>
+    <summary>Trainer attendance reports <span>{{ $pendingTrainerStipendReports }} pending</span></summary>
     <div class="finance-list">
       @if ($trainerSubmittedAttendance->isEmpty())
         <div class="finance-empty"><i data-lucide="inbox"></i><span>{{ $trainerSubmittedAttendance->total() ? 'No attendance reports on this page.' : 'No trainer-submitted student attendance yet.' }}</span></div>
@@ -48,7 +93,7 @@
     @elseif ($trainerSubmittedAttendance->total() && $trainerSubmittedAttendance->isEmpty())
       <a class="event-secondary-btn" href="{{ $trainerSubmittedAttendance->url(1) }}">First page</a>
     @endif
-  </div>
+  </details>
   @php($verifiedSessions = \App\Services\TrainingAttendance::verifiedForClaims(array_unique(array_column($stipendApplications, 'user_id'))))
   @if ($verifiedSessions->isNotEmpty())
     <details class="ar-panel ar-disclosure">
@@ -66,13 +111,15 @@
       @endforeach
     </details>
   @endif
+  <details class="stipend-tool" id="stipendManualEntry">
+    <summary>Add verified attendance</summary>
   <form method="POST" action="<?= e(route('admin.finance.stipend-attendance')) ?>" class="finance-stipend-form" data-hourly-rate="60">
     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
     <label>Stipend application<select name="application_id" required><option value="">Select application...</option><?php foreach ($stipendApplications as $application): if ($application['disbursement_status'] === 'Released') continue; ?><option value="<?= (int) $application['application_id'] ?>"><?= e($application['application_code'].' · '.$application['student_name']) ?></option><?php endforeach; ?></select></label>
     <label>Activity date<input type="date" name="activity_date" required></label>
     <label>Type<select name="activity_type" required><?php foreach (['Training','Performance','Competition','OCA Service'] as $type): ?><option><?= e($type) ?></option><?php endforeach; ?></select></label>
     <div class="finance-duration-field">
-      <span class="finance-duration-title">Verified duration <small>Choose hours and minutes</small></span>
+      <span class="finance-duration-title">Verified duration</span>
       <div class="finance-duration-controls">
         <label><span>Hours</span><select name="hours_whole" id="stipendHoursWhole" required><option value="">Select</option><?php for ($hour = 0; $hour <= 24; $hour++): ?><option value="<?= $hour ?>"><?= $hour ?> hr<?= $hour === 1 ? '' : 's' ?></option><?php endfor; ?></select></label>
         <label><span>Minutes</span><select name="minutes_rendered" id="stipendMinutesRendered" required><?php foreach ([0, 15, 30, 45] as $minute): ?><option value="<?= $minute ?>"><?= str_pad((string) $minute, 2, '0', STR_PAD_LEFT) ?> min</option><?php endforeach; ?></select></label>
@@ -87,39 +134,10 @@
     <label>Evidence reference<input name="evidence_reference" maxlength="180" required placeholder="Attendance / DTR reference"></label>
     <button type="submit"><i data-lucide="plus"></i> Add verified attendance</button>
   </form>
-  <div class="finance-stipend-grid" id="stipendApplications">
-    <?php foreach ($stipendApplications as $application): ?>
-      <?php $stipendStatus = $application['disbursement_status'] ?: 'Evidence Review'; $stipendNext = ['Evidence Review'=>['OCA Verified','Returned'],'Returned'=>['Evidence Review'],'OCA Verified'=>['For Release','Returned'],'For Release'=>['Released','Returned']][$stipendStatus] ?? [];
-      $awaitingApproval = $application['status'] !== 'Approved' && in_array($stipendStatus, ['OCA Verified','For Release'], true);
-      if ($awaitingApproval) $stipendNext = array_diff($stipendNext, ['For Release','Released']); ?>
-      <?php $verifiedMinutes = (int) round((float) ($application['verified_hours'] ?? 0) * 60); $verifiedHourPart = intdiv($verifiedMinutes, 60); $verifiedMinutePart = $verifiedMinutes % 60; $verifiedDurationLabel = $verifiedHourPart.'h'.($verifiedMinutePart ? ' '.$verifiedMinutePart.'m' : ''); ?>
-      <article><div class="finance-row-head"><span><i data-lucide="wallet-cards"></i></span><div><strong><?= e($application['student_name']) ?></strong><p><?= e($application['application_code']) ?> &middot; <?= e($application['id_number']) ?></p></div><b><?= e($stipendStatus) ?></b></div><dl><div><dt>Verified duration</dt><dd><?= e($verifiedDurationLabel) ?></dd></div><div><dt>Rate</dt><dd>Php <?= number_format((float) ($application['rate_per_hour'] ?? 60), 2) ?></dd></div><div><dt>Computed</dt><dd>Php <?= number_format((float) ($application['computed_amount'] ?? 0), 2) ?></dd></div></dl>@if (($application['verified_hours'] ?? 0) > 0)<a target="_blank" rel="noopener" href="{{ route('admin.finance.payment-request',['kind'=>'stipend','id'=>$application['application_id']]) }}">Open request for payment</a>@endif
-          @if ($awaitingApproval)
-            <p class="finance-reference">Attendance is verified. OCA can record the final decision in Applications using {{ $application['application_code'] }}.</p>
-            <a class="finance-file-link" href="{{ route('admin.dashboard', ['section' => 'applications']) }}">Open Applications</a>
-          @endif
-          @if ($stipendStatus === 'Evidence Review' && $application['review_note'])<p class="finance-reference">{{ $application['review_note'] }}</p>@endif
-          <?php if ($stipendNext): ?>
-            <form method="POST" action="{{ route('admin.finance.stipend-disbursements') }}" class="finance-claim-form">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="hidden" name="application_id" value="{{ $application['application_id'] }}">
-              <select name="next_status" aria-label="Next state" required>
-                <option value="">Next state...</option>
-                @foreach ($stipendNext as $next)
-                  <option>{{ $next }}</option>
-                @endforeach
-              </select>
-              <input name="committee_reference" value="{{ $application['committee_reference'] ?? '' }}" aria-label="OCA evaluation reference" placeholder="OCA evaluation reference">
-              <input name="authority_reference" value="{{ $application['authority_reference'] ?? '' }}" aria-label="OCA decision reference" placeholder="OCA decision reference">
-              <input name="payment_reference" aria-label="Payment reference" placeholder="Payment reference">
-              <input type="date" name="payment_date" aria-label="Payment date" max="{{ today()->toDateString() }}">
-              <input name="review_note" aria-label="Review note" placeholder="Review note">
-              <button type="submit"><i data-lucide="arrow-right"></i> Record state</button>
-            </form>
-          <?php elseif ($application['payment_reference']): ?><p class="finance-reference"><i data-lucide="badge-check"></i> Released: <?= e($application['payment_reference']) ?> &middot; <?= e(format_date($application['payment_date'])) ?></p><?php endif; ?></article>
-    <?php endforeach; ?>
-  </div>
+  </details>
 </section>
+
+@include('partials.stipend_budget', $budgetSnapshot)
 
 <script>
 (function () {
@@ -127,11 +145,19 @@
     var fields = stateForm.elements;
     function updateRequiredFields() {
       var next = fields.next_status.value;
-      fields.committee_reference.required = next === 'OCA Verified';
-      fields.authority_reference.required = next === 'OCA Verified';
-      fields.payment_reference.required = next === 'Released';
-      fields.payment_date.required = next === 'Released';
+      stateForm.querySelectorAll('[data-show-for]').forEach(function (label) {
+        var active = label.dataset.showFor === next;
+        var input = label.querySelector('input');
+        label.hidden = !active;
+        input.disabled = !active;
+        input.required = active;
+      });
+      var note = stateForm.querySelector('[data-stipend-note]');
+      note.hidden = !next;
+      fields.review_note.disabled = !next;
       fields.review_note.required = next === 'Returned';
+      note.querySelector('span').textContent = next === 'Returned' ? '(required)' : '(optional)';
+      stateForm.querySelector('button[type="submit"]').hidden = !next;
     }
     fields.next_status.addEventListener('change', updateRequiredFields);
     updateRequiredFields();
@@ -139,6 +165,14 @@
 
   var form = document.querySelector('.finance-stipend-form');
   if (!form) return;
+  document.querySelectorAll('[data-stipend-attendance]').forEach(function (link) {
+    link.addEventListener('click', function (event) {
+      event.preventDefault();
+      document.getElementById('stipendManualEntry').open = true;
+      form.elements.application_id.value = link.dataset.stipendAttendance;
+      form.elements.activity_date.focus();
+    });
+  });
   var hours = document.getElementById('stipendHoursWhole');
   var minutes = document.getElementById('stipendMinutesRendered');
   var decimal = document.getElementById('stipendHoursDecimal');

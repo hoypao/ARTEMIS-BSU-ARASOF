@@ -5788,3 +5788,29 @@ body.student-modal-open { overflow:hidden; }
 .admin-liquid .academic-grade-ai ul { padding: 0; list-style: none; }
 .admin-liquid .academic-grade-ai li { border-top: 1px solid #e5dfe5; padding: .4rem 0; }
 .admin-liquid .academic-grade-ai q { color: #625967; overflow-wrap: anywhere; }
+
+/* Student stipend worklist */
+.stipend-panel > header h2 { margin: 0; font-size: 1.15rem; font-weight: 700; }
+.stipend-panel > header h2 span { color: #6a6470; font-weight: 500; }
+.stipend-panel .finance-stipend-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr)); align-items: start; }
+.stipend-record-top, .stipend-calculation { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.stipend-record-top h3 { margin: 0; font-size: .95rem; font-weight: 700; }
+.stipend-record-top p, .stipend-hint, .stipend-refs p { margin: .3rem 0 0; color: #655f69; font-size: .77rem; }
+.stipend-calculation { margin-top: .85rem; padding: .65rem 0; border-block: 1px solid #e7e2e3; font-variant-numeric: tabular-nums; }
+.stipend-calculation > span { color: #655f69; font-size: .78rem; }
+.stipend-calculation > strong { font-size: 1.05rem; }
+.stipend-record .finance-file-link, .stipend-refs summary { display: inline-flex; align-items: center; gap: .3rem; padding-block: .3rem; font-size: .78rem; }
+.stipend-refs summary { display: list-item; cursor: pointer; }
+.stipend-refs { margin-top: .35rem; }
+.stipend-record .finance-claim-form label { min-width: 0; font-size: .78rem; }
+.stipend-record .stipend-next, .stipend-record [data-stipend-note] { grid-column: 1 / -1; }
+.stipend-record .finance-claim-form [hidden] { display: none !important; }
+.stipend-tools > details + details { border-top: 1px solid #e7e2e3; }
+.stipend-tool > summary { padding: .95rem 1.15rem; font-weight: 650; font-size: .9rem; cursor: pointer; }
+.stipend-tool > summary span { margin-left: .6rem; font-size: .75rem; color: #655f69; }
+.stipend-tool .finance-empty { min-height: 0; padding: .6rem; }
+.stipend-tool .finance-empty svg { display: none; }
+@media (max-width: 600px) {
+  .stipend-panel > header { flex-wrap: wrap; gap: .55rem; }
+  .stipend-record .finance-claim-form { grid-template-columns: minmax(0, 1fr); }
+}

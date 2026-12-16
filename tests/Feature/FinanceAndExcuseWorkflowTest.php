@@ -78,7 +78,7 @@ class FinanceAndExcuseWorkflowTest extends TestCase
             $this->withSession(['user' => $this->sessionUser($adminId)])
                 ->get('/admin/student-stipends')
                 ->assertOk()
-                ->assertSee('Attendance verification queue')
+                ->assertSee('Trainer attendance reports')
                 ->assertSee('Verify &amp; calculate', false);
 
             foreach ($records as $index => $attendance) {

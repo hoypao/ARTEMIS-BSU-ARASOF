@@ -422,7 +422,8 @@ echo json_encode(application_document_requirements());
       await page.waitForTimeout(250);
       const stipendSectionText = await page.locator('div[data-section="finance"]').innerText();
       check('Student Stipends contains only student allowance records', await page.locator('div[data-section="finance"] .stipend-panel').count() === 1
-        && stipendSectionText.includes('Student stipends') && !stipendSectionText.includes('Computed trainer claims'));
+        && stipendSectionText.includes('Stipend applications') && !stipendSectionText.includes('Computed trainer claims'));
+      await page.locator('#stipendManualEntry > summary').click();
       await page.selectOption('#stipendHoursWhole', '2');
       await page.selectOption('#stipendMinutesRendered', '30');
       const stipendDuration = await page.evaluate(() => ({
