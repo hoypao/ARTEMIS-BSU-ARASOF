@@ -146,6 +146,7 @@ Route::middleware('role:admin')->group(function () {
     Route::post('/admin/stipend-budget', [StipendBudgetController::class, 'store'])->name('admin.stipend-budget');
     Route::get('/admin/student-archive', [AdminDashboardController::class, 'archivePane'])->name('admin.student-archive.pane');
     Route::post('/admin/student-archive', [StudentArchiveController::class, 'update'])->name('admin.student-archive.update');
+    Route::post('/admin/student-archive/audition-demo', [StudentArchiveController::class, 'archiveDemoAuditions'])->middleware('throttle:5,1');
     Route::get('/admin/events', [AdminDashboardController::class, 'index'])->name('admin.events.index');
     Route::get('/admin/dashboard/attention', [AdminDashboardController::class, 'attention'])->name('admin.dashboard.attention');
     Route::get('/admin/applications/directory', [AdminDashboardController::class, 'applicationDirectory'])->name('admin.applications.directory');
