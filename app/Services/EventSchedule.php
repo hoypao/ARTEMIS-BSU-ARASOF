@@ -4,6 +4,16 @@ namespace App\Services;
 
 final class EventSchedule
 {
+    public const QR_TIME_IN = 'Valid RSVP and eligibility checks passed.';
+    public const QR_TIME_OUT = 'QR time-out recorded.';
+
+    public static function isAttendanceDate(array $event, string $today): bool
+    {
+        return in_array($event['status'], ['Upcoming', 'Ongoing'], true)
+            && $today >= $event['event_date']
+            && !self::needsCloseout($event, $today);
+    }
+
     public static function needsCloseout(array $event, string $today): bool
     {
         return in_array($event['status'], ['Upcoming', 'Ongoing'], true)

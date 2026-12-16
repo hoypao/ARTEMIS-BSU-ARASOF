@@ -1754,10 +1754,15 @@
   <div class="bg-white rounded-t-3xl sm:rounded-2xl w-full sm:max-w-sm overflow-hidden relative modal-panel-anim" style="box-shadow: 0 24px 60px rgba(0,0,0,0.3);">
     <div class="sm:hidden w-10 h-1 bg-gray-200 rounded-full mx-auto mt-3"></div>
     <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100" style="background:#1a1a2e;">
-      <div><h3 class="font-bold text-white text-sm">Scan to Check In</h3><p class="text-xs text-white/60" id="scanModalSubtitle"></p></div>
+      <div><h3 class="font-bold text-white text-sm">Scan Event Attendance</h3><p class="text-xs text-white/60" id="scanModalSubtitle"></p></div>
       <button type="button" id="scanModalCloseBtn" class="w-10 h-10 -mr-2 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors flex-shrink-0" aria-label="Close scanner"><i data-lucide="x" class="w-5 h-5 text-white/70"></i></button>
     </div>
     <div class="p-5 flex flex-col gap-3">
+      <fieldset class="flex gap-4 text-sm">
+        <legend class="sr-only">Attendance scan mode</legend>
+        <label class="flex items-center gap-2"><input type="radio" name="eventScanMode" value="in" checked> Time In</label>
+        <label class="flex items-center gap-2"><input type="radio" name="eventScanMode" value="out"> Time Out</label>
+      </fieldset>
       <div class="relative rounded-xl overflow-hidden bg-black" style="aspect-ratio:1/1;">
         <video id="scanVideo" class="w-full h-full object-cover" playsinline muted></video>
         <div class="absolute inset-0 pointer-events-none" style="box-shadow: inset 0 0 0 3px rgba(255,255,255,0.35);"></div>
@@ -2041,6 +2046,10 @@ var EVENTS = <?= json_encode(array_map(function ($e) use ($registrationsByEvent,
             'status' => $r['status'],
             'registeredAt' => format_date($r['registered_at'], 'M j, Y g:i A'),
             'markedAt' => $r['marked_at'] ? format_date($r['marked_at'], 'M j, Y g:i A') : null,
+            'timeIn' => $r['time_in'] ? format_date($r['time_in'], 'M j, Y g:i A') : null,
+            'timeOut' => $r['time_out'] && $r['time_in'] && $r['time_out'] > $r['time_in'] ? format_date($r['time_out'], 'M j, Y g:i A') : null,
+            'durationMinutes' => $r['time_out'] && $r['time_in'] && $r['time_out'] > $r['time_in']
+                ? intdiv(strtotime($r['time_out']) - strtotime($r['time_in']), 60) : null,
             'travelAcknowledged' => !empty($r['travel_acknowledged_at']),
             'conductAcknowledged' => !empty($r['conduct_acknowledged_at']),
             'notes' => $r['notes'],
@@ -6206,7 +6215,7 @@ function eventStage(status) {
 }
 function eventStatusCount(ev, status) { return ev.registrations.filter(function (registration) { return registration.status === status; }).length; }
 function eventCheckinIsOpen(ev) {
-  return eventFilterGroup(ev) === 'active';
+  return eventFilterGroup(ev) === 'active' && ev.rawDate <= EVENT_TODAY;
 }
 function updateEventSummary() {
   var allEvents = TRAINING_EVENTS.concat(EVENTS);
@@ -6502,6 +6511,8 @@ function renderAttendees(ev) {
     body.innerHTML = ev.registrations.map(function (r) {
       var canMark = r.status !== 'Cancelled' && ev.status !== 'Planning' && ev.status !== 'Cancelled';
       var identity = '<p>' + escapeHtml(r.idNumber || 'No ID') + (r.course ? ' &middot; ' + escapeHtml(r.course) : '') + '</p>';
+      if (r.timeIn) identity += '<p>Time In: ' + escapeHtml(r.timeIn) + '</p>';
+      if (r.timeOut) identity += '<p>Time Out: ' + escapeHtml(r.timeOut) + ' (' + Number(r.durationMinutes) + ' min)</p>';
       return '<article class="event-roster-row"><span class="event-roster-avatar">' + escapeHtml(complianceInitials(r.name)) + '</span><div class="event-roster-person"><div><strong>' + escapeHtml(r.name) + '</strong><span class="event-roster-status is-' + r.status.toLocaleLowerCase() + '">' + escapeHtml(r.status) + '</span></div>' + identity + '<div class="event-roster-gates">' + (r.travelAcknowledged ? '<span><i data-lucide="bus-front"></i>Travel acknowledged</span>' : '') + (r.conductAcknowledged ? '<span><i data-lucide="badge-check"></i>Conduct acknowledged</span>' : '') + '</div>' + (r.notes ? '<small>' + escapeHtml(r.notes) + '</small>' : '') + '</div><div class="event-roster-actions">' + (canMark ? '<button class="attendee-mark-btn is-attended" data-id="' + r.attendanceId + '" data-status="Attended"><i data-lucide="user-check"></i>Attended</button><button class="attendee-mark-btn is-absent" data-id="' + r.attendanceId + '" data-status="Absent"><i data-lucide="user-x"></i>Absent</button>' : '<span><i data-lucide="lock-keyhole"></i>Read only</span>') + '</div></article>';
     }).join('');
   }
@@ -6510,7 +6521,8 @@ function renderAttendees(ev) {
   var scanButton = document.getElementById('openScanModeBtn');
   var scanOpen = eventCheckinIsOpen(ev);
   scanButton.disabled = !scanOpen;
-  scanButton.querySelector('span').textContent = scanOpen ? 'Open QR scanner' : 'Scanner closed for this status';
+  scanButton.querySelector('span').textContent = scanOpen ? 'Open QR scanner'
+    : (ev.rawDate > EVENT_TODAY ? 'Scanner opens on the event date' : 'Scanner closed for this status');
   lucide.createIcons();
   document.querySelectorAll('.attendee-mark-btn').forEach(function (b) {
     b.addEventListener('click', function () { markAttendance(parseInt(b.dataset.id, 10), b.dataset.status); });
@@ -6561,6 +6573,7 @@ function openScanMode() {
   var ev = EVENTS.find(function (e) { return e.id === currentAttendeesEventId; });
   if (!ev || !eventCheckinIsOpen(ev)) return;
   document.getElementById('scanModalSubtitle').textContent = ev.title;
+  scanModal.querySelector('input[name="eventScanMode"][value="in"]').checked = true;
   attendeesModal.classList.add('hidden'); attendeesModal.classList.remove('flex');
   scanModal.classList.remove('hidden'); scanModal.classList.add('flex');
 
@@ -6608,23 +6621,31 @@ function scanFrame() {
 
 function handleScannedToken(token) {
   scanLocked = true;
+  var eventId = currentAttendeesEventId;
+  var mode = scanModal.querySelector('input[name="eventScanMode"]:checked').value;
   setScanStatus('Checking…', 'idle');
   fetch(APP_URL + '/admin/events/checkin', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ csrf_token: CSRF_TOKEN, event_id: currentAttendeesEventId, token: token }),
+    body: JSON.stringify({ csrf_token: CSRF_TOKEN, event_id: eventId, token: token, mode: mode }),
   }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); }).then(function (res) {
     if (!res.ok) {
       setScanStatus(res.data.error || 'QR code not recognized.', 'error');
-    } else {
-      setScanStatus('✓ ' + res.data.name + ' marked Attended', 'success');
-      var ev = EVENTS.find(function (e) { return e.id === currentAttendeesEventId; });
-      if (ev) {
-        var reg = ev.registrations.find(function (r) { return r.attendanceId === res.data.attendanceId; });
-        if (reg) { reg.status = 'Attended'; }
-        else { ev.registrations.push({ attendanceId: res.data.attendanceId, name: res.data.name, idNumber: res.data.idNumber, course: res.data.course, status: 'Attended' }); }
-        renderEvents();
-      }
+      return;
     }
+    var result = res.data;
+    setScanStatus(result.name + (mode === 'out'
+      ? ' timed out (' + result.durationMinutes + ' min)'
+      : ' timed in'), 'success');
+    var ev = EVENTS.find(function (e) { return e.id === eventId; });
+    if (ev) {
+      var reg = ev.registrations.find(function (r) { return r.attendanceId === result.attendanceId; });
+      if (reg) Object.assign(reg, { status: 'Attended', timeIn: result.timeIn, timeOut: result.timeOut, durationMinutes: result.durationMinutes });
+      renderEvents();
+      if (currentAttendeesEventId === eventId) renderAttendees(ev);
+    }
+  }).catch(function () {
+    setScanStatus('Could not confirm the scan. Check the roster before trying again.', 'error');
+  }).finally(function () {
     setTimeout(function () { scanLocked = false; if (scanModal.classList.contains('flex')) setScanStatus('Point the camera at a student\'s QR code.', 'idle'); }, 1800);
   });
 }

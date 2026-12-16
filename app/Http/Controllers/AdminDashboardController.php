@@ -980,13 +980,26 @@ class AdminDashboardController extends Controller
         // Who RSVP'd to each event, so the admin can mark real Attended/Absent
         // outcomes after the fact instead of only seeing the expected headcount.
         $registrationsByEvent = [];
-        $stmt = $pdo->query(
-            'SELECT ea.attendance_id, ea.event_id, ea.status, ea.registered_at, ea.marked_at,
+        $stmt = $pdo->prepare(
+            "SELECT ea.attendance_id, ea.event_id, ea.status, ea.registered_at, ea.marked_at,
                     ea.travel_acknowledged_at, ea.conduct_acknowledged_at, ea.notes,
-                    u.first_name, u.last_name, u.id_number, u.course
+                    u.first_name, u.last_name, u.id_number, u.course, scans.time_in, scans.time_out
              FROM event_attendance ea JOIN users u ON u.user_id = ea.user_id
-             ORDER BY u.last_name, u.first_name'
+             LEFT JOIN (
+                 SELECT ca.event_id, ca.user_id,
+                        MAX(CASE WHEN ca.reason = :time_in THEN ca.attempted_at END) AS time_in,
+                        MAX(CASE WHEN ca.reason = :time_out THEN ca.attempted_at END) AS time_out
+                 FROM event_checkin_attempts ca JOIN events e ON e.event_id = ca.event_id
+                 WHERE ca.outcome = 'Accepted' AND ca.attempted_at >= e.event_date
+                   AND ca.attempted_at < DATE_ADD(COALESCE(e.event_end_date, e.event_date), INTERVAL 1 DAY)
+                 GROUP BY ca.event_id, ca.user_id
+             ) scans ON scans.event_id = ea.event_id AND scans.user_id = ea.user_id AND ea.status = 'Attended'
+             ORDER BY u.last_name, u.first_name"
         );
+        $stmt->execute([
+            'time_in' => \App\Services\EventSchedule::QR_TIME_IN,
+            'time_out' => \App\Services\EventSchedule::QR_TIME_OUT,
+        ]);
         foreach ($stmt->fetchAll() as $row) {
             $registrationsByEvent[$row['event_id']][] = $row;
         }

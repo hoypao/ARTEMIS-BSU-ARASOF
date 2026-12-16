@@ -43,6 +43,16 @@ class WorkflowIntegrityTest extends TestCase
         ])->assertRedirect('/admin/dashboard');
 
         $payload = ['event_id' => $event->event_id, 'token' => $student->qr_token];
+        $this->travelTo(\Illuminate\Support\Carbon::parse($event->event_date, 'Asia/Manila')->subDay()->setTime(12, 0));
+        $this->postJson('/admin/events/checkin', $payload)->assertConflict()
+            ->assertJsonPath('error', 'QR attendance opens on the scheduled event date.');
+        $this->assertDatabaseHas('event_attendance', [
+            'event_id' => $event->event_id, 'user_id' => $student->user_id, 'status' => 'Registered',
+        ]);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse($event->event_end_date ?? $event->event_date, 'Asia/Manila')->setTime(12, 0));
+        $this->postJson('/admin/events/checkin', $payload + ['mode' => 'out'])->assertConflict()
+            ->assertJsonPath('error', 'A QR time-in is required today before time-out.');
 
         $this->postJson('/admin/events/checkin', $payload)
             ->assertOk()
@@ -62,6 +72,19 @@ class WorkflowIntegrityTest extends TestCase
         $this->postJson('/admin/events/checkin', $payload)
             ->assertStatus(409)
             ->assertJson(['error' => 'This student is already checked in.']);
+
+        $this->postJson('/admin/events/checkin', $payload + ['mode' => 'out'])->assertConflict();
+        $this->travel(90)->minutes();
+        $this->postJson('/admin/events/checkin', $payload + ['mode' => 'out'])->assertOk()
+            ->assertJsonPath('durationMinutes', 90);
+        $this->assertDatabaseHas('event_checkin_attempts', [
+            'event_id' => $event->event_id, 'user_id' => $student->user_id,
+            'outcome' => 'Accepted', 'reason' => \App\Services\EventSchedule::QR_TIME_OUT,
+        ]);
+        $this->postJson('/admin/events/checkin', $payload + ['mode' => 'out'])->assertConflict()
+            ->assertJsonPath('error', 'This student already timed out.');
+        $this->get('/admin/events')->assertOk()->assertSee('Scan Event Attendance')
+            ->assertSee('"durationMinutes":90', false);
 
         $this->travel(1)->days();
         $this->postJson('/admin/events/checkin', $payload)

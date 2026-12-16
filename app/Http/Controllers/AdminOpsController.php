@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\BantogPracticeRoster;
 use App\Services\EventRegistration;
+use App\Services\EventSchedule;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -250,28 +251,35 @@ class AdminOpsController extends Controller
     public function checkin(Request $request)
     {
         $input = $request->json()->all() ?: [];
-
         $eventId = (int) ($input['event_id'] ?? 0);
         $token = trim($input['token'] ?? '');
-        $admin = current_user();
+        $mode = $input['mode'] ?? 'in';
 
-        if ($eventId <= 0 || $token === '') {
+        if ($eventId <= 0 || $token === '' || !in_array($mode, ['in', 'out'], true)) {
             return response()->json(['error' => 'Invalid request.'], 400);
         }
 
-        $pdo = getDB();
+        return DB::transaction(fn () => $this->scanEventAttendance($eventId, $token, $mode), 3);
+    }
 
-        $stmt = $pdo->prepare('SELECT status, event_date, event_end_date, event_type, requires_travel, requires_application_type_id FROM events WHERE event_id = :id');
+    private function scanEventAttendance(int $eventId, string $token, string $mode)
+    {
+        $admin = current_user();
+        $pdo = getDB();
+        $today = now('Asia/Manila')->toDateString();
+        $stmt = $pdo->prepare('SELECT status, event_date, event_end_date, event_type, requires_travel, requires_application_type_id FROM events WHERE event_id = :id FOR UPDATE');
         $stmt->execute(['id' => $eventId]);
         $event = $stmt->fetch();
         if (!$event) {
             $this->recordCheckinAttempt($pdo, null, null, (int) $admin['user_id'], $token, 'Rejected', 'Event not found.');
             return response()->json(['error' => 'Event not found.'], 404);
         }
-        if (!in_array($event['status'], ['Upcoming', 'Ongoing'], true)
-            || \App\Services\EventSchedule::needsCloseout($event, now('Asia/Manila')->toDateString())) {
-            $this->recordCheckinAttempt($pdo, $eventId, null, (int) $admin['user_id'], $token, 'Rejected', 'Event is closed for check-in.');
-            return response()->json(['error' => 'This event is no longer open for check-in.'], 409);
+        if (!EventSchedule::isAttendanceDate($event, $today)) {
+            $message = $today < $event['event_date']
+                ? 'QR attendance opens on the scheduled event date.'
+                : 'This event is no longer open for check-in.';
+            $this->recordCheckinAttempt($pdo, $eventId, null, (int) $admin['user_id'], $token, 'Rejected', $message);
+            return response()->json(['error' => $message], 409);
         }
 
         $stmt = $pdo->prepare(
@@ -285,7 +293,7 @@ class AdminOpsController extends Controller
         }
 
         $stmt = $pdo->prepare(
-            'SELECT * FROM event_attendance WHERE event_id = :event_id AND user_id = :user_id'
+            'SELECT * FROM event_attendance WHERE event_id = :event_id AND user_id = :user_id FOR UPDATE'
         );
         $stmt->execute(['event_id' => $eventId, 'user_id' => $student['user_id']]);
         $attendance = $stmt->fetch();
@@ -293,7 +301,8 @@ class AdminOpsController extends Controller
             $this->recordCheckinAttempt($pdo, $eventId, (int) $student['user_id'], (int) $admin['user_id'], $token, 'Rejected', 'A valid RSVP is required before QR check-in.');
             return response()->json(['error' => 'A valid RSVP is required before QR check-in.'], 409);
         }
-        if ($attendance['status'] === 'Attended') {
+        if ($mode === 'in' && $attendance['status'] === 'Attended'
+            && (!$attendance['marked_at'] || substr($attendance['marked_at'], 0, 10) >= $event['event_date'])) {
             $this->recordCheckinAttempt($pdo, $eventId, (int) $student['user_id'], (int) $admin['user_id'], $token, 'Duplicate', 'Student is already checked in.');
             return response()->json(['error' => 'This student is already checked in.', 'attendanceId' => (int) $attendance['attendance_id']], 409);
         }
@@ -315,13 +324,42 @@ class AdminOpsController extends Controller
         }
 
         $attendanceId = (int) $attendance['attendance_id'];
-        $stmt = $pdo->prepare("UPDATE event_attendance SET status='Attended', marked_at=NOW(), notes=:notes WHERE attendance_id=:id");
-        $stmt->execute(['notes' => 'QR check-in verified by OCA Administrator.', 'id' => $attendanceId]);
-        $this->recordCheckinAttempt($pdo, $eventId, (int) $student['user_id'], (int) $admin['user_id'], $token, 'Accepted', 'Valid RSVP and eligibility checks passed.');
+        $time = now('Asia/Manila');
+        $timeIn = $time;
+        if ($mode === 'out') {
+            $stmt = $pdo->prepare(
+                "SELECT reason, MAX(attempted_at) scanned_at FROM event_checkin_attempts
+                 WHERE event_id=:event AND user_id=:student AND outcome='Accepted'
+                 AND attempted_at >= :today AND reason IN (:time_in, :time_out) GROUP BY reason"
+            );
+            $stmt->execute(['event' => $eventId, 'student' => $student['user_id'], 'today' => $today,
+                'time_in' => EventSchedule::QR_TIME_IN, 'time_out' => EventSchedule::QR_TIME_OUT]);
+            $scans = $stmt->fetchAll(\PDO::FETCH_KEY_PAIR);
+            $error = match (true) {
+                $attendance['status'] !== 'Attended' || !isset($scans[EventSchedule::QR_TIME_IN]) => 'A QR time-in is required today before time-out.',
+                isset($scans[EventSchedule::QR_TIME_OUT]) => 'This student already timed out.',
+                strtotime($scans[EventSchedule::QR_TIME_IN]) + 60 > $time->timestamp => 'Wait until at least one full attendance minute is recorded.',
+                default => null,
+            };
+            if ($error) {
+                $this->recordCheckinAttempt($pdo, $eventId, (int) $student['user_id'], (int) $admin['user_id'], $token, 'Rejected', $error);
+                return response()->json(['error' => $error], 409);
+            }
+            $timeIn = \Illuminate\Support\Carbon::parse($scans[EventSchedule::QR_TIME_IN], 'Asia/Manila');
+        } else {
+            $stmt = $pdo->prepare("UPDATE event_attendance SET status='Attended', marked_at=:time, notes=:notes WHERE attendance_id=:id");
+            $stmt->execute(['time' => $time->toDateTimeString(), 'notes' => 'QR check-in verified by OCA Administrator.', 'id' => $attendanceId]);
+        }
+        $reason = $mode === 'out' ? EventSchedule::QR_TIME_OUT : EventSchedule::QR_TIME_IN;
+        $this->recordCheckinAttempt($pdo, $eventId, (int) $student['user_id'], (int) $admin['user_id'], $token, 'Accepted', $reason, $time->toDateTimeString());
 
         return response()->json([
             'success' => true,
             'attendanceId' => $attendanceId,
+            'mode' => $mode,
+            'timeIn' => $timeIn->format('M j, Y g:i A'),
+            'timeOut' => $mode === 'out' ? $time->format('M j, Y g:i A') : null,
+            'durationMinutes' => $mode === 'out' ? intdiv($time->timestamp - $timeIn->timestamp, 60) : null,
             'userId' => (int) $student['user_id'],
             'name' => $student['first_name'] . ' ' . $student['last_name'],
             'idNumber' => $student['id_number'],
@@ -2308,11 +2346,12 @@ class AdminOpsController extends Controller
         int $checkedBy,
         string $token,
         string $outcome,
-        string $reason
+        string $reason,
+        ?string $attemptedAt = null
     ): void {
         $stmt = $pdo->prepare(
-            'INSERT INTO event_checkin_attempts (event_id,user_id,checked_by,token_fingerprint,outcome,reason)
-             VALUES (:event,:user,:actor,:fingerprint,:outcome,:reason)'
+            'INSERT INTO event_checkin_attempts (event_id,user_id,checked_by,token_fingerprint,outcome,reason,attempted_at)
+             VALUES (:event,:user,:actor,:fingerprint,:outcome,:reason,COALESCE(:attempted_at,NOW()))'
         );
         $stmt->execute([
             'event' => $eventId,
@@ -2321,6 +2360,7 @@ class AdminOpsController extends Controller
             'fingerprint' => $token !== '' ? hash('sha256', $token) : null,
             'outcome' => $outcome,
             'reason' => $reason,
+            'attempted_at' => $attemptedAt,
         ]);
     }
 }
