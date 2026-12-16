@@ -1,5 +1,5 @@
 @php($peso = static fn ($n) => $n === null ? 'Not set' : ($n < 0 ? '−' : '').'₱'.number_format(abs($n) / 100, 2))
-<section class="ar-panel ar-box" @if (session('budget_success') || session('budget_error') || request()->route('budgetYear')) style="order:-1" @endif id="stipendBudget" aria-labelledby="budgetTitle">
+<section class="ar-panel ar-box" id="stipendBudget" aria-labelledby="budgetTitle">
   <header class="ar-head">
     <div><h2 id="budgetTitle">Stipend budget</h2><p>ARASOF–Nasugbu · {{ $year }}</p></div>
     <form method="get" action="{{ route(request()->routeIs('admin.stipends.transactions') ? 'admin.stipends.transactions' : 'admin.stipends.index') }}" class="ar-actions">
@@ -12,7 +12,7 @@
   @endif
   <div class="stipend-budget-summary ar-stack">
     <div class="ar-stats ar-budget-values">
-      <div><span>Actual expenses</span><strong>{{ $peso($released) }}</strong><small>Released payments</small></div>
+      <div><span>Actual expenses</span><strong>{{ $peso($released) }}</strong></div>
       <div><span>Budget allocation</span><strong>{{ $peso($allocation) }}</strong></div>
       <div><span>Utilization rate</span><strong>{{ $rate === null ? 'Not available' : number_format($rate, 2).'%' }}</strong></div>
     </div>
@@ -68,8 +68,14 @@
       </div>
     </div>
     <div class="ar-stack">
-      <details class="ar-disclosure" @if (!$current) open @endif>
-        <summary>{{ $current ? 'Update allocation' : 'Set approved campus allocation' }}</summary>
+      @php($allocationAction = $current ? 'Update allocation' : 'Set approved campus allocation')
+  <button type="button" class="stipend-tool-button" data-stipend-dialog="stipendAllocation" aria-haspopup="dialog">
+    <i data-lucide="wallet" aria-hidden="true"></i><span>{{ $allocationAction }}</span>
+    <i data-lucide="chevron-right" class="stipend-chevron" aria-hidden="true"></i>
+  </button>
+      <dialog class="stipend-dialog" id="stipendAllocation" aria-labelledby="stipendAllocation-title">
+        @include('partials.stipend_dialog_header', ['titleId' => 'stipendAllocation-title', 'title' => $allocationAction, 'subtitle' => null])
+        <div class="stipend-dialog-body">
         <form class="ar-stack" method="post" action="{{ route('admin.stipend-budget') }}">
           @csrf
           <input type="hidden" name="budget_year" value="{{ $year }}">
@@ -78,14 +84,21 @@
           <label>Approval reference<input name="reference" maxlength="150" required placeholder="Memo or allocation number"></label>
           <button class="ar-btn"><i data-lucide="save"></i> Save {{ $year }} allocation</button>
         </form>
-      </details>
+        </div>
+      </dialog>
       @if ($current)
-        <details class="ar-disclosure">
-          <summary>Allocation history · {{ $revisions->count() }}</summary>
+  <button type="button" class="stipend-tool-button" data-stipend-dialog="stipendAllocationHistory" aria-haspopup="dialog">
+    <i data-lucide="history" aria-hidden="true"></i><span>Allocation history</span><small>{{ $revisions->count() }}</small>
+    <i data-lucide="chevron-right" class="stipend-chevron" aria-hidden="true"></i>
+  </button>
+        <dialog class="stipend-dialog" id="stipendAllocationHistory" aria-labelledby="stipendAllocationHistory-title">
+          @include('partials.stipend_dialog_header', ['titleId' => 'stipendAllocationHistory-title', 'title' => 'Allocation history', 'subtitle' => null])
+          <div class="stipend-dialog-body ar-stack">
           @foreach ($revisions as $revision)
             <div class="ar-line"><div><strong>₱{{ number_format($revision->allocation, 2) }} · {{ $revision->reference }}</strong><p>{{ $revision->first_name }} {{ $revision->last_name }} · {{ format_date($revision->recorded_at, 'M j, Y · g:i A') }}</p></div></div>
           @endforeach
-        </details>
+          </div>
+        </dialog>
       @endif
     </div>
   </div>

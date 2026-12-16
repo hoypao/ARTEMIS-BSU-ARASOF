@@ -5792,75 +5792,121 @@ body.student-modal-open { overflow:hidden; }
 /* Student stipend worklist */
 .stipend-panel > header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; padding:1.15rem 1.45rem; }
 .stipend-panel > header h2 { display:flex; align-items:center; gap:.55rem; margin:0; font-size:1.15rem; font-weight:720; }
-.stipend-panel > header h2 span { padding:.14rem .48rem; border-radius:6px; background:#f2edef; color:#685763; font-size:.75rem; }
-.stipend-history-link { display:inline-flex; align-items:center; gap:.45rem; padding:.48rem .7rem; border:1px solid #e2d5d8; border-radius:8px; color:#8c192c; font-size:.8rem; font-weight:650; }
-.stipend-history-link:hover { background:#faf0f2; }
+.stipend-panel > header h2 span { padding:.14rem .48rem; border-radius:6px; background:#f1f2f3; color:#4b5563; font-size:.75rem; }
+.stipend-history-link { display:inline-flex; align-items:center; gap:.45rem; padding:.48rem .7rem; border:1px solid #d9dde2; border-radius:8px; color:#26303b; font-size:.8rem; font-weight:650; }
+.stipend-history-link:hover { background:#f3f4f6; }
 .stipend-history-link svg, #stipendHistoryTitle svg { width:1rem; height:1rem; }
 .stipend-ledger-row { display:grid; grid-template-columns:minmax(13rem,2fr) minmax(8rem,1fr) minmax(6rem,.7fr) minmax(6rem,.7fr) 1rem; gap:1rem; align-items:center; padding:.95rem 1.45rem; }
-.stipend-ledger-head { background:#f7f4f4; padding-block:.62rem; color:#645a61; font-size:.75rem; font-weight:650; }
+.stipend-ledger-head { background:#f6f7f8; padding-block:.62rem; color:#525c68; font-size:.75rem; font-weight:650; }
 .stipend-ledger-head > :nth-child(4), .stipend-amount { text-align:right; }
-.stipend-record { border-top:1px solid #ebe6e7; }
-.stipend-record summary, .stipend-tool summary { cursor:pointer; }
-.stipend-record > summary, .stipend-tool > summary { list-style:none; }
-.stipend-record > summary::-webkit-details-marker, .stipend-tool > summary::-webkit-details-marker { display:none; }
-.stipend-record > summary:hover, .stipend-tool > summary:hover { background:#fcf7f8; }
-.stipend-record[open] > summary { background:#fcf5f6; box-shadow:inset 3px 0 #ab2037; }
+.stipend-record { border-top:1px solid #e6e8eb; }
 .stipend-student { display:flex; align-items:center; gap:.75rem; min-width:0; }
-.stipend-avatar { display:grid; place-items:center; flex:none; width:2.4rem; height:2.4rem; border-radius:50%; background:#f6e8eb; color:#8e293c; font-weight:700; }
+.stipend-avatar { display:grid; place-items:center; flex:none; width:2.4rem; height:2.4rem; border-radius:50%; background:#eef0f2; color:#45515e; font-weight:700; }
 .stipend-student strong, .stipend-student small { display:block; overflow-wrap:anywhere; }
 .stipend-student strong { font-size:.93rem; }
-.stipend-student small, .stipend-basis, .stipend-refs p { color:#675e66; font-size:.76rem; }
+.stipend-student small, .stipend-basis, .stipend-refs p { color:#586270; font-size:.76rem; }
 .stipend-student small { margin-top:.15rem; }
-.stipend-status { justify-self:start; display:inline-flex; align-items:center; gap:.4rem; font-size:.75rem; font-weight:650; border-radius:100px; padding:.27rem .65rem; background:#fff2d8; color:#77500f; }
+.stipend-status { justify-self:start; display:inline-flex; align-items:center; gap:.4rem; font-size:.75rem; font-weight:650; border-radius:100px; padding:.27rem .65rem; background:#f0f1f3; color:#384351; }
 .stipend-status::before { content:""; width:.4rem; height:.4rem; border-radius:50%; background:currentColor; flex:none; }
-.stipend-status[data-status="OCA Verified"], .stipend-status[data-status="Released"] { background:#e4f3eb; color:#176749; }
-.stipend-status[data-status="For Release"] { background:#eaf0fa; color:#35557a; }
-.stipend-status[data-status="Returned"] { background:#f9e4e3; color:#953b37; }
 .stipend-hours, .stipend-amount, #stipendBudget strong { font-variant-numeric:tabular-nums; }
 .stipend-amount { font-size:1.02rem; }
-.stipend-chevron { width:1rem; height:1rem; color:#796d75; }
-.stipend-record[open] > summary .stipend-chevron, .stipend-tool[open] > summary .stipend-chevron { transform:rotate(180deg); }
-.stipend-record-body { padding:1rem 1.5rem 1.25rem; background:#fdfbfc; }
-.stipend-record-body .finance-claim-form { max-width:45rem; }
-.stipend-record .finance-file-link, .stipend-refs summary { display:inline-flex; align-items:center; gap:.35rem; padding-block:.3rem; font-size:.8rem; }
-.stipend-refs summary { display:list-item; }
+.stipend-chevron { width:1rem; height:1rem; color:#5d6874; }
 .stipend-refs { margin-top:.45rem; }
 .stipend-record .finance-claim-form label { min-width:0; font-size:.8rem; }
 .stipend-record .stipend-next, .stipend-record [data-stipend-note] { grid-column:1 / -1; }
 .stipend-record .finance-claim-form [hidden] { display:none !important; }
-.stipend-tools > details + details { border-top:1px solid #ece5e7; }
-.stipend-tool > summary { display:flex; gap:.65rem; align-items:center; padding:.9rem 1.45rem; font-size:.88rem; font-weight:650; }
-.stipend-tool > summary > svg:first-child { color:#932b40; width:1.1rem; height:1.1rem; }
-.stipend-tool > summary .stipend-chevron { margin-left:auto; }
-.stipend-tool > summary span { color:#675e66; font-size:.75rem; }
-.stipend-tool .finance-empty { min-height:0; padding:.6rem; }
-.stipend-tool .finance-empty svg { display:none; }
-#stipendBudget .stipend-budget-summary { padding:1.1rem 1.4rem; border-radius:14px; background:#45242e; color:#fff; }
+#stipendBudget .stipend-budget-summary { padding:1.1rem 1.4rem; border-radius:14px; background:#f7f8fa; color:#202832; border:1px solid #e3e6ea; }
 #stipendBudget .ar-budget-values { gap:0; }
 #stipendBudget .ar-budget-values > div { padding:.2rem 1.2rem; border:0; border-radius:0; background:transparent; }
 #stipendBudget .ar-budget-values > div:first-child { padding-left:0; }
-#stipendBudget .ar-budget-values > div + div { border-left:1px solid #805c68; }
-#stipendBudget .ar-budget-values span, #stipendBudget .ar-budget-values small { color:#f1dde2; font-size:.78rem; }
-#stipendBudget .ar-budget-values strong { display:block; color:white; font-size:clamp(1.2rem,2vw,1.75rem); }
+#stipendBudget .ar-budget-values > div + div { border-left:1px solid #dce0e5; }
+#stipendBudget .ar-budget-values span, #stipendBudget .ar-budget-values small { color:#515b68; font-size:.78rem; }
+#stipendBudget .ar-budget-values strong { display:block; color:#202832; font-size:clamp(1.2rem,2vw,1.75rem); }
 #stipendBudget .ar-budget-values small { font-size:.7rem; }
-#stipendBudget .ar-track { background:#73545d; }
-#stipendBudget .ar-track span { background:#ffbbc4; }
+#stipendBudget .ar-track { background:#e2e5e9; }
+#stipendBudget .ar-track span { background:#4b5563; }
 #stipendHistoryTitle { display:flex; align-items:center; gap:.5rem; }
-#stipendHistoryTitle svg { color:#943146; }
+#stipendHistoryTitle svg { color:#57616e; }
 @media (max-width:850px) {
   .stipend-ledger-head { display:none; }
-  .stipend-record > summary { grid-template-columns:minmax(0,1fr) auto 1rem; gap:.45rem .7rem; padding:.9rem 1rem; }
-  .stipend-chevron { grid-row:1; grid-column:3; }
+  .stipend-record > button { grid-template-columns:minmax(0,1fr) auto 1rem; gap:.45rem .7rem; padding:.9rem 1rem; }
+  .stipend-record .stipend-chevron { grid-row:1; grid-column:3; }
   .stipend-status { grid-column:1; grid-row:2; }
   .stipend-hours { grid-column:2; grid-row:2; font-size:.8rem; }
   .stipend-amount { grid-column:2; grid-row:1; }
   .stipend-student { grid-column:1; }
 }
 @media (max-width:600px) {
-  .stipend-panel > header, .stipend-record-body { padding:1rem; }
   .stipend-record .finance-claim-form { grid-template-columns:minmax(0,1fr); }
   .stipend-avatar { width:1.9rem; height:1.9rem; }
   #stipendBudget .ar-budget-values { grid-template-columns:1fr; }
   #stipendBudget .ar-budget-values > div { padding:.6rem 0; }
-  #stipendBudget .ar-budget-values > div + div { border-left:0; border-top:1px solid #805c68; }
+  #stipendBudget .ar-budget-values > div + div { border-left:0; border-top:1px solid #dce0e5; }
+}
+
+.stipend-record > button, .stipend-tool-button {
+  width:100%; border:0; background:#fff; color:#202832; text-align:left; cursor:pointer;
+}
+.stipend-record > button:hover, .stipend-tool-button:hover { background:#f6f7f8; }
+.stipend-record > button:focus-visible, .stipend-tool-button:focus-visible {
+  outline:2px solid #4b5563; outline-offset:-3px;
+}
+.stipend-tool-button { display:flex; align-items:center; gap:.65rem; padding:.9rem 1.3rem; font-size:.86rem; font-weight:650; }
+.stipend-tool-button svg { flex:none; width:1.05rem; height:1.05rem; color:#586270; }
+.stipend-tool-button small { font-size:.75rem; color:#586270; }
+.stipend-tool-button .stipend-chevron { margin-left:auto; }
+.stipend-tools > .stipend-tool-button ~ .stipend-tool-button { border-top:1px solid #e6e8eb; }
+#stipendBudget .stipend-tool-button { border:1px solid #e1e5e9; border-radius:10px; }
+#stipendBudget .ar-pill.neutral, #stipendBudget .ar-btn.soft { background:#f4f5f6; color:#34404e; border-color:#e1e5e9; }
+
+html:has(.stipend-dialog:modal) { overflow:hidden; }
+.stipend-dialog {
+  position:fixed; inset:0; margin:auto; padding:0; width:min(580px, calc(100% - 2rem));
+  max-height:calc(100dvh - 2rem); border:1px solid #dfe2e6; border-radius:18px;
+  background:#fff; color:#202832; box-shadow:0 22px 80px rgba(16,24,40,.22);
+}
+.stipend-dialog-wide { width:min(780px, calc(100% - 2rem)); }
+.stipend-dialog[open] { display:flex; flex-direction:column; overflow:hidden; }
+.stipend-dialog::backdrop { background:rgba(24,30,38,.46); }
+.stipend-dialog-header {
+  display:flex; justify-content:space-between; align-items:flex-start; gap:1rem;
+  padding:1.15rem 1.3rem; border-bottom:1px solid #e6e8eb;
+}
+.stipend-dialog-header h2 { margin:0; font-size:1.18rem; font-weight:720; }
+.stipend-dialog-header p { margin:.22rem 0 0; font-size:.8rem; color:#586270; }
+.stipend-dialog-close {
+  display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:9px;
+  border:1px solid #dfe2e6; background:#fff; color:#374151; cursor:pointer;
+}
+.stipend-dialog-close:hover { background:#f0f1f3; }
+.stipend-dialog-close svg { width:1rem; height:1rem; }
+.stipend-dialog-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding:1.15rem 1.3rem; }
+.stipend-dialog-overview { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+.stipend-dialog-overview > strong { font-size:1.25rem; font-variant-numeric:tabular-nums; }
+.stipend-dialog .stipend-basis { margin:.6rem 0 .15rem; }
+.stipend-dialog .finance-list, .stipend-dialog .finance-stipend-form { padding:0; border:0; }
+.stipend-dialog .finance-list .finance-empty { min-height:0; padding:1rem 0; }
+.stipend-dialog .finance-list article, .stipend-dialog .finance-reference, .stipend-refs {
+  background:#f5f6f7; color:#364250; border-radius:10px;
+}
+.stipend-refs { padding:.7rem .85rem; }
+.stipend-refs p { margin:0; overflow-wrap:anywhere; }
+.stipend-refs p + p { margin-top:.3rem; }
+.stipend-dialog .finance-file-link { color:#34404e; font-size:.8rem; text-decoration:underline; text-underline-offset:3px; }
+.stipend-dialog button.finance-file-link { border:0; background:none; padding:0; cursor:pointer; }
+.stipend-dialog :is(.finance-claim-form, .finance-stipend-form, .ar-stack) > button[type="submit"],
+.stipend-dialog form > .ar-btn { background:#26303b; color:#fff; border-color:#26303b; }
+.stipend-dialog :is(.finance-duration-presets button, .finance-row-head > span, .finance-action-form button) {
+  background:#edf0f2; color:#364250; border-color:#dfe3e7;
+}
+.stipend-dialog .finance-claim-form input, .stipend-dialog .finance-claim-form select { font-size:.86rem; }
+.stipend-dialog .finance-claim-form input:focus, .stipend-dialog .finance-claim-form select:focus,
+.stipend-dialog .finance-stipend-form input:focus, .stipend-dialog .finance-stipend-form select:focus {
+  border-color:#596574; box-shadow:0 0 0 3px #e7e9ed;
+}
+.stipend-empty { padding:1rem 1.3rem; color:#586270; font-size:.85rem; }
+@media (max-width:600px) {
+  .stipend-panel > header { padding:1rem; }
+  .stipend-dialog { width:calc(100% - 1.25rem); max-height:calc(100dvh - 1.25rem); }
+  .stipend-dialog-header, .stipend-dialog-body { padding:1rem; }
 }
