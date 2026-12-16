@@ -5857,6 +5857,7 @@ body.student-modal-open { overflow:hidden; }
 .stipend-tool-button .stipend-chevron { margin-left:auto; }
 .stipend-tools > .stipend-tool-button ~ .stipend-tool-button { border-top:1px solid #e6e8eb; }
 #stipendBudget .stipend-tool-button { border:1px solid #e1e5e9; border-radius:10px; }
+#stipendBudget .stipend-tool-button small, #stipendBudget .ar-line small { color:#586270; }
 #stipendBudget .ar-pill.neutral, #stipendBudget .ar-btn.soft { background:#f4f5f6; color:#34404e; border-color:#e1e5e9; }
 
 html:has(.stipend-dialog:modal) { overflow:hidden; }
