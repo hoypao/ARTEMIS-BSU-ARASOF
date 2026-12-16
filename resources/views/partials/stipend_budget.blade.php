@@ -30,6 +30,9 @@
       <div class="ar-note bad">Pending payments would exceed the budget allocation by {{ $peso(-$afterPending) }}.</div>
     @endif
   </div>
+  @if (($showStipendReleasePreview ?? false) && $year === 2026)
+    @include('partials.stipend_release_preview')
+  @endif
   <section class="ar-inset ar-stack" id="stipendTransactionHistory" aria-labelledby="stipendHistoryTitle">
     <div>
       <h3 id="stipendHistoryTitle">Transaction history</h3>

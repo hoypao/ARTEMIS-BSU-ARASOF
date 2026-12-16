@@ -67,6 +67,24 @@ class LivePanelTest extends TestCase
         $this->assertStringContainsString('0.00%', $renderOverview(0));
     }
 
+    public function test_release_preview_is_labeled_and_limited_to_the_student_who_owns_the_application(): void
+    {
+        request()->query->set('stipend_preview', 'juan');
+        $data = ['benefits' => [], 'applications' => [['code' => StipendBudget::RELEASE_PREVIEW_APPLICATION]]];
+        $student = view('partials.student_granted_benefits', $data)->render();
+        $this->assertStringContainsString('Sample only · Stipend release preview', $student);
+        $this->assertStringContainsString('₱60.00', $student);
+        $otherStudent = view('partials.student_granted_benefits', ['applications' => []] + $data)->render();
+        $this->assertStringNotContainsString('Stipend release preview', $otherStudent);
+        request()->query->remove('stipend_preview');
+        $this->assertStringNotContainsString('Stipend release preview', view('partials.student_granted_benefits', $data)->render());
+
+        $oca = view('partials.stipend_release_preview', ['allocation' => 100_000_000, 'released' => 0])->render();
+        $this->assertStringContainsString('Sample only', $oca);
+        $this->assertStringContainsString('₱60.00', $oca);
+        $this->assertStringContainsString('0.01%', $oca);
+    }
+
     public function test_closed_roster_keeps_missed_scans_separate_from_absences(): void
     {
         $s = (object) ['starts_at' => '09:30:00', 'ends_at' => '10:00:00', 'break_minutes' => 0, 'closed_at' => null];
