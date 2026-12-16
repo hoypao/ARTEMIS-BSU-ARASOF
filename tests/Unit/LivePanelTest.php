@@ -70,7 +70,7 @@ class LivePanelTest extends TestCase
     public function test_release_preview_is_labeled_and_limited_to_the_student_who_owns_the_application(): void
     {
         request()->query->set('stipend_preview', 'juan');
-        $data = ['benefits' => [], 'applications' => [['code' => StipendBudget::RELEASE_PREVIEW_APPLICATION]]];
+        $data = ['benefits' => [], 'applications' => [['application_code' => StipendBudget::RELEASE_PREVIEW_APPLICATION]]];
         $student = view('partials.student_granted_benefits', $data)->render();
         $this->assertStringContainsString('Sample only · Stipend release preview', $student);
         $this->assertStringContainsString('₱60.00', $student);

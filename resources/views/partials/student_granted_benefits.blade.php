@@ -3,7 +3,7 @@
     <div><small>BENEFITS &amp; ACCOUNTABILITY</small><h3>Your granted benefits</h3></div>
     <span class="student-count-pill"><?= count($benefits) ?> record<?= count($benefits) === 1 ? '' : 's' ?></span>
   </header>
-  @if (request()->query('stipend_preview') === 'juan' && in_array(\App\Services\StipendBudget::RELEASE_PREVIEW_APPLICATION, array_column($applications, 'code'), true))
+  @if (request()->query('stipend_preview') === 'juan' && in_array(\App\Services\StipendBudget::RELEASE_PREVIEW_APPLICATION, array_column($applications, 'application_code'), true))
     <div class="student-benefit-complete" id="student-stipend-release-preview">
       <i data-lucide="receipt-text" aria-hidden="true"></i>
       <span>
