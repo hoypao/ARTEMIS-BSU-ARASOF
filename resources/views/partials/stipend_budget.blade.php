@@ -60,9 +60,6 @@
       <p>No released stipend payments for {{ $year }}. Payments appear here after OCA records the payment date and reference.</p>
     @endif
   </section>
-  @if (($showStipendReleasePreview ?? false) && $year === 2026)
-    @include('partials.stipend_release_preview')
-  @endif
   <div class="ar-columns">
     <div class="ar-stack">
       <div class="ar-line">

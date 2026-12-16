@@ -3,16 +3,6 @@
     <div><small>BENEFITS &amp; ACCOUNTABILITY</small><h3>Your granted benefits</h3></div>
     <span class="student-count-pill"><?= count($benefits) ?> record<?= count($benefits) === 1 ? '' : 's' ?></span>
   </header>
-  @php($stipendSampleApplication = collect($applications)->firstWhere('application_code', \App\Services\StipendBudget::RELEASE_PREVIEW_APPLICATION))
-  @if ($stipendSampleApplication && ($stipendWorkflowByApplication[(int) $stipendSampleApplication['application_id']]['status'] ?? null) !== 'Released')
-    <div class="student-benefit-complete" id="student-stipend-release-preview">
-      <i data-lucide="receipt-text" aria-hidden="true"></i>
-      <span>
-        <strong>Sample only · Stipend release</strong>
-        <small>Released (sample) · ₱{{ number_format(\App\Services\StipendBudget::RELEASE_PREVIEW_AMOUNT / 100, 2) }} · {{ \App\Services\StipendBudget::RELEASE_PREVIEW_APPLICATION }}</small>
-      </span>
-    </div>
-  @endif
   <?php if (!$benefits): ?>
     <div class="student-empty-state"><i data-lucide="award"></i><strong>No granted benefit yet</strong><span>Approved stipend, PATHFit, and BANTOG records will appear here.</span></div>
   <?php else: ?>

@@ -27,7 +27,4 @@
     <p class="qeo-stipend-note"><span class="qeo-status is-critical">Over budget</span> Actual expenses exceed the allocation by {{ $formatPesos(-$remaining) }}.</p>
   @endif
   <p class="qeo-stipend-note">Actual expenses ÷ Budget allocation × 100</p>
-  @if (($showStipendReleasePreview ?? false) && $year === 2026)
-    @include('partials.stipend_release_preview')
-  @endif
 </section>

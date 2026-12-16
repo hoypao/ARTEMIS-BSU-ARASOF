@@ -10,11 +10,6 @@ final class StipendBudget
     // This installation serves one campus. Keep years and campuses distinct.
     public const CAMPUS = 'ARASOF-Nasugbu';
 
-    public const RELEASE_PREVIEW_APPLICATION = 'APP-2026-019';
-    public const RELEASE_PREVIEW_AMOUNT = 6_000; // Centavos.
-    public const RELEASE_PREVIEW_DATE = '2026-12-16';
-    public const RELEASE_PREVIEW_REFERENCE = 'PREVIEW-STP-2026-019';
-
     public static function amounts(?int $allocation, int $released, int $pending): array
     {
         // Arithmetic in centavos. Pending obligations never change utilization.

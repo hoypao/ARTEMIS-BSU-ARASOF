@@ -109,8 +109,6 @@
       <!-- DASHBOARD -->
       @php
         $budgetSnapshot = \App\Services\StipendBudget::report(request()->integer('budget_year', now()->year));
-        $stipendSampleApplication = collect($stipendApplications)->firstWhere('application_code', \App\Services\StipendBudget::RELEASE_PREVIEW_APPLICATION);
-        $showStipendReleasePreview = $stipendSampleApplication && $stipendSampleApplication['disbursement_status'] !== 'Released';
       @endphp
       <div class="admin-section admin-command-center flex flex-col gap-5" data-section="dashboard">
         @include('partials.admin_dashboard_overview')
