@@ -5905,6 +5905,12 @@ html:has(.stipend-dialog:modal) { overflow:hidden; }
 .stipend-dialog .finance-stipend-form input:focus, .stipend-dialog .finance-stipend-form select:focus {
   border-color:#596574; box-shadow:0 0 0 3px #e7e9ed;
 }
+.stipend-intake-form label { display:grid; gap:.3rem; color:#364250; font-size:.84rem; font-weight:650; }
+.stipend-intake-form :is(input, select) {
+  width:100%; min-width:0; padding:.58rem .7rem; border:1px solid #dfe2e6;
+  border-radius:9px; background:#fff; color:#202832; font:inherit; font-weight:500;
+}
+.stipend-intake-form p { color:#586270; font-size:.83rem; }
 .stipend-empty { padding:1rem 1.3rem; color:#586270; font-size:.85rem; }
 @media (max-width:600px) {
   .stipend-panel > header { padding:1rem; }

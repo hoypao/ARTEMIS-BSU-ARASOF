@@ -1334,45 +1334,125 @@ class ApplicationController extends Controller
         return redirect()->route('student.dashboard', ['tab' => 'applications']);
     }
 
+    public function createOcaStipendIntake(Request $request)
+    {
+        $return = redirect()->route('admin.stipends.index');
+        $studentNumber = trim((string) $request->input('student_number', ''));
+        $adminId = (int) current_user()['user_id'];
+
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            try {
+                $result = DB::transaction(function () use ($studentNumber, $adminId) {
+                    $studentId = DB::table('users')->where('id_number', $studentNumber)
+                        ->where('role', 'student')->where('status', 'active')
+                        ->whereNull('graduation_archived_at')->lockForUpdate()->value('user_id');
+                    if (!$studentId) {
+                        return ['error', 'Enter the SR code of an active student account.'];
+                    }
+
+                    $typeId = DB::table('application_types')->where('code', 'stipend')->value('type_id');
+                    $existing = DB::table('applications')->where('user_id', $studentId)->where('type_id', $typeId)
+                        ->whereIn('status', ['Pending', 'Under Review', 'Evaluation', 'Incomplete'])
+                        ->lockForUpdate()->value('application_code');
+                    if ($existing) {
+                        return ['error', "This student already has a stipend application in progress ({$existing})."];
+                    }
+
+                    $code = generate_application_code(getDB());
+                    $applicationId = DB::table('applications')->insertGetId([
+                        'application_code' => $code,
+                        'user_id' => $studentId,
+                        'type_id' => $typeId,
+                        'status' => 'Incomplete',
+                        'current_stage' => 1,
+                        'remarks' => 'Recorded by OCA. Awaiting required supporting documents.',
+                    ], 'application_id');
+                    DB::table('application_status_history')->insert([
+                        'application_id' => $applicationId,
+                        'stage' => 1,
+                        'status' => 'Incomplete',
+                        'remarks' => 'OCA created a stipend intake awaiting supporting documents.',
+                        'changed_by' => $adminId,
+                        'event_code' => 'stipend_oca_intake',
+                    ]);
+
+                    return ['success', "Added {$code} to Student Stipends. Supporting documents are pending."];
+                }, 3);
+                flash_set(...$result);
+                return $return;
+            } catch (\Illuminate\Database\QueryException $e) {
+                if ((int) ($e->errorInfo[1] ?? 0) !== 1062) {
+                    throw $e;
+                }
+                // Recheck for duplicate intake and regenerate a colliding application code.
+            }
+        }
+
+        flash_set('error', 'The intake could not be saved. Refresh and check for an existing application.');
+        return $return;
+    }
+
+    public function uploadOcaStipendEvidence(Request $request)
+    {
+        return $this->saveCorrectionEvidence($request, true);
+    }
+
     /** Student Artist correction submission for non-PATHFit applications. */
     public function resubmit(Request $request)
     {
-        $student = current_user();
+        return $this->saveCorrectionEvidence($request);
+    }
+
+    private function saveCorrectionEvidence(Request $request, bool $ocaIntake = false)
+    {
+        $actor = current_user();
+        $redirect = $ocaIntake
+            ? redirect()->route('admin.stipends.index')
+            : redirect()->route('student.dashboard', ['tab' => 'applications']);
         $applicationId = (int) $request->input('application_id', 0);
         $details = trim((string) $request->input('details', ''));
         $pdo = getDB();
 
-        $stmt = $pdo->prepare('SELECT a.*,t.code AS type_code FROM applications a JOIN application_types t ON t.type_id=a.type_id WHERE a.application_id=:id AND a.user_id=:uid');
-        $stmt->execute(['id' => $applicationId, 'uid' => $student['user_id']]);
+        $lookup = 'SELECT a.*,t.code AS type_code FROM applications a JOIN application_types t ON t.type_id=a.type_id WHERE a.application_id=:id';
+        if ($ocaIntake) {
+            $stmt = $pdo->prepare($lookup . " AND t.code='stipend' AND EXISTS (
+                SELECT 1 FROM application_status_history h
+                WHERE h.application_id=a.application_id AND h.event_code='stipend_oca_intake'
+            )");
+            $stmt->execute(['id' => $applicationId]);
+        } else {
+            $stmt = $pdo->prepare($lookup . ' AND a.user_id=:uid');
+            $stmt->execute(['id' => $applicationId, 'uid' => $actor['user_id']]);
+        }
         $app = $stmt->fetch();
         if (!$app) {
-            flash_set('error', 'Application not found or not owned by this Student Artist account.');
-            return redirect()->route('student.dashboard', ['tab' => 'applications']);
+            flash_set('error', $ocaIntake ? 'OCA stipend intake not found.' : 'Application not found or not owned by this Student Artist account.');
+            return $redirect;
         }
         if ($app['type_code'] === 'appeal_admission') {
             flash_set('error', 'This historical Student Artist admission record is read-only. New Admission Appeals use the public prospective-applicant form.');
-            return redirect()->route('student.dashboard', ['tab' => 'applications']);
+            return $redirect;
         }
         if ($app['type_code'] === 'pathfit_exemption') {
             flash_set('error', 'Use the dedicated PATHFit evidence form for this request.');
-            return redirect()->route('student.dashboard', ['tab' => 'applications']);
+            return $redirect;
         }
         if ($app['status'] !== 'Incomplete') {
             flash_set('error', 'This application is not awaiting corrections.');
-            return redirect()->route('student.dashboard', ['tab' => 'applications']);
+            return $redirect;
         }
         if ($app['type_code'] === 'audition_recruitment' && $app['audition_video_correction_requested']) {
             return $this->replaceAuditionVideo($request, $app);
         }
 
         $documentType = trim((string) $request->input('document_type', 'Corrected / Supplemental Document'));
-        $allowedDocumentTypes = ['Corrected / Supplemental Document', 'Other Supporting Document'];
+        $allowedDocumentTypes = $ocaIntake ? [] : ['Corrected / Supplemental Document', 'Other Supporting Document'];
         foreach (array_keys(application_document_requirements()[$app['type_code']] ?? []) as $key) {
             $allowedDocumentTypes[] = ARTEMIS_DOCUMENT_CATALOG[$key] ?? $key;
         }
         if (!in_array($documentType, $allowedDocumentTypes, true)) {
             flash_set('error', 'Select a valid document type for the corrected evidence.');
-            return redirect()->route('student.dashboard', ['tab' => 'applications']);
+            return $redirect;
         }
 
         $files = $request->file('documents', []);
@@ -1380,7 +1460,7 @@ class ApplicationController extends Controller
         $files = array_values(array_filter($files));
         if ($files === []) {
             flash_set('error', 'Upload at least one corrected PDF or image before resubmitting.');
-            return redirect()->route('student.dashboard', ['tab' => 'applications']);
+            return $redirect;
         }
 
         foreach ($files as $file) {
@@ -1389,22 +1469,22 @@ class ApplicationController extends Controller
                 || !in_array($ext, ['pdf', 'jpg', 'jpeg', 'png'], true)
                 || !upload_content_type_ok($file->getPathname(), $ext)) {
                 flash_set('error', 'Each corrected document must be a valid PDF or image (jpg, png) no larger than 10MB.');
-                return redirect()->route('student.dashboard', ['tab' => 'applications']);
+                return $redirect;
             }
         }
 
-        $destDir = artemis_upload_root() . '/' . $student['user_id'] . '/' . $app['application_code'];
+        $destDir = artemis_upload_root() . '/' . $app['user_id'] . '/' . $app['application_code'];
         if (!is_dir($destDir)) mkdir($destDir, 0775, true);
         $movedPaths = [];
         $ownsTransaction = !$pdo->inTransaction();
         if ($ownsTransaction) $pdo->beginTransaction();
         try {
             $stmt = $pdo->prepare('SELECT status FROM applications WHERE application_id=:id AND user_id=:uid AND audition_video_correction_requested=0 FOR UPDATE');
-            $stmt->execute(['id' => $applicationId, 'uid' => $student['user_id']]);
+            $stmt->execute(['id' => $applicationId, 'uid' => $app['user_id']]);
             if ($stmt->fetchColumn() !== 'Incomplete') {
                 if ($ownsTransaction) $pdo->rollBack();
                 flash_set('error', 'This application is no longer awaiting corrections.');
-                return redirect()->route('student.dashboard', ['tab' => 'applications']);
+                return $redirect;
             }
 
             $stmt = $pdo->prepare('SELECT document_type, file_path FROM application_documents WHERE application_id=:id AND superseded_at IS NULL');
@@ -1434,16 +1514,19 @@ class ApplicationController extends Controller
                     'app' => $applicationId,
                     'type' => $documentType,
                     'name' => $originalName,
-                    'path' => 'uploads/documents/' . $student['user_id'] . '/' . $app['application_code'] . '/' . $safeName,
+                    'path' => 'uploads/documents/' . $app['user_id'] . '/' . $app['application_code'] . '/' . $safeName,
                     'ext' => $ext,
                 ]);
             }
 
-            $status = $missing ? 'Incomplete' : 'Under Review';
+            $status = $missing ? 'Incomplete' : ($ocaIntake && (int) $app['current_stage'] === 1 ? 'Pending' : 'Under Review');
             $sql = 'UPDATE applications SET status=:status';
             $params = ['id' => $applicationId, 'status' => $status];
             if (!$missing) {
                 $sql .= ',reviewed_by=NULL,decided_at=NULL';
+                if ($ocaIntake && $status === 'Pending') {
+                    $sql .= ',remarks=NULL';
+                }
             }
             if ($details !== '') {
                 $sql .= ',details=:details';
@@ -1457,15 +1540,18 @@ class ApplicationController extends Controller
                 'app' => $applicationId,
                 'stage' => $app['current_stage'],
                 'status' => $status,
-                'remarks' => $missing
-                    ? 'Student saved corrected evidence. Still missing: ' . implode(', ', $missing) . '.'
-                    : 'Student resubmitted ' . count($files) . ' corrected or supplemental document(s) for OCA review.',
-                'actor' => $student['user_id'],
+                'remarks' => $ocaIntake
+                    ? ($missing ? 'OCA attached evidence. Still missing: ' . implode(', ', $missing) . '.' : 'OCA attached all required documents for review.')
+                    : ($missing
+                        ? 'Student saved corrected evidence. Still missing: ' . implode(', ', $missing) . '.'
+                        : 'Student resubmitted ' . count($files) . ' corrected or supplemental document(s) for OCA review.'),
+                'actor' => $actor['user_id'],
             ]);
             if ($ownsTransaction) $pdo->commit();
             if ($missing) {
-                flash_set('error', 'Files saved. To resubmit for review, upload: ' . implode(', ', $missing) . '.');
-                return redirect()->route('student.dashboard', ['tab' => 'applications']);
+                $uploadMessage = $ocaIntake ? 'Files saved. To send for review, upload: ' : 'Files saved. To resubmit for review, upload: ';
+                flash_set($ocaIntake ? 'success' : 'error', $uploadMessage . implode(', ', $missing) . '.');
+                return $redirect;
             }
         } catch (Exception $e) {
             if ($ownsTransaction && $pdo->inTransaction()) $pdo->rollBack();
@@ -1474,11 +1560,11 @@ class ApplicationController extends Controller
             }
             error_log('resubmit_application: ' . $e->getMessage());
             flash_set('error', 'Failed to save the corrected documents. Please try again.');
-            return redirect()->route('student.dashboard', ['tab' => 'applications']);
+            return $redirect;
         }
 
-        flash_set('success', 'Corrected documents submitted. Your application is back in the OCA review queue.');
-        return redirect()->route('student.dashboard', ['tab' => 'applications']);
+        flash_set('success', $ocaIntake ? 'Required documents saved. The stipend application is ready for OCA review.' : 'Corrected documents submitted. Your application is back in the OCA review queue.');
+        return $redirect;
     }
 
     private function replaceAuditionVideo(Request $request, array $app)

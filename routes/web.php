@@ -184,6 +184,8 @@ Route::middleware('role:admin')->group(function () {
     Route::post('/admin/finance/honorarium-claims', [FinanceWorkflowController::class, 'reviewHonorariumClaim'])->name('admin.finance.honorarium-claims');
     Route::get('/admin/finance/payment-requests/{kind}/{id}', [FinanceWorkflowController::class, 'paymentRequest'])
         ->whereIn('kind', ['stipend','honorarium'])->whereNumber('id')->name('admin.finance.payment-request');
+    Route::post('/admin/finance/stipend-intake', [ApplicationController::class, 'createOcaStipendIntake'])->name('admin.finance.stipend-intake');
+    Route::post('/admin/finance/stipend-intake/evidence', [ApplicationController::class, 'uploadOcaStipendEvidence'])->name('admin.finance.stipend-intake.evidence');
     Route::post('/admin/finance/stipend-attendance', [FinanceWorkflowController::class, 'recordStipendAttendance'])->name('admin.finance.stipend-attendance');
     Route::post('/admin/finance/stipend-attendance/review', [FinanceWorkflowController::class, 'reviewStipendAttendance'])->name('admin.finance.stipend-attendance.review');
     Route::post('/admin/finance/stipend-disbursements', [FinanceWorkflowController::class, 'advanceStipendDisbursement'])->name('admin.finance.stipend-disbursements');

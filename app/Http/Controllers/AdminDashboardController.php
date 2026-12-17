@@ -897,7 +897,9 @@ class AdminDashboardController extends Controller
             "SELECT a.application_id,a.application_code,a.status,a.current_stage,a.user_id,
                     CONCAT(u.first_name,' ',u.last_name) student_name,u.id_number,
                     s.rate_per_hour,s.verified_hours,s.computed_amount,s.status AS disbursement_status,
-                    s.committee_reference,s.authority_reference,s.payment_reference,s.payment_date,s.review_note
+                    s.committee_reference,s.authority_reference,s.payment_reference,s.payment_date,s.review_note,
+                    EXISTS(SELECT 1 FROM application_status_history h
+                        WHERE h.application_id = a.application_id AND h.event_code = 'stipend_oca_intake') AS oca_intake
              FROM applications a JOIN application_types t ON t.type_id=a.type_id JOIN users u ON u.user_id=a.user_id
              LEFT JOIN stipend_disbursements s ON s.application_id=a.application_id
              WHERE t.code='stipend' AND a.status <> 'Rejected'

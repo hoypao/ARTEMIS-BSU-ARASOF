@@ -1098,8 +1098,12 @@ class FinanceWorkflowController extends Controller
     private function lockStipendApplication(\PDO $pdo, int $applicationId): array|false
     {
         $stmt = $pdo->prepare(
-            "SELECT user_id,status FROM applications
-             WHERE application_id=:id AND type_id IN (SELECT type_id FROM application_types WHERE code='stipend') FOR UPDATE"
+            "SELECT a.user_id,a.status FROM applications a
+             WHERE a.application_id=:id AND a.type_id IN (SELECT type_id FROM application_types WHERE code='stipend')
+               AND NOT (a.status='Incomplete' AND EXISTS (
+                 SELECT 1 FROM application_status_history h
+                 WHERE h.application_id=a.application_id AND h.event_code='stipend_oca_intake'
+               )) FOR UPDATE"
         );
         $stmt->execute(['id' => $applicationId]);
         return $stmt->fetch();

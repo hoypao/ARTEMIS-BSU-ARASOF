@@ -404,6 +404,67 @@ class FinanceAndExcuseWorkflowTest extends TestCase
         $this->assertDatabaseHas('stipend_disbursements', ['application_id' => $applicationId, 'computed_amount' => 150]);
     }
 
+    public function test_oca_can_start_a_stipend_intake_and_attach_the_required_evidence(): void
+    {
+        $student = DB::table('users')->where('role', 'student')->where('status', 'active')->first();
+        $adminId = (int) DB::table('users')->where('role', 'admin')->where('status', 'active')->value('user_id');
+        $typeId = (int) DB::table('application_types')->where('code', 'stipend')->value('type_id');
+
+        // Close any existing open fixture application for this student within the test transaction.
+        DB::table('applications')->where('user_id', $student->user_id)->where('type_id', $typeId)
+            ->whereIn('status', ['Pending', 'Under Review', 'Evaluation', 'Incomplete'])->update(['status' => 'Rejected']);
+
+        $intake = '/admin/finance/stipend-intake';
+        $this->withSession(['user' => $this->sessionUser((int) $student->user_id)])
+            ->post($intake, ['student_number' => $student->id_number])->assertRedirect();
+        $this->withSession(['user' => $this->sessionUser($adminId)])
+            ->post($intake, ['student_number' => $student->id_number])
+            ->assertRedirect('/admin/student-stipends')->assertSessionHas('flash.success');
+
+        $application = DB::table('applications')->where('user_id', $student->user_id)
+            ->where('type_id', $typeId)->where('status', 'Incomplete')->first();
+        $this->assertNotNull($application);
+        $this->assertDatabaseHas('application_status_history', [
+            'application_id' => $application->application_id, 'changed_by' => $adminId,
+            'event_code' => 'stipend_oca_intake', 'status' => 'Incomplete',
+        ]);
+        $this->assertDatabaseMissing('stipend_disbursements', ['application_id' => $application->application_id]);
+        $this->post($intake, ['student_number' => $student->id_number])->assertSessionHas('flash.error');
+        $this->get('/admin/student-stipends')->assertOk()
+            ->assertSee($application->application_code)->assertSee('Awaiting documents');
+
+        $this->post('/admin/finance/stipend-attendance', [
+            'application_id' => $application->application_id, 'activity_date' => today()->toDateString(),
+            'activity_type' => 'Training', 'hours_whole' => 1, 'minutes_rendered' => 0,
+            'evidence_reference' => 'TEST-DTR',
+        ])->assertSessionHas('flash.error');
+        $this->assertDatabaseMissing('stipend_attendance_entries', ['application_id' => $application->application_id]);
+
+        $required = missing_required_application_documents('stipend', []);
+        try {
+            foreach ($required as $index => $label) {
+                $this->post($intake.'/evidence', [
+                    'application_id' => $application->application_id, 'document_type' => $label,
+                    'documents' => [UploadedFile::fake()->createWithContent('test.pdf', "%PDF-1.4\n% ".$label."\n%%EOF")],
+                ])->assertRedirect('/admin/student-stipends')->assertSessionHas('flash.success');
+                $this->assertDatabaseHas('applications', [
+                    'application_id' => $application->application_id,
+                    'status' => $index === count($required) - 1 ? 'Pending' : 'Incomplete',
+                ]);
+            }
+            $this->assertDatabaseMissing('stipend_disbursements', ['application_id' => $application->application_id]);
+            $this->assertDatabaseMissing('benefit_records', ['application_id' => $application->application_id]);
+        } finally {
+            $files = DB::table('application_documents')->where('application_id', $application->application_id)->pluck('file_path');
+            foreach ($files as $path) {
+                $stored = resolve_artemis_document_path($path);
+                if ($stored) {
+                    unlink($stored);
+                }
+            }
+        }
+    }
+
     public function test_stipend_approval_uses_verified_attendance_instead_of_claimed_hours(): void
     {
         $studentId = (int) DB::table('users')->where('role', 'student')->where('status', 'active')->value('user_id');

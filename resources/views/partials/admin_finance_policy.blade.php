@@ -6,12 +6,27 @@
 @php($actionLabels = ['OCA Verified' => 'Verify with OCA', 'For Release' => 'Queue for release', 'Released' => 'Record completed payment', 'Returned' => 'Return for correction', 'Evidence Review' => 'Reopen evidence review'])
 <section class="finance-panel stipend-panel">
   <header><div><h2>Stipend applications <span>{{ count($stipendApplications) }}</span></h2></div>
-    <a class="stipend-history-link" href="#stipendTransactionHistory" data-scroll-to="stipendTransactionHistory"><i data-lucide="history" aria-hidden="true"></i>Transaction history</a>
+    <div class="ar-actions">
+      <a class="stipend-history-link" href="#stipendTransactionHistory" data-scroll-to="stipendTransactionHistory"><i data-lucide="history" aria-hidden="true"></i>Transaction history</a>
+      <button type="button" class="stipend-history-link" data-stipend-dialog="stipendOcaIntake" aria-haspopup="dialog"><i data-lucide="plus" aria-hidden="true"></i>Add stipend application</button>
+    </div>
   </header>
+  <dialog class="stipend-dialog" id="stipendOcaIntake" aria-labelledby="stipendOcaIntake-title">
+    @include('partials.stipend_dialog_header', ['titleId' => 'stipendOcaIntake-title', 'title' => 'Add stipend application', 'subtitle' => 'OCA intake'])
+    <div class="stipend-dialog-body">
+      <form method="post" action="{{ route('admin.finance.stipend-intake') }}" class="ar-stack stipend-intake-form">
+        @csrf
+        <label>Student SR code<input name="student_number" required maxlength="20" placeholder="00-00000"></label>
+        <p>OCA can attach the required documents after saving this intake.</p>
+        <button class="ar-btn" type="submit">Save intake</button>
+      </form>
+    </div>
+  </dialog>
   <div id="stipendApplications">
     <div class="stipend-ledger-head stipend-ledger-row" aria-hidden="true"><span>Student / Application</span><span>Status</span><span>Verified hours</span><span>Stipend</span><span></span></div>
     <?php foreach ($stipendApplications as $application): ?>
-      <?php $stipendStatus = $application['disbursement_status'] ?: 'Evidence Review'; $stipendNext = ['Evidence Review'=>['OCA Verified','Returned'],'Returned'=>['Evidence Review'],'OCA Verified'=>['For Release','Returned'],'For Release'=>['Released','Returned']][$stipendStatus] ?? [];
+      <?php $awaitingIntakeDocuments = $application['oca_intake'] && $application['status'] === 'Incomplete';
+      $stipendStatus = $awaitingIntakeDocuments ? 'Awaiting documents' : ($application['disbursement_status'] ?: 'Evidence Review'); $stipendNext = ['Evidence Review'=>['OCA Verified','Returned'],'Returned'=>['Evidence Review'],'OCA Verified'=>['For Release','Returned'],'For Release'=>['Released','Returned']][$stipendStatus] ?? [];
       $awaitingApproval = $application['status'] !== 'Approved' && in_array($stipendStatus, ['OCA Verified','For Release'], true);
       if ($awaitingApproval) $stipendNext = array_diff($stipendNext, ['For Release','Released']); ?>
       <?php $verifiedMinutes = (int) round((float) ($application['verified_hours'] ?? 0) * 60); $verifiedHourPart = intdiv($verifiedMinutes, 60); $verifiedMinutePart = $verifiedMinutes % 60; $verifiedDurationLabel = $verifiedHourPart.'h'.($verifiedMinutePart ? ' '.$verifiedMinutePart.'m' : ''); ?>
@@ -33,6 +48,9 @@
               <span class="stipend-status">{{ $stipendStatus }}</span>
               <strong>₱{{ number_format((float) ($application['computed_amount'] ?? 0), 2) }}</strong>
             </div>
+            @if ($awaitingIntakeDocuments)
+              @include('partials.stipend_intake_evidence')
+            @else
             <p class="stipend-basis">Verified duration <strong>{{ $verifiedDurationLabel }}</strong> × ₱{{ number_format((float) ($application['rate_per_hour'] ?? 60), 2) }}/hr</p>
             @if (($application['verified_hours'] ?? 0) > 0)
               <a class="finance-file-link" target="_blank" rel="noopener" href="{{ route('admin.finance.payment-request',['kind'=>'stipend','id'=>$application['application_id']]) }}">View payment request <i data-lucide="external-link"></i></a>
@@ -74,6 +92,7 @@
                 <button type="button" class="finance-file-link" data-stipend-dialog="stipendManualEntry" aria-haspopup="dialog" data-stipend-attendance="{{ $application['application_id'] }}">Add verified attendance</button>
               @endif
             <?php elseif ($application['payment_reference']): ?><p class="finance-reference"><i data-lucide="badge-check"></i> Released: <?= e($application['payment_reference']) ?> &middot; <?= e(format_date($application['payment_date'])) ?></p><?php endif; ?>
+            @endif
           </div>
         </dialog>
         @if (in_array('Released', $stipendNext, true))
@@ -157,7 +176,7 @@
     <div class="stipend-dialog-body">
       <form method="POST" action="<?= e(route('admin.finance.stipend-attendance')) ?>" class="finance-stipend-form" data-hourly-rate="60">
         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-        <label>Stipend application<select name="application_id" required><option value="">Select application...</option><?php foreach ($stipendApplications as $application): if ($application['disbursement_status'] === 'Released') continue; ?><option value="<?= (int) $application['application_id'] ?>"><?= e($application['application_code'].' · '.$application['student_name']) ?></option><?php endforeach; ?></select></label>
+        <label>Stipend application<select name="application_id" required><option value="">Select application...</option><?php foreach ($stipendApplications as $application): if ($application['disbursement_status'] === 'Released' || ($application['oca_intake'] && $application['status'] === 'Incomplete')) continue; ?><option value="<?= (int) $application['application_id'] ?>"><?= e($application['application_code'].' · '.$application['student_name']) ?></option><?php endforeach; ?></select></label>
         <label>Activity date<input type="date" name="activity_date" required></label>
         <label>Type<select name="activity_type" required><?php foreach (['Training','Performance','Competition','OCA Service'] as $type): ?><option><?= e($type) ?></option><?php endforeach; ?></select></label>
         <div class="finance-duration-field">
